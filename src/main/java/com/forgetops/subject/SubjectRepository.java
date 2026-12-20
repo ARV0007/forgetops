@@ -1,4 +1,4 @@
-package com.vismriti.subject;
+package com.forgetops.subject;
 
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;

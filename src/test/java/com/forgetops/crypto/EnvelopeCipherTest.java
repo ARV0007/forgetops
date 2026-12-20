@@ -1,4 +1,4 @@
-package com.vismriti.crypto;
+package com.forgetops.crypto;
 
 import org.junit.jupiter.api.Test;
 

@@ -1,4 +1,4 @@
-package com.vismriti.subject;
+package com.forgetops.subject;
 
 public enum SubjectStatus {
     ACTIVE,

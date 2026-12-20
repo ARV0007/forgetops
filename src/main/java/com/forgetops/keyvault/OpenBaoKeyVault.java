@@ -1,4 +1,4 @@
-package com.vismriti.keyvault;
+package com.forgetops.keyvault;
 
 import org.springframework.http.MediaType;
 import org.springframework.web.client.HttpClientErrorException;

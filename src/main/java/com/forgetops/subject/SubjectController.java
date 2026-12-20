@@ -1,11 +1,11 @@
-package com.vismriti.subject;
+package com.forgetops.subject;
 
-import com.vismriti.subject.SubjectViews.AddRecordRequest;
-import com.vismriti.subject.SubjectViews.CreateSubjectRequest;
-import com.vismriti.subject.SubjectViews.RawRecordView;
-import com.vismriti.subject.SubjectViews.RecordCreated;
-import com.vismriti.subject.SubjectViews.RecordView;
-import com.vismriti.subject.SubjectViews.ShredResult;
+import com.forgetops.subject.SubjectViews.AddRecordRequest;
+import com.forgetops.subject.SubjectViews.CreateSubjectRequest;
+import com.forgetops.subject.SubjectViews.RawRecordView;
+import com.forgetops.subject.SubjectViews.RecordCreated;
+import com.forgetops.subject.SubjectViews.RecordView;
+import com.forgetops.subject.SubjectViews.ShredResult;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;

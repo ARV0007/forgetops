@@ -1,8 +1,10 @@
-# Vismriti (विस्मृति): provable forgetting for AI systems
+# ForgetOps: provable erasure for AI systems
+
+_Codename: Vismriti (विस्मृति, "forgetting")._ Your AI forgot. Here's the receipt.
 
 When a customer says "delete my data", most companies delete one database row.
 Their AI still remembers: in vector databases, agent memory, summaries, caches,
-logs and backups. Vismriti makes an AI system **provably forget one person**
+logs and backups. ForgetOps makes an AI system **provably forget one person**
 everywhere, without hurting anyone else's data, and issues a receipt that
 nobody can fake.
 

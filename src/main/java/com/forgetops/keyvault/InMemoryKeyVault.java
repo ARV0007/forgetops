@@ -1,7 +1,7 @@
-package com.vismriti.keyvault;
+package com.forgetops.keyvault;
 
-import com.vismriti.crypto.CryptoException;
-import com.vismriti.crypto.EnvelopeCipher;
+import com.forgetops.crypto.CryptoException;
+import com.forgetops.crypto.EnvelopeCipher;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;

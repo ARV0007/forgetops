@@ -1,4 +1,4 @@
-package com.vismriti.subject;
+package com.forgetops.subject;
 
 import java.time.Instant;
 import java.util.UUID;

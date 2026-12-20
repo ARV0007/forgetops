@@ -19,3 +19,8 @@
 - Claude's cloud workspace can't reach Maven Central or Docker Hub, so builds and runs happen on the Mac through `.command` scripts.
 
 **Ports**: app 8085, Postgres 5435, OpenBao 8210, Qdrant 6343/6344.
+
+**Rename (20 Dec, evening)**: project renamed from Vismriti to **ForgetOps** (Vismriti stays as the Hindi codename).
+Package `com.forgetops`, main class `ForgetOpsApplication`, config prefix `forgetops.*`, DB/user `forgetops`,
+OpenBao dev token `forgetops-dev-root`, Docker project `forgetops`. Three tiny GitHub repos already use the
+name ForgetOps (max 1 star); kept it anyway for the category feel.

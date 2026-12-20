@@ -1,6 +1,6 @@
-package com.vismriti.keyvault;
+package com.forgetops.keyvault;
 
-import com.vismriti.crypto.CryptoException;
+import com.forgetops.crypto.CryptoException;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;

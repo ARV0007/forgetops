@@ -1,12 +1,12 @@
-package com.vismriti.subject;
+package com.forgetops.subject;
 
-import com.vismriti.crypto.EnvelopeCipher;
-import com.vismriti.keyvault.DataKey;
-import com.vismriti.keyvault.KeyShreddedException;
-import com.vismriti.keyvault.KeyVault;
-import com.vismriti.subject.SubjectViews.RawRecordView;
-import com.vismriti.subject.SubjectViews.RecordView;
-import com.vismriti.subject.SubjectViews.ShredResult;
+import com.forgetops.crypto.EnvelopeCipher;
+import com.forgetops.keyvault.DataKey;
+import com.forgetops.keyvault.KeyShreddedException;
+import com.forgetops.keyvault.KeyVault;
+import com.forgetops.subject.SubjectViews.RawRecordView;
+import com.forgetops.subject.SubjectViews.RecordView;
+import com.forgetops.subject.SubjectViews.ShredResult;
 import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;

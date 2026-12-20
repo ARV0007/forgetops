@@ -1,22 +1,22 @@
-# Local services for Vismriti. Ports avoid your other projects:
+# Local services for ForgetOps. Ports avoid your other projects:
 #   Postgres 5435 (Postgres.app uses 5432, ForgeFlow 5433)
 #   OpenBao  8210
 #   Qdrant   6343/6344 (TriRAG uses 6333/6334)
-name: vismriti
+name: forgetops
 
 services:
   postgres:
     image: postgres:17-alpine
     environment:
-      POSTGRES_DB: vismriti
-      POSTGRES_USER: vismriti
-      POSTGRES_PASSWORD: vismriti
+      POSTGRES_DB: forgetops
+      POSTGRES_USER: forgetops
+      POSTGRES_PASSWORD: forgetops
     ports:
       - "5435:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U vismriti -d vismriti"]
+      test: ["CMD-SHELL", "pg_isready -U forgetops -d forgetops"]
       interval: 3s
       timeout: 3s
       retries: 30
@@ -26,7 +26,7 @@ services:
   # We switch to persistent storage before the cloud deployment.
   openbao:
     image: openbao/openbao:latest
-    command: ["server", "-dev", "-dev-root-token-id=vismriti-dev-root", "-dev-listen-address=0.0.0.0:8200"]
+    command: ["server", "-dev", "-dev-root-token-id=forgetops-dev-root", "-dev-listen-address=0.0.0.0:8200"]
     cap_add:
       - IPC_LOCK
     ports:

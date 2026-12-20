@@ -1,4 +1,4 @@
-package com.vismriti.keyvault;
+package com.forgetops.keyvault;
 
 /** The key this data was locked with has been destroyed, so the data can never be read again. */
 public class KeyShreddedException extends RuntimeException {

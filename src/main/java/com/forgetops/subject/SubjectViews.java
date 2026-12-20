@@ -1,4 +1,4 @@
-package com.vismriti.subject;
+package com.forgetops.subject;
 
 import jakarta.validation.constraints.NotBlank;
 

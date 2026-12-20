@@ -10,10 +10,10 @@
         <relativePath/>
     </parent>
 
-    <groupId>com.vismriti</groupId>
-    <artifactId>vismriti</artifactId>
+    <groupId>com.forgetops</groupId>
+    <artifactId>forgetops</artifactId>
     <version>0.0.1-SNAPSHOT</version>
-    <name>vismriti</name>
+    <name>forgetops</name>
     <description>Provable right-to-erasure for AI systems</description>
 
     <properties>

@@ -1,4 +1,4 @@
-# Vismriti architecture
+# ForgetOps architecture
 
 _Last updated: Day 1 (20 Dec 2026)_
 
@@ -20,8 +20,8 @@ Purple-ish steps (agents) only **propose**. Deterministic code **executes**, ins
 ## What exists after Day 1
 
 ```
-com.vismriti
-├── VismritiApplication
+com.forgetops
+├── ForgetOpsApplication
 ├── crypto
 │   ├── EnvelopeCipher        AES-256-GCM, random IV, AAD binding
 │   └── CryptoException
@@ -31,7 +31,7 @@ com.vismriti
 │   ├── InMemoryKeyVault      for unit tests
 │   ├── DataKey               plaintext + wrapped form, wipe()
 │   ├── KeyShreddedException
-│   ├── KeyVaultProperties    vismriti.keyvault.*
+│   ├── KeyVaultProperties    forgetops.keyvault.*
 │   └── KeyVaultConfig        picks the implementation
 ├── subject
 │   ├── SubjectController     /api/v1/subjects
@@ -112,4 +112,4 @@ sequenceDiagram
 ## Known limitations
 
 - OpenBao runs in **dev mode**: keys live in memory and vanish on container restart, which shreds everyone. Fixed on Day 20 with persistent storage.
-- Crypto-shredding only protects data that was encrypted under the person's key. Plaintext copies (vectors, caches, logs, LLM memory) need the rest of Vismriti.
+- Crypto-shredding only protects data that was encrypted under the person's key. Plaintext copies (vectors, caches, logs, LLM memory) need the rest of ForgetOps.

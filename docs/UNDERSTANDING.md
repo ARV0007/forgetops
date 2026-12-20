@@ -1,4 +1,4 @@
-# Understanding Vismriti, from scratch
+# Understanding ForgetOps, from scratch
 
 One chapter per build step, in the order things were built.
 Each chapter ends with counter-questions. Try to answer each one out loud
@@ -21,7 +21,7 @@ her data spreads to several places:
 7. backups of all of the above
 
 Priya then says: "Delete my data." Most companies delete #1 and stop there.
-The AI still remembers her. Vismriti's job is to make the AI forget her in all
+The AI still remembers her. ForgetOps's job is to make the AI forget her in all
 seven places, without breaking anyone else's data, and to **prove** it.
 
 ---
@@ -153,7 +153,7 @@ Every key vanishes, so every person is crypto-shredded at once. Scary for produc
 <details><summary>7. After shredding, name two places Priya's data could still be readable.</summary>
 
 Anywhere it was copied in plaintext: vector embeddings and chunks, the bot's memory,
-summaries, caches, logs. Crypto-shredding can't touch those, and Vismriti's agents
+summaries, caches, logs. Crypto-shredding can't touch those, and ForgetOps's agents
 exist to find and fix them.
 </details>
 

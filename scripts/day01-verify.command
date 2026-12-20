@@ -1,5 +1,5 @@
 #!/bin/bash
-# Vismriti Day 1 check. Double-click me in Finder.
+# ForgetOps Day 1 check. Double-click me in Finder.
 # Starts the services, runs the tests, starts the app and proves crypto-shredding end to end.
 # Everything is also written to logs/day01-verify.log (Claude reads that file).
 
@@ -12,7 +12,7 @@ exec > >(tee "$LOG") 2>&1
 
 APP=http://localhost:8085
 BAO=http://localhost:8210
-TOKEN=vismriti-dev-root
+TOKEN=forgetops-dev-root
 APP_PID=""
 
 step() { printf '\n==== %s ====\n' "$*"; }
@@ -47,14 +47,17 @@ if ! docker info >/dev/null 2>&1; then
 fi
 ok "Docker is running"
 if lsof -nP -iTCP:8085 -sTCP:LISTEN >/dev/null 2>&1; then
-  bad "Something is already using port 8085. Close it (or an older Vismriti run) and try again."
+  bad "Something is already using port 8085. Close it (or an older ForgetOps run) and try again."
 fi
 ok "Port 8085 is free"
 
 step "2/7 Starting Postgres, OpenBao and Qdrant"
+# The project used to be called "vismriti". Its old containers hold the same ports, so remove them
+# (and their demo-only volumes) once. Does nothing if they are already gone.
+docker compose -p vismriti down -v --remove-orphans >/dev/null 2>&1 && ok "Old vismriti containers removed (if any)"
 docker compose up -d || bad "docker compose up failed"
-for i in $(seq 1 60); do docker compose exec -T postgres pg_isready -U vismriti -d vismriti >/dev/null 2>&1 && break; sleep 2; done
-docker compose exec -T postgres pg_isready -U vismriti -d vismriti >/dev/null 2>&1 || bad "Postgres did not become ready"
+for i in $(seq 1 60); do docker compose exec -T postgres pg_isready -U forgetops -d forgetops >/dev/null 2>&1 && break; sleep 2; done
+docker compose exec -T postgres pg_isready -U forgetops -d forgetops >/dev/null 2>&1 || bad "Postgres did not become ready"
 ok "Postgres ready on 5435"
 for i in $(seq 1 30); do curl -sf "$BAO/v1/sys/health" >/dev/null && break; sleep 2; done
 curl -sf "$BAO/v1/sys/health" >/dev/null || bad "OpenBao did not become ready on 8210"
@@ -64,12 +67,12 @@ curl -sf http://localhost:6343/readyz >/dev/null || bad "Qdrant did not become r
 ok "Qdrant ready on 6343"
 
 step "3/7 Running the unit tests"
-./mvnw -B -ntp test || bad "Unit tests failed (scroll up for the first red FAILED line)"
+./mvnw -B -ntp clean test || bad "Unit tests failed (scroll up for the first red FAILED line)"
 ok "All unit tests passed"
 
 step "4/7 Building and starting the app"
 ./mvnw -B -ntp -q -DskipTests package || bad "Build failed"
-"$JAVA_HOME/bin/java" -jar target/vismriti-0.0.1-SNAPSHOT.jar > logs/app.log 2>&1 &
+"$JAVA_HOME/bin/java" -jar target/forgetops-0.0.1-SNAPSHOT.jar > logs/app.log 2>&1 &
 APP_PID=$!
 for i in $(seq 1 60); do curl -s "$APP/actuator/health" | grep -q '"UP"' && break; sleep 2; done
 curl -s "$APP/actuator/health" | grep -q '"UP"' || { tail -40 logs/app.log; bad "App did not start (last 40 lines of logs/app.log above)"; }
@@ -91,7 +94,7 @@ expect "Priya's data is readable before shredding" "Priya Sharma" "$BEFORE"
 CODE=$(curl -s -o /dev/null -w '%{http_code}' -H "X-Vault-Token: $TOKEN" "$BAO/v1/transit/keys/subject-$P")
 expect "Priya's key exists in OpenBao" "200" "$CODE"
 echo "  What Postgres actually stores (no plaintext anywhere):"
-docker compose exec -T postgres psql -U vismriti -d vismriti -c \
+docker compose exec -T postgres psql -U forgetops -d forgetops -c \
   "select field, length(ciphertext) as bytes, left(encode(ciphertext,'base64'),24) as looks_like from personal_record where subject_id='$P';"
 
 step "6/7 Priya asks to be forgotten: crypto-shredding"
@@ -118,7 +121,9 @@ git add -A
 if git diff --cached --quiet; then
   ok "Nothing new to commit"
 else
-  git commit -q -m "Day 1: project setup and crypto-shredding core" && ok "Committed: Day 1: project setup and crypto-shredding core"
+  MSG="Rename project to ForgetOps (codename Vismriti)"
+  git log -1 >/dev/null 2>&1 || MSG="Day 1: project setup and crypto-shredding core"
+  git commit -q -m "$MSG" && ok "Committed: $MSG"
 fi
 
 echo

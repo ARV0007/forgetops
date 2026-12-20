@@ -1,8 +1,8 @@
-package com.vismriti.subject;
+package com.forgetops.subject;
 
-import com.vismriti.keyvault.InMemoryKeyVault;
-import com.vismriti.subject.SubjectViews.RecordView;
-import com.vismriti.subject.SubjectViews.ShredResult;
+import com.forgetops.keyvault.InMemoryKeyVault;
+import com.forgetops.subject.SubjectViews.RecordView;
+import com.forgetops.subject.SubjectViews.ShredResult;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 

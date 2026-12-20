@@ -1,9 +1,9 @@
-package com.vismriti.keyvault;
+package com.forgetops.keyvault;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/** Picks the key vault implementation from vismriti.keyvault.provider. */
+/** Picks the key vault implementation from forgetops.keyvault.provider. */
 @Configuration
 public class KeyVaultConfig {
 
@@ -17,7 +17,7 @@ public class KeyVaultConfig {
             }
             case "in-memory" -> new InMemoryKeyVault();
             default -> throw new IllegalStateException(
-                    "Unknown vismriti.keyvault.provider '" + props.provider() + "' (use openbao or in-memory)");
+                    "Unknown forgetops.keyvault.provider '" + props.provider() + "' (use openbao or in-memory)");
         };
     }
 }

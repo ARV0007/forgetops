@@ -1,6 +1,6 @@
-package com.vismriti.web;
+package com.forgetops.web;
 
-import com.vismriti.subject.SubjectExceptions;
+import com.forgetops.subject.SubjectExceptions;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;

@@ -1,4 +1,4 @@
-# Vismriti: 25-day plan
+# ForgetOps: 25-day plan
 
 Day 1 = Sun 20 Dec 2026. Day 25 = Wed 13 Jan 2027.
 Build mode: Claude writes the code; Aman learns from UNDERSTANDING.md and quizzes.
@@ -23,7 +23,7 @@ Stretch items are marked (stretch) and get cut first if a day runs long.
 | 8 | 27 Dec | Tracer agent: paraphrased and derived copies (embeddings + LLM judge) | Finds "the lady from Indore with the blue kurta" |
 | 9 | 28 Dec | Surgical edits of shared chunks and summaries + golden-question regression | Priya removed, Rahul's answers byte-for-byte unchanged |
 | 10 | 29 Dec | Counsel agent: purpose-level withdrawal, legal holds, policy as code, human approval | "Stop marketing, keep billing" handled correctly |
-| 11 | 30 Dec | CAG rulebook for Counsel + MCP server exposing Vismriti tools | MCP Inspector can ask "where is Priya's data?" |
+| 11 | 30 Dec | CAG rulebook for Counsel + MCP server exposing ForgetOps tools | MCP Inspector can ask "where is Priya's data?" |
 | 12 | 31 Dec | Adversary agent: probing, multi-turn extraction, prompt injection | Attack report per erasure |
 | 13 | 1 Jan | Forget Score + membership inference on vectors | One score per erasure, stored with the certificate |
 
