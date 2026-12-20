@@ -1,6 +1,8 @@
 package com.forgetops.web;
 
+import com.forgetops.lineage.LineageExceptions;
 import com.forgetops.subject.SubjectExceptions;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -10,13 +12,25 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @RestControllerAdvice
 public class ApiExceptionHandler {
 
-    @ExceptionHandler(SubjectExceptions.NotFound.class)
-    ProblemDetail notFound(SubjectExceptions.NotFound e) {
+    @ExceptionHandler({SubjectExceptions.NotFound.class, LineageExceptions.PassportNotFound.class})
+    ProblemDetail notFound(RuntimeException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
     }
 
-    @ExceptionHandler({SubjectExceptions.AlreadyExists.class, SubjectExceptions.AlreadyShredded.class})
+    @ExceptionHandler(LineageExceptions.UnknownStore.class)
+    ProblemDetail badRequest(RuntimeException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
+    }
+
+    @ExceptionHandler({SubjectExceptions.AlreadyExists.class, SubjectExceptions.AlreadyShredded.class,
+            LineageExceptions.SourceNotLive.class, LineageExceptions.CopyAlreadyRegistered.class})
     ProblemDetail conflict(RuntimeException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+    }
+
+    /** Two requests raced to register the same copy; the unique index caught it. */
+    @ExceptionHandler(DuplicateKeyException.class)
+    ProblemDetail duplicate(DuplicateKeyException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "That copy is already registered");
     }
 }

@@ -1,6 +1,6 @@
 # ForgetOps architecture
 
-_Last updated: Day 1 (20 Dec 2026)_
+_Last updated: Day 2 (20 Dec 2026). Codename: Vismriti._
 
 ## Big picture (target)
 
@@ -15,9 +15,9 @@ flowchart TD
     F --> G[Notary<br/>Merkle log + signed certificate]
 ```
 
-Purple-ish steps (agents) only **propose**. Deterministic code **executes**, inside a Temporal saga.
+Agents only **propose**. Deterministic code **executes**, inside a Temporal saga.
 
-## What exists after Day 1
+## What exists after Day 2
 
 ```
 com.forgetops
@@ -29,17 +29,20 @@ com.forgetops
 │   ├── KeyVault              interface: create / dataKey / unwrap / destroy / exists
 │   ├── OpenBaoKeyVault       real vault via OpenBao Transit (HTTP)
 │   ├── InMemoryKeyVault      for unit tests
-│   ├── DataKey               plaintext + wrapped form, wipe()
-│   ├── KeyShreddedException
-│   ├── KeyVaultProperties    forgetops.keyvault.*
-│   └── KeyVaultConfig        picks the implementation
+│   ├── DataKey, KeyShreddedException, KeyVaultProperties, KeyVaultConfig
 ├── subject
 │   ├── SubjectController     /api/v1/subjects
-│   ├── SubjectService        register, addRecord, readRecords, rawRecords, shred
+│   ├── SubjectService        register, addRecord (+ passport, one transaction), read, raw, shred
 │   ├── SubjectRepository     plain SQL with JdbcClient
 │   └── Subject, SubjectStatus, PersonalRecordRow, SubjectViews, SubjectExceptions
+├── lineage                   (Day 2)
+│   ├── LineageController     /api/v1/stores, /passports, /passports/derive, /subjects/{id}/lineage, /copies
+│   ├── LineageService        recordOriginal, derive (taint propagation), lineage, occupants, descendants, neutralize
+│   ├── PassportRepository    recursive CTE for descendants, GIN-indexed derived_from
+│   ├── StoreRepository       the data_store registry
+│   └── LineageModel, LineageViews, LineageExceptions
 └── web
-    └── ApiExceptionHandler   404 / 409 as problem details
+    └── ApiExceptionHandler   400 / 404 / 409 as problem details
 ```
 
 ## Ports
@@ -51,51 +54,46 @@ com.forgetops
 | OpenBao  | 8210 | — |
 | Qdrant   | 6343 REST, 6344 gRPC | 6333/6334 = TriRAG |
 
-## API (Day 1)
+## API
 
-| Method | Path | What it does |
-|--------|------|--------------|
-| POST | /api/v1/subjects | register a person; creates their key in OpenBao |
-| GET | /api/v1/subjects | list people |
-| GET | /api/v1/subjects/{id} | one person |
-| POST | /api/v1/subjects/{id}/records | store one encrypted field |
-| GET | /api/v1/subjects/{id}/records | read (decrypts, or readable=false after shredding) |
-| GET | /api/v1/subjects/{id}/records/raw | the "backup view": raw bytes still present |
-| POST | /api/v1/subjects/{id}/shred | destroy the key; returns proof |
+| Method | Path | What it does | Day |
+|--------|------|--------------|-----|
+| POST | /api/v1/subjects | register a person; creates their key in OpenBao | 1 |
+| GET | /api/v1/subjects, /api/v1/subjects/{id} | list / get people | 1 |
+| POST | /api/v1/subjects/{id}/records | store one encrypted field (+ its passport) | 1–2 |
+| GET | /api/v1/subjects/{id}/records | read (readable=false after shredding) | 1 |
+| GET | /api/v1/subjects/{id}/records/raw | the "backup view": raw bytes still present | 1 |
+| POST | /api/v1/subjects/{id}/shred | destroy the key; reports neutralized vs still-live copies | 1–2 |
+| GET | /api/v1/stores | the store registry and each store's erasure method | 2 |
+| POST | /api/v1/passports | register an original copy (chat message, ...) | 2 |
+| POST | /api/v1/passports/derive | register something made from copies; one passport per person in the sources | 2 |
+| GET | /api/v1/passports/{id}/descendants | everything made from a copy, at any depth | 2 |
+| GET | /api/v1/subjects/{id}/lineage | "where does this person live?", grouped by store and status | 2 |
+| GET | /api/v1/subjects/{id}/lineage.mmd | the same map as a Mermaid flowchart | 2 |
+| GET | /api/v1/copies?store=&locator= | whose data is inside one copy (breach mode) | 2 |
 
-## Storing one field (envelope encryption)
-
-```mermaid
-sequenceDiagram
-    participant API as SubjectService
-    participant Bao as OpenBao (Transit)
-    participant DB as Postgres
-    API->>Bao: datakey/plaintext/subject-{id}
-    Bao-->>API: plaintext data key + wrapped data key
-    API->>API: AES-GCM encrypt value (AAD = record|subject|field)
-    API->>DB: insert wrapped key + ciphertext (no plaintext)
-    API->>API: wipe plaintext data key from memory
-```
-
-## Shredding (crypto-shredding)
+## Taint propagation (derive)
 
 ```mermaid
-sequenceDiagram
-    participant API as SubjectService
-    participant Bao as OpenBao (Transit)
-    participant DB as Postgres
-    API->>Bao: DELETE transit/keys/subject-{id}
-    API->>DB: status = SHREDDED, shredded_at = now
-    API->>Bao: GET transit/keys/subject-{id}
-    Bao-->>API: 404 (proof the key is gone)
-    API->>DB: read records -> unwrap fails -> readable=false for every row
+flowchart LR
+    PC[Priya chat<br/>passport: Priya] --> SP[summary<br/>passport: Priya]
+    RC[Rahul chat<br/>passport: Rahul] --> SR[summary<br/>passport: Rahul]
+    SP --> CP[cached answer<br/>passport: Priya]
+    SR --> CR[cached answer<br/>passport: Rahul]
 ```
 
-## Data model (Day 1)
+One physical summary, two passports. Each points only at its own person's parents.
+
+## Data model
 
 - `data_subject`: one row per person, with the name of their key in the vault.
-- `personal_record`: one encrypted field per row: wrapped data key + ciphertext. Never plaintext.
-- `data_passport`: one row per copy of a person's data in any store (filled from Day 2).
+- `personal_record`: one encrypted field per row (wrapped data key + ciphertext). Never plaintext.
+- `data_store`: registry of every store and how it forgets (CRYPTO_SHRED, DELETE, PURGE_VECTOR, REDACT, REGENERATE).
+- `data_passport`: one row per (person, copy).
+  - Unique on (subject, store, locator).
+  - Indexed on (store, locator) for reverse lookup.
+  - GIN index on `derived_from` for the lineage walk.
+  - Status: LIVE → NEUTRALIZED → ERASED.
 
 ## Decisions
 
@@ -105,11 +103,15 @@ sequenceDiagram
 | A fresh data key per record | A leaked data key exposes one field, not a whole person |
 | AAD = record id, subject id, field | Ciphertext moved to another row fails to decrypt instead of leaking |
 | OpenBao Transit over HTTP, no SDK | Fewer dependencies; the same API works against HashiCorp Vault |
-| Plain JDBC (JdbcClient), not JPA | We need to see exactly which bytes are stored |
-| Spring Boot 4.1.1, no Lombok | Same as ForgeFlow; Lombok caused build differences there |
-| KeyVault is an interface | In-memory for tests, OpenBao locally, OCI Vault in the cloud |
+| Plain JDBC (JdbcClient), not JPA | We need to see exactly which bytes are stored; recursive CTEs and arrays are easier in SQL |
+| One passport per (person, copy) | A shared summary must show up in every included person's erasure plan |
+| Derived passports point only at the same person's parents | Erasing Priya must never drag Rahul's history along |
+| Record + passport in one transaction | "No copy without a passport" is the invariant everything else depends on |
+| Store registry with an erasure method per store | Each store forgets differently; unknown stores are refused |
+| Shred reports copiesStillLive | Honest proof: crypto-shredding alone does not forget a person |
 
 ## Known limitations
 
-- OpenBao runs in **dev mode**: keys live in memory and vanish on container restart, which shreds everyone. Fixed on Day 20 with persistent storage.
-- Crypto-shredding only protects data that was encrypted under the person's key. Plaintext copies (vectors, caches, logs, LLM memory) need the rest of ForgetOps.
+- OpenBao runs in **dev mode**: keys live in memory and vanish on container restart, which shreds everyone. Fixed on Day 20.
+- On Day 2, passports for non-record copies are registered through the API by hand (the verify script plays the "company").
+  From Day 3 the support agent registers them itself.

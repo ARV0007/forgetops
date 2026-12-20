@@ -7,7 +7,9 @@ import com.forgetops.keyvault.KeyVault;
 import com.forgetops.subject.SubjectViews.RawRecordView;
 import com.forgetops.subject.SubjectViews.RecordView;
 import com.forgetops.subject.SubjectViews.ShredResult;
+import com.forgetops.lineage.LineageService;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -23,12 +25,17 @@ import java.util.UUID;
 @Service
 public class SubjectService {
 
+    /** The store name every encrypted field is registered under in the lineage map. */
+    public static final String RECORD_STORE = "postgres.personal_record";
+
     private final SubjectRepository repository;
     private final KeyVault keyVault;
+    private final LineageService lineage;
 
-    public SubjectService(SubjectRepository repository, KeyVault keyVault) {
+    public SubjectService(SubjectRepository repository, KeyVault keyVault, LineageService lineage) {
         this.repository = repository;
         this.keyVault = keyVault;
+        this.lineage = lineage;
     }
 
     public Subject register(String externalRef) {
@@ -50,9 +57,14 @@ public class SubjectService {
         return repository.findAll();
     }
 
+    /**
+     * Encrypts and stores one field AND gives it a passport, in the same database transaction:
+     * either both rows exist or neither does, so no copy is ever stored without a tag.
+     */
+    @Transactional
     public UUID addRecord(UUID subjectId, String field, String value, String purpose) {
         Subject subject = require(subjectId);
-        if (subject.isShredded()) {
+        if (subject.hasBeenShredded()) {
             throw new SubjectExceptions.AlreadyShredded(subjectId);
         }
         UUID recordId = UUID.randomUUID();
@@ -64,6 +76,7 @@ public class SubjectService {
                     aad(recordId, subjectId, field));
             repository.insertRecord(new PersonalRecordRow(
                     recordId, subjectId, field, purpose, dataKey.wrapped(), ciphertext, null));
+            lineage.recordOriginal(subjectId, RECORD_STORE, recordId.toString(), purpose);
         } finally {
             dataKey.wipe();
         }
@@ -89,18 +102,24 @@ public class SubjectService {
                 .toList();
     }
 
-    /** Crypto-shredding: destroy the key, then prove the key is gone and count what became unreadable. */
+    /**
+     * Crypto-shredding: destroy the key, prove it is gone, mark every crypto-shreddable copy
+     * (records, backups) as NEUTRALIZED, and report honestly how many copies are STILL LIVE
+     * in places a key cannot reach (vectors, memory, caches, logs).
+     */
     public ShredResult shred(UUID subjectId) {
         Subject subject = require(subjectId);
         keyVault.destroyKey(subject.keyName());
-        Instant shreddedAt = subject.isShredded() ? subject.shreddedAt() : Instant.now();
-        if (!subject.isShredded()) {
+        Instant shreddedAt = subject.hasBeenShredded() ? subject.shreddedAt() : Instant.now();
+        if (!subject.hasBeenShredded()) {
             repository.markShredded(subjectId, shreddedAt);
         }
         boolean keyStillExists = keyVault.keyExists(subject.keyName());
         int unreadable = (int) readRecords(subjectId).stream().filter(r -> !r.readable()).count();
+        int neutralized = keyStillExists ? 0 : lineage.neutralizeCryptoShredded(subjectId);
+        int stillLive = lineage.countLive(subjectId);
         return new ShredResult(subjectId, subject.keyName(), keyVault.providerName(), shreddedAt,
-                keyStillExists, unreadable);
+                keyStillExists, unreadable, neutralized, stillLive);
     }
 
     private RecordView read(Subject subject, PersonalRecordRow row) {

@@ -9,3 +9,10 @@
 - Next (Day 2): data passports and the "where does Priya live?" lineage query.
 - Verified on the Mac: 15/15 tests, full crypto-shredding demo, STATUS: VERIFIED (commit 71f105a).
 - Renamed the project to ForgetOps (codename Vismriti) and re-verified.
+
+## 2026-12-20 (Day 2, same evening)
+- Data passports, store registry, taint propagation, lineage map + Mermaid, reverse lookup, recursive descendants.
+- Shred now reports neutralized vs still-live copies (demo: 4 neutralized, 6 still readable).
+- Tests: LineageServiceTest (8) + 2 new flow tests; shared fakes in testsupport/Fakes.
+- Verify script: scripts/day02-verify.command.
+- Next (Day 3): the "realistic company", a support agent (Ollama) that writes chunks, memory, summaries, cache and traces, registering passports itself.

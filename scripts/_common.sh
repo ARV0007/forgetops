@@ -1,0 +1,101 @@
+# Shared helpers for the dayNN-verify.command scripts. Not meant to be run on its own.
+# Usage (inside a script):  NAME=day02; source "$(dirname "$0")/_common.sh"
+
+cd "$(dirname "$0")/.." || exit 1
+export PATH="/opt/homebrew/bin:/usr/local/bin:/Applications/Docker.app/Contents/Resources/bin:$PATH"
+export JAVA_HOME="$(/usr/libexec/java_home -v 21 2>/dev/null)"
+mkdir -p logs
+LOG="$PWD/logs/${NAME}-verify.log"
+exec > >(tee "$LOG") 2>&1
+
+APP=http://localhost:8085
+BAO=http://localhost:8210
+TOKEN=forgetops-dev-root
+APP_PID=""
+RUN=$(date +%s)
+
+step() { printf '\n==== %s ====\n' "$*"; }
+ok()   { printf '  OK  %s\n' "$*"; }
+bad()  {
+  printf '\n!!!! %s\n' "$*"
+  [ -n "$APP_PID" ] && kill "$APP_PID" 2>/dev/null
+  echo; echo "STATUS: FAILED"
+  echo "Tell Claude it failed; the log is at $LOG"
+  exit 1
+}
+expect() { case "$3" in *"$2"*) ok "$1" ;; *) echo "  got: $3"; bad "$1 (expected to see: $2)" ;; esac; }
+refuse() { case "$3" in *"$2"*) echo "  got: $3"; bad "$1 (should not contain: $2)" ;; *) ok "$1" ;; esac; }
+same()   { [ "$2" = "$3" ] && ok "$1 ($3)" || bad "$1 (expected $2, got $3)"; }
+
+# json METHOD PATH [BODY]  -> response body
+json() { curl -s -X "$1" "$APP$2" -H 'Content-Type: application/json' ${3:+-d "$3"}; }
+# code METHOD PATH [BODY]  -> HTTP status only
+code() { curl -s -o /dev/null -w '%{http_code}' -X "$1" "$APP$2" -H 'Content-Type: application/json' ${3:+-d "$3"}; }
+# pj 'python expression on d'  (reads JSON from stdin)
+pj() { python3 -c "import sys,json; d=json.load(sys.stdin); print($1)"; }
+
+check_tools() {
+  [ -n "$JAVA_HOME" ] || bad "Java 21 not found. Install it with: brew install openjdk@21"
+  ok "Java: $("$JAVA_HOME/bin/java" -version 2>&1 | head -1)"
+  command -v python3 >/dev/null || bad "python3 not found (needed to read JSON in this script)"
+  command -v docker >/dev/null || bad "Docker not found. Install Docker Desktop first."
+  if ! docker info >/dev/null 2>&1; then
+    echo "  Docker isn't running, starting Docker Desktop..."
+    open -a Docker
+    for i in $(seq 1 60); do docker info >/dev/null 2>&1 && break; sleep 2; done
+    docker info >/dev/null 2>&1 || bad "Docker Desktop did not start within 2 minutes"
+  fi
+  ok "Docker is running"
+  if lsof -nP -iTCP:8085 -sTCP:LISTEN >/dev/null 2>&1; then
+    bad "Something is already using port 8085. Close it (or an older ForgetOps run) and try again."
+  fi
+  ok "Port 8085 is free"
+}
+
+start_services() {
+  docker compose -p vismriti down -v --remove-orphans >/dev/null 2>&1
+  docker compose up -d || bad "docker compose up failed"
+  for i in $(seq 1 60); do docker compose exec -T postgres pg_isready -U forgetops -d forgetops >/dev/null 2>&1 && break; sleep 2; done
+  docker compose exec -T postgres pg_isready -U forgetops -d forgetops >/dev/null 2>&1 || bad "Postgres did not become ready"
+  ok "Postgres ready on 5435"
+  for i in $(seq 1 30); do curl -sf "$BAO/v1/sys/health" >/dev/null && break; sleep 2; done
+  curl -sf "$BAO/v1/sys/health" >/dev/null || bad "OpenBao did not become ready on 8210"
+  ok "OpenBao ready on 8210"
+  for i in $(seq 1 30); do curl -sf http://localhost:6343/readyz >/dev/null && break; sleep 2; done
+  curl -sf http://localhost:6343/readyz >/dev/null || bad "Qdrant did not become ready on 6343"
+  ok "Qdrant ready on 6343"
+}
+
+run_tests() {
+  ./mvnw -B -ntp clean test || bad "Unit tests failed (scroll up for the first red FAILED line)"
+  ok "All unit tests passed"
+}
+
+start_app() {
+  ./mvnw -B -ntp -q -DskipTests package || bad "Build failed"
+  "$JAVA_HOME/bin/java" -jar target/forgetops-0.0.1-SNAPSHOT.jar > logs/app.log 2>&1 &
+  APP_PID=$!
+  for i in $(seq 1 60); do curl -s "$APP/actuator/health" | grep -q '"UP"' && break; sleep 2; done
+  curl -s "$APP/actuator/health" | grep -q '"UP"' || { tail -40 logs/app.log; bad "App did not start (last 40 lines of logs/app.log above)"; }
+  ok "App is UP on 8085"
+}
+
+stop_app() {
+  [ -n "$APP_PID" ] && kill "$APP_PID" 2>/dev/null
+  APP_PID=""
+  ok "App stopped (Docker services keep running; scripts/stop-services.command stops them)"
+}
+
+commit() {
+  [ -d .git ] || git init -q -b main
+  git add -A
+  if git diff --cached --quiet; then ok "Nothing new to commit"; else git commit -q -m "$1" && ok "Committed: $1"; fi
+}
+
+finish() {
+  echo; echo "Finished: $(date)"
+  echo "STATUS: VERIFIED"
+  echo; echo "Done. You can close this window."
+}
+
+echo "Started: $(date)"

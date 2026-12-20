@@ -29,8 +29,13 @@ public final class SubjectViews {
                                 String wrappedKeyPreview) {
     }
 
-    /** Proof returned by the shred endpoint. */
+    /**
+     * Proof returned by the shred endpoint.
+     * copiesNeutralized: copies the key destruction made unreadable (records, backups).
+     * copiesStillLive:   copies a key cannot reach (vectors, memory, caches, logs); the rest of ForgetOps exists for these.
+     */
     public record ShredResult(UUID subjectId, String keyName, String keyVault, Instant shreddedAt,
-                              boolean keyStillExists, int recordsNowUnreadable) {
+                              boolean keyStillExists, int recordsNowUnreadable,
+                              int copiesNeutralized, int copiesStillLive) {
     }
 }

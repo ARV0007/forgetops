@@ -24,3 +24,20 @@
 Package `com.forgetops`, main class `ForgetOpsApplication`, config prefix `forgetops.*`, DB/user `forgetops`,
 OpenBao dev token `forgetops-dev-root`, Docker project `forgetops`. Three tiny GitHub repos already use the
 name ForgetOps (max 1 star); kept it anyway for the category feel.
+
+## Day 2 (20 Dec 2026): data passports and lineage
+
+**Built**
+- `V2__lineage.sql`: `data_store` registry (8 stores, each with an erasure method); passports gain kind, status and status time; unique (subject, store, locator); GIN index on `derived_from`.
+- `LineageService.derive`: taint propagation. One passport per person found in the sources, each pointing only at that person's parents.
+- Lineage map per person (grouped by store and status, plus Mermaid), reverse lookup ("whose data is in this copy?"), recursive descendants.
+- `addRecord` now writes the record and its passport in one transaction.
+- Shred now neutralizes every CRYPTO_SHRED copy (records, backups) and reports `copiesStillLive`.
+- `scripts/_common.sh` holds the shared verify helpers; `day02-verify.command` uses it.
+
+**Gotchas worth remembering**
+- pgjdbc: `uuid[]` is written as a `{a,b}` text literal with `cast(:x as uuid[])`, and read with `rs.getArray(...).getArray()` (it comes back as `UUID[]`).
+- The recursive CTE uses `union all` plus `min(depth)` per id: in a DAG with diamonds the same copy can be reached by two paths.
+- `Subject.isShredded()` was renamed to `hasBeenShredded()`: Jackson treated `isX()` as a JSON property and added a duplicate `"shredded"` field.
+- `Passport.isLive()` intentionally shows up in JSON as `"live"`.
+- macOS ships bash 3.2, which mangles `\"` inside a double-quoted `"$(...)"`. The JSON body split apart, curl sent fragments, and the app correctly said 400. Verify scripts now build bodies with `printf '...'` into a variable first.

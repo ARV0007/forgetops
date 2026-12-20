@@ -1,0 +1,194 @@
+package com.forgetops.testsupport;
+
+import com.forgetops.lineage.LineageModel.DataStore;
+import com.forgetops.lineage.LineageModel.ErasureMethod;
+import com.forgetops.lineage.LineageModel.Passport;
+import com.forgetops.lineage.LineageModel.PassportStatus;
+import com.forgetops.lineage.PassportRepository;
+import com.forgetops.lineage.StoreRepository;
+import com.forgetops.subject.PersonalRecordRow;
+import com.forgetops.subject.Subject;
+import com.forgetops.subject.SubjectRepository;
+import com.forgetops.subject.SubjectStatus;
+
+import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Deque;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * In-memory stand-ins for the repositories, so unit tests run without Postgres.
+ * They behave like the SQL versions for everything the services rely on.
+ */
+public final class Fakes {
+
+    private Fakes() {
+    }
+
+    public static class FakeSubjectRepository extends SubjectRepository {
+
+        private final Map<UUID, Subject> subjects = new LinkedHashMap<>();
+        private final List<PersonalRecordRow> records = new ArrayList<>();
+
+        public FakeSubjectRepository() {
+            super(null);
+        }
+
+        @Override
+        public void insertSubject(UUID id, String externalRef, String keyName) {
+            subjects.put(id, new Subject(id, externalRef, keyName, SubjectStatus.ACTIVE, Instant.now(), null));
+        }
+
+        @Override
+        public Optional<Subject> findById(UUID id) {
+            return Optional.ofNullable(subjects.get(id));
+        }
+
+        @Override
+        public Optional<Subject> findByExternalRef(String externalRef) {
+            return subjects.values().stream().filter(s -> s.externalRef().equals(externalRef)).findFirst();
+        }
+
+        @Override
+        public List<Subject> findAll() {
+            return List.copyOf(subjects.values());
+        }
+
+        @Override
+        public void markShredded(UUID id, Instant at) {
+            Subject s = subjects.get(id);
+            subjects.put(id, new Subject(s.id(), s.externalRef(), s.keyName(), SubjectStatus.SHREDDED, s.createdAt(), at));
+        }
+
+        @Override
+        public void insertRecord(PersonalRecordRow row) {
+            records.add(new PersonalRecordRow(row.id(), row.subjectId(), row.field(), row.purpose(),
+                    row.wrappedDek(), row.ciphertext(), Instant.now()));
+        }
+
+        @Override
+        public List<PersonalRecordRow> findRecords(UUID subjectId) {
+            return records.stream().filter(r -> r.subjectId().equals(subjectId)).toList();
+        }
+    }
+
+    /** Seeded with the same stores as V2__lineage.sql. */
+    public static class FakeStoreRepository extends StoreRepository {
+
+        private final Map<String, DataStore> stores = new LinkedHashMap<>();
+
+        public FakeStoreRepository() {
+            super(null);
+            add("postgres.personal_record", "database", ErasureMethod.CRYPTO_SHRED);
+            add("backups.postgres", "backup", ErasureMethod.CRYPTO_SHRED);
+            add("chat.transcripts", "database", ErasureMethod.DELETE);
+            add("qdrant.support_chunks", "vector-db", ErasureMethod.PURGE_VECTOR);
+            add("agent.memory", "agent-memory", ErasureMethod.DELETE);
+            add("agent.summaries", "llm-output", ErasureMethod.REGENERATE);
+            add("cache.answers", "cache", ErasureMethod.DELETE);
+            add("logs.llm_traces", "logs", ErasureMethod.REDACT);
+        }
+
+        private void add(String name, String kind, ErasureMethod method) {
+            stores.put(name, new DataStore(name, kind, method, name));
+        }
+
+        @Override
+        public List<DataStore> findAll() {
+            return List.copyOf(stores.values());
+        }
+
+        @Override
+        public Optional<DataStore> find(String name) {
+            return Optional.ofNullable(stores.get(name));
+        }
+    }
+
+    public static class FakePassportRepository extends PassportRepository {
+
+        private final Map<UUID, Passport> passports = new LinkedHashMap<>();
+        private final FakeStoreRepository stores;
+
+        public FakePassportRepository(FakeStoreRepository stores) {
+            super(null);
+            this.stores = stores;
+        }
+
+        @Override
+        public void insert(Passport p) {
+            passports.put(p.id(), new Passport(p.id(), p.subjectId(), p.store(), p.locator(), p.purpose(),
+                    p.kind(), p.status(), List.copyOf(p.derivedFrom()), Instant.now(), null));
+        }
+
+        @Override
+        public Optional<Passport> findById(UUID id) {
+            return Optional.ofNullable(passports.get(id));
+        }
+
+        @Override
+        public List<Passport> findAllById(Collection<UUID> ids) {
+            return ids.stream().map(passports::get).filter(p -> p != null).toList();
+        }
+
+        @Override
+        public List<Passport> findBySubject(UUID subjectId) {
+            return passports.values().stream().filter(p -> p.subjectId().equals(subjectId)).toList();
+        }
+
+        @Override
+        public List<Passport> findByCopy(String store, String locator) {
+            return passports.values().stream()
+                    .filter(p -> p.store().equals(store) && p.locator().equals(locator)).toList();
+        }
+
+        @Override
+        public boolean copyExists(UUID subjectId, String store, String locator) {
+            return passports.values().stream().anyMatch(p ->
+                    p.subjectId().equals(subjectId) && p.store().equals(store) && p.locator().equals(locator));
+        }
+
+        /** Breadth-first walk: the same answer the recursive SQL gives. */
+        @Override
+        public Map<Passport, Integer> descendants(UUID rootId) {
+            Map<Passport, Integer> found = new LinkedHashMap<>();
+            Deque<Map.Entry<UUID, Integer>> queue = new ArrayDeque<>();
+            queue.add(Map.entry(rootId, 0));
+            while (!queue.isEmpty()) {
+                Map.Entry<UUID, Integer> current = queue.poll();
+                for (Passport child : passports.values()) {
+                    if (child.derivedFrom().contains(current.getKey()) && !found.containsKey(child)) {
+                        found.put(child, current.getValue() + 1);
+                        queue.add(Map.entry(child.id(), current.getValue() + 1));
+                    }
+                }
+            }
+            return found;
+        }
+
+        @Override
+        public int neutralizeCryptoShredded(UUID subjectId) {
+            int changed = 0;
+            for (Passport p : List.copyOf(passports.values())) {
+                boolean shreddable = stores.find(p.store())
+                        .map(s -> s.erasureMethod() == ErasureMethod.CRYPTO_SHRED).orElse(false);
+                if (p.subjectId().equals(subjectId) && p.isLive() && shreddable) {
+                    passports.put(p.id(), new Passport(p.id(), p.subjectId(), p.store(), p.locator(), p.purpose(),
+                            p.kind(), PassportStatus.NEUTRALIZED, p.derivedFrom(), p.createdAt(), Instant.now()));
+                    changed++;
+                }
+            }
+            return changed;
+        }
+
+        @Override
+        public int countLive(UUID subjectId) {
+            return (int) passports.values().stream().filter(p -> p.subjectId().equals(subjectId) && p.isLive()).count();
+        }
+    }
+}

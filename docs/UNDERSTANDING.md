@@ -163,3 +163,170 @@ So the same code runs with a fake vault in tests, OpenBao on the laptop, and OCI
 in the cloud, swapping only configuration. It's the same idea as `LlmClient` and
 `SandboxProvider` in ForgeFlow.
 </details>
+
+---
+
+## Chapter 2: Data passports (Day 2)
+
+### 2.1 The airport idea
+
+Chapter 1 left us with a problem. Burning Priya's key only helps for data that was
+locked in her envelopes. Copies of her data in other places, like a vector chunk, a log line
+or the bot's memory, were never in an envelope. To forget her there, we first have to **know where those copies are**.
+
+So every copy of a person's data gets a **passport**, like at an airport:
+
+| Passport field | Meaning |
+|---|---|
+| `subject_id` | whose data this is (Priya) |
+| `store` | which system holds the copy (`qdrant.support_chunks`) |
+| `locator` | how to find it inside that system (`chunk-17`) |
+| `purpose` | why we hold it (`support`, `analytics`). DPDP cares about this |
+| `kind` | ORIGINAL (she gave it to us) or DERIVED (we made it from other copies) |
+| `derived_from` | which passports it was made from (its parents) |
+| `status` | LIVE, NEUTRALIZED or ERASED |
+
+"Where does Priya live?" then becomes a simple question: show every passport with her name on it.
+
+### 2.2 The store registry
+
+`data_store` lists every place the company keeps data, and **how forgetting works there**:
+
+| Store | How it forgets |
+|---|---|
+| `postgres.personal_record` | CRYPTO_SHRED: burn her key |
+| `backups.postgres` | CRYPTO_SHRED: you can't edit a backup, but you can make her part unreadable |
+| `chat.transcripts` | DELETE |
+| `qdrant.support_chunks` | PURGE_VECTOR: delete AND make the index physically drop it (ghost vectors, Day 4) |
+| `agent.memory` | DELETE |
+| `agent.summaries` | REGENERATE: rebuild the summary without her |
+| `cache.answers` | DELETE |
+| `logs.llm_traces` | REDACT: cut her out of text that also belongs to others |
+
+A passport can only point at a registered store. If someone tries to tag a copy in
+"s3.mystery-bucket", the API refuses. Unknown stores are exactly how data gets forgotten
+about, and the Cartographer agent (Day 7) will go hunting for them.
+
+### 2.3 Taint propagation: the dye in the water
+
+Think of Priya's data as red dye and Rahul's as blue.
+
+- A RAG chunk cut from Priya's chat is **red**, so it gets a Priya passport.
+- A weekly summary written from Priya's AND Rahul's chats is **purple**, so it gets
+  **two** passports, one for each of them.
+- A cached answer built from that summary is still purple, so it gets two passports again,
+  even though it is two steps away from the original chats.
+
+That's **taint propagation**: whatever is made from a person's data carries that person's tag,
+no matter how many hops away it is.
+
+The detail that matters most: Priya's summary passport points **only at Priya's chat**, and
+Rahul's points only at Rahul's. If we mixed them, erasing Priya would wrongly drag
+Rahul's history into her erasure. `LineageService.derive` groups the sources by person
+for exactly this reason.
+
+### 2.4 Walking the family tree (recursive SQL)
+
+"What was made from Priya's chat message?" means: find everything that lists the chat as a
+parent, then everything that lists *those* as a parent, and keep going until nothing new turns up.
+In SQL that's a **recursive CTE** (`WITH RECURSIVE`, in `PassportRepository.descendants`).
+
+To make "which rows list X as a parent?" fast, `derived_from` has a **GIN index**. Picture
+the index at the back of a book, which lists every page a word appears on. Postgres can jump
+straight to the rows that contain X instead of reading every row.
+
+### 2.5 The rule that must never break: no copy without a passport
+
+`SubjectService.addRecord` writes the encrypted row **and** its passport in **one database
+transaction** (`@Transactional`). Either both are saved or neither is.
+
+Why does this matter so much? A copy without a passport is **invisible to erasure**. It's the
+single worst bug this system can have, because Priya would be told she's forgotten while
+a copy of her data quietly survives.
+
+### 2.6 Passport lifecycle
+
+```
+LIVE ──(burn the key)──> NEUTRALIZED ──(Day 6: physically remove)──> ERASED
+LIVE ──(Day 6: delete / purge / redact / regenerate)───────────────> ERASED
+```
+
+- **NEUTRALIZED** means the bytes still exist (in a backup, say) but can never be read.
+- **ERASED** means the copy is physically gone.
+
+Nothing new may ever be derived from a copy that isn't LIVE. The API returns 409.
+
+### 2.7 The honest number
+
+The Day 2 script spreads Priya to 10 copies across all 8 stores, then crypto-shreds her:
+
+- **4 copies NEUTRALIZED**: her 3 encrypted fields and her slice of the backup.
+- **6 copies STILL READABLE**: the chat, RAG chunk, memory fact, LLM trace, summary and cached answer.
+
+The shred response now says this out loud (`copiesStillLive: 6`) instead of pretending
+the job is done. Closing that gap is the rest of the project.
+
+### 2.8 Reverse lookup (breach mode)
+
+`GET /api/v1/copies?store=agent.summaries&locator=weekly-...` answers "**whose** data is in
+this copy?" If a log file or a summary ever leaks, this tells you within seconds exactly
+which people were affected. That's the question a breach notification has to answer.
+
+### Counter-questions
+
+<details><summary>1. A summary is built from Priya's and Rahul's chats. How many passports does it get, and why not just one?</summary>
+
+Two, one per person. A single passport can only name one person. If the summary had only one,
+erasing the other person would miss it completely.
+</details>
+
+<details><summary>2. Why does Priya's summary passport point only at her own chat, not Rahul's?</summary>
+
+So each person's family tree contains only their own data. If Priya's tree included Rahul's chat,
+erasing Priya would wrongly start erasing Rahul's data too.
+</details>
+
+<details><summary>3. Why are the encrypted record and its passport saved in the same transaction?</summary>
+
+If the record were saved but the passport write failed, we'd have a copy nobody knows about.
+Erasure would skip it, and we'd issue a false "you're forgotten" receipt. One transaction
+makes that impossible.
+</details>
+
+<details><summary>4. Why can't anything be derived from a NEUTRALIZED passport?</summary>
+
+That data is supposed to be gone. Making something new out of it would bring the person
+back to life in a new copy. So the API refuses with 409.
+</details>
+
+<details><summary>5. What's the difference between NEUTRALIZED and ERASED?</summary>
+
+NEUTRALIZED: the bytes still exist but can never be read (crypto-shredded, e.g. inside a backup).
+ERASED: the copy has been physically removed from its store.
+</details>
+
+<details><summary>6. Why does crypto-shredding cover the backup but not the RAG chunk?</summary>
+
+The backup holds the *encrypted* record, so burning the key makes it unreadable. The RAG chunk
+holds Priya's words in plain text plus an embedding. There's no key protecting it, so it has
+to be found and purged separately.
+</details>
+
+<details><summary>7. What does the GIN index on <code>derived_from</code> speed up?</summary>
+
+The question "which passports list X as a parent?", which the recursive lineage walk asks
+at every step. Without the index, Postgres would scan every passport at every step.
+</details>
+
+<details><summary>8. A log file <code>trace-123</code> leaks. How do you find out whose data was in it?</summary>
+
+Reverse lookup: `GET /api/v1/copies?store=logs.llm_traces&locator=trace-123` lists every person
+with a passport for that copy.
+</details>
+
+<details><summary>9. An engineer copies customer data into a new spreadsheet and never registers a passport. What happens?</summary>
+
+That copy is invisible to ForgetOps, which is the worst case. Two defences come later: the
+Cartographer agent (Day 7) scans stores for unregistered personal data, and a CI check
+(Day 23) flags pull requests that add new data stores.
+</details>

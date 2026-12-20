@@ -24,7 +24,7 @@ Rule: **agents propose, code executes.** No LLM ever deletes anything directly.
 
 ## Run it (Mac)
 
-Double-click `scripts/day01-verify.command` in Finder. It starts Postgres, OpenBao and Qdrant
+Double-click the latest `scripts/dayNN-verify.command` in Finder. It starts Postgres, OpenBao and Qdrant
 in Docker, runs the tests, starts the app on http://localhost:8085 and proves crypto-shredding end to end.
 
 | Service  | Port      |
@@ -39,7 +39,8 @@ in Docker, runs the tests, starts the app on http://localhost:8085 and proves cr
 | Day | What | State |
 |-----|------|-------|
 | 1 | Setup + crypto-shredding core (OpenBao, envelope encryption) | done |
-| 2+ | See [docs/PLAN.md](docs/PLAN.md) | next |
+| 2 | Data passports, taint propagation, lineage map, reverse lookup | done |
+| 3+ | See [docs/PLAN.md](docs/PLAN.md) | next |
 
 ## Docs
 

@@ -12,7 +12,7 @@ public record Subject(
         Instant createdAt,
         Instant shreddedAt) {
 
-    public boolean isShredded() {
+    public boolean hasBeenShredded() {
         return status == SubjectStatus.SHREDDED;
     }
 }
