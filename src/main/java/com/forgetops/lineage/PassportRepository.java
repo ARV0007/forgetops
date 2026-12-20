@@ -1,5 +1,6 @@
 package com.forgetops.lineage;
 
+import com.forgetops.common.SqlArrays;
 import com.forgetops.lineage.LineageModel.Passport;
 import com.forgetops.lineage.LineageModel.PassportKind;
 import com.forgetops.lineage.LineageModel.PassportStatus;
@@ -7,11 +8,8 @@ import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-import java.sql.Array;
-import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -31,7 +29,7 @@ public class PassportRepository {
             rs.getString("purpose"),
             PassportKind.valueOf(rs.getString("kind")),
             PassportStatus.valueOf(rs.getString("status")),
-            uuids(rs.getArray("derived_from")),
+            SqlArrays.uuids(rs.getArray("derived_from")),
             rs.getTimestamp("created_at").toInstant(),
             toInstant(rs.getTimestamp("status_changed_at")));
 
@@ -53,7 +51,7 @@ public class PassportRepository {
                 .param("purpose", p.purpose())
                 .param("kind", p.kind().name())
                 .param("status", p.status().name())
-                .param("derivedFrom", arrayLiteral(p.derivedFrom()))
+                .param("derivedFrom", SqlArrays.uuidLiteral(p.derivedFrom()))
                 .update();
     }
 
@@ -124,25 +122,6 @@ public class PassportRepository {
     public int countLive(UUID subjectId) {
         return jdbc.sql("select count(*) from data_passport where subject_id = :sid and status = 'LIVE'")
                 .param("sid", subjectId).query(Integer.class).single();
-    }
-
-    static String arrayLiteral(List<UUID> ids) {
-        if (ids == null || ids.isEmpty()) {
-            return null;
-        }
-        return ids.stream().map(UUID::toString).collect(Collectors.joining(",", "{", "}"));
-    }
-
-    private static List<UUID> uuids(Array array) throws SQLException {
-        if (array == null) {
-            return List.of();
-        }
-        Object[] values = (Object[]) array.getArray();
-        List<UUID> out = new ArrayList<>(values.length);
-        for (Object v : values) {
-            out.add(v instanceof UUID u ? u : UUID.fromString(v.toString()));
-        }
-        return List.copyOf(out);
     }
 
     private static Instant toInstant(Timestamp ts) {

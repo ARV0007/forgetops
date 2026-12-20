@@ -1,0 +1,110 @@
+package com.forgetops.company;
+
+import com.forgetops.common.SqlArrays;
+import com.forgetops.company.CompanyModel.CachedAnswer;
+import com.forgetops.company.CompanyModel.ChatMessage;
+import com.forgetops.company.CompanyModel.MemoryFact;
+import com.forgetops.company.CompanyModel.Summary;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+@Repository
+public class CompanyRepository {
+
+    private static final RowMapper<ChatMessage> MESSAGE = (rs, n) -> new ChatMessage(
+            rs.getObject("id", UUID.class), rs.getString("conversation_id"), rs.getString("customer_ref"),
+            rs.getString("role"), rs.getString("content"), SqlArrays.uuids(rs.getArray("passport_ids")),
+            rs.getTimestamp("created_at").toInstant());
+
+    private static final RowMapper<MemoryFact> MEMORY = (rs, n) -> new MemoryFact(
+            rs.getObject("id", UUID.class), rs.getString("customer_ref"), rs.getString("fact"),
+            SqlArrays.uuids(rs.getArray("passport_ids")), rs.getTimestamp("created_at").toInstant());
+
+    private static final RowMapper<CachedAnswer> CACHE = (rs, n) -> new CachedAnswer(
+            rs.getString("question_key"), rs.getString("question"), rs.getString("answer"),
+            SqlArrays.uuids(rs.getArray("passport_ids")), rs.getTimestamp("created_at").toInstant());
+
+    private final JdbcClient jdbc;
+
+    public CompanyRepository(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    public void insertMessage(ChatMessage m) {
+        jdbc.sql("""
+                        insert into company_chat_message (id, conversation_id, customer_ref, role, content, passport_ids)
+                        values (:id, :conv, :ref, :role, :content, cast(:pids as uuid[]))
+                        """)
+                .param("id", m.id()).param("conv", m.conversationId()).param("ref", m.customerRef())
+                .param("role", m.role()).param("content", m.content())
+                .param("pids", SqlArrays.uuidLiteralOrEmpty(m.passportIds()))
+                .update();
+    }
+
+    public List<ChatMessage> findCustomerMessages() {
+        return jdbc.sql("select * from company_chat_message where role = 'customer' order by created_at")
+                .query(MESSAGE).list();
+    }
+
+    public void insertMemory(MemoryFact f) {
+        jdbc.sql("""
+                        insert into company_agent_memory (id, customer_ref, fact, passport_ids)
+                        values (:id, :ref, :fact, cast(:pids as uuid[]))
+                        """)
+                .param("id", f.id()).param("ref", f.customerRef()).param("fact", f.fact())
+                .param("pids", SqlArrays.uuidLiteralOrEmpty(f.passportIds()))
+                .update();
+    }
+
+    public List<MemoryFact> findMemory(String customerRef) {
+        return jdbc.sql("select * from company_agent_memory where customer_ref = :ref order by created_at")
+                .param("ref", customerRef).query(MEMORY).list();
+    }
+
+    public void insertSummary(Summary s) {
+        jdbc.sql("""
+                        insert into company_summary (id, period, content, passport_ids)
+                        values (:id, :period, :content, cast(:pids as uuid[]))
+                        """)
+                .param("id", s.id()).param("period", s.period()).param("content", s.content())
+                .param("pids", SqlArrays.uuidLiteralOrEmpty(s.passportIds()))
+                .update();
+    }
+
+    public Optional<CachedAnswer> findCache(String questionKey) {
+        return jdbc.sql("select * from company_answer_cache where question_key = :k")
+                .param("k", questionKey).query(CACHE).optional();
+    }
+
+    public void putCache(CachedAnswer c) {
+        jdbc.sql("""
+                        insert into company_answer_cache (question_key, question, answer, passport_ids)
+                        values (:k, :q, :a, cast(:pids as uuid[]))
+                        on conflict (question_key) do nothing
+                        """)
+                .param("k", c.questionKey()).param("q", c.question()).param("a", c.answer())
+                .param("pids", SqlArrays.uuidLiteralOrEmpty(c.passportIds()))
+                .update();
+    }
+
+    public Map<String, Long> counts() {
+        Map<String, Long> out = new LinkedHashMap<>();
+        out.put("chatMessages", count("company_chat_message"));
+        out.put("memoryFacts", count("company_agent_memory"));
+        out.put("summaries", count("company_summary"));
+        out.put("cachedAnswers", count("company_answer_cache"));
+        return out;
+    }
+
+    private long count(String table) {
+        // table names come from the fixed list above, never from user input
+        return jdbc.sql("select count(*) from " + table).query(Long.class).single();
+    }
+}

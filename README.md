@@ -40,7 +40,8 @@ in Docker, runs the tests, starts the app on http://localhost:8085 and proves cr
 |-----|------|-------|
 | 1 | Setup + crypto-shredding core (OpenBao, envelope encryption) | done |
 | 2 | Data passports, taint propagation, lineage map, reverse lookup | done |
-| 3+ | See [docs/PLAN.md](docs/PLAN.md) | next |
+| 3 | Realistic AI support company (Ollama, RAG, memory, cache, traces, summary) with automatic passports | done |
+| 4+ | See [docs/PLAN.md](docs/PLAN.md) | next |
 
 ## Docs
 

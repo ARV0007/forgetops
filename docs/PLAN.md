@@ -10,7 +10,7 @@ Stretch items are marked (stretch) and get cut first if a day runs long.
 |----|------|------|----------------|
 | 1 | 20 Dec ✅ | Project setup, OpenBao, envelope encryption, crypto-shredding | Priya shredded, Rahul untouched, OpenBao returns 404 for her key |
 | 2 | 20 Dec ✅ | Data passports: every copy gets a tag; "where does Priya live?" query | Lineage query lists every copy with its store and purpose |
-| 3 | 22 Dec | The "realistic company": support agent (Ollama) writing to Qdrant chunks, agent memory, summaries, cache and logs, all passport-tagged | One chat spreads Priya to 7 places, all visible in the lineage map |
+| 3 | 21 Dec ✅ | The "realistic company": support agent (Ollama) writing to Qdrant chunks, agent memory, summaries, cache and logs, all passport-tagged | One chat spreads Priya to 7 places, all visible in the lineage map |
 | 4 | 23 Dec | Ghost-vector attack: soft-delete in Qdrant vs physical purge | Attack recovers soft-deleted data; recovers nothing after purge |
 | 5 | 24 Dec | Temporal: forward-only erasure saga, dry-run plan, approval signal | Kill the worker mid-erasure; it resumes at the same step |
 | 6 | 25 Dec | Surgeon v1: idempotent erase step per store + crypto-shred step | Full erasure of Priya across all 7 stores |

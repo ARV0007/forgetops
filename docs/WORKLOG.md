@@ -16,3 +16,10 @@
 - Tests: LineageServiceTest (8) + 2 new flow tests; shared fakes in testsupport/Fakes.
 - Verify script: scripts/day02-verify.command.
 - Next (Day 3): the "realistic company", a support agent (Ollama) that writes chunks, memory, summaries, cache and traces, registering passports itself.
+
+## 2026-12-21 (Day 3)
+- Built the demo company "Dukaan Express": Ollama support agent with RAG (Qdrant), memory extraction, answer cache, JSON-lines LLM traces and a daily summary.
+- Every write goes through ForgetOpsClient, so passports are created automatically, including cross-customer taint through retrieval and caching.
+- Tests: SupportAgentTest (7). Total 32.
+- Verify script: scripts/day03-verify.command (real LLM).
+- Next (Day 4): ghost-vector attack. Show that a soft delete in Qdrant can leave recoverable data, then purge properly.

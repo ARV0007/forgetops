@@ -41,3 +41,20 @@ name ForgetOps (max 1 star); kept it anyway for the category feel.
 - `Subject.isShredded()` was renamed to `hasBeenShredded()`: Jackson treated `isX()` as a JSON property and added a duplicate `"shredded"` field.
 - `Passport.isLive()` intentionally shows up in JSON as `"live"`.
 - macOS ships bash 3.2, which mangles `\"` inside a double-quoted `"$(...)"`. The JSON body split apart, curl sent fragments, and the app correctly said 400. Verify scripts now build bodies with `printf '...'` into a variable first.
+
+## Day 3 (21 Dec 2026): the realistic company
+
+**Built**
+- AI plumbing: `ChatModel` / `EmbeddingModel` interfaces, `OllamaClient` (plain HTTP `/api/chat` and `/api/embed`, 240 s read timeout), `VectorStore` + `QdrantVectorStore` (REST `/points/query`, `/points/scroll`, `/points/count`), `TraceLog` (JSON-lines file).
+- Demo company "Dukaan Express": `V3__company.sql` (chat messages, agent memory, summaries, answer cache; each row keeps its passport ids), `SupportAgent` (cache → RAG + memory → LLM → trace → cache → reply → embed → memory extraction), `SummaryService`, `CompanyController` (`/api/v1/company/chat`, `/summaries`, `/state`).
+- `ForgetOpsClient` boundary (in-process for now; an HTTP SDK later).
+- Tests: `SupportAgentTest` (7) with fake LLM, fake embeddings and an in-memory vector store.
+- `scripts/day03-verify.command`: checks Ollama and the models, pulls `nomic-embed-text` once, starts from a clean slate every run.
+
+**Gotchas worth remembering**
+- Installed Ollama models: `llama3.1:8b`, `qwen2.5:7b-instruct`, `qwen3:8b`, and no embedding model, so the script pulls `nomic-embed-text` (~270 MB) once. Chat uses `qwen2.5:7b-instruct` (good at JSON).
+- Ollama's `format` field accepts a JSON schema (structured output). The answer is still parsed defensively.
+- Search runs **before** the new message is upserted, so a message never retrieves itself.
+- No similarity threshold yet (top-3 always), so every customer's early messages get retrieved. That over-taints on purpose for the demo; tuned later.
+- The verify script now runs `docker compose down -v` first (`fresh_start`), so cache and retrieval checks are repeatable. That also re-runs every Flyway migration from scratch.
+- Jackson 3 (`tools.jackson.databind.json.JsonMapper`) is used directly in `TraceLog` and `SupportAgent`.

@@ -66,6 +66,32 @@ start_services() {
   ok "Qdrant ready on 6343"
 }
 
+# Wipe Docker volumes and local AI data so every run starts from the same empty company.
+fresh_start() {
+  docker compose down -v --remove-orphans >/dev/null 2>&1
+  rm -rf data/traces
+  ok "Started from a clean slate (fresh Postgres, Qdrant and OpenBao; empty trace log)"
+}
+
+# Make sure Ollama is running and has the models we need. Pulls the small embedding model once.
+check_ollama() {
+  OLLAMA=http://localhost:11434
+  if ! curl -sf "$OLLAMA/api/tags" >/dev/null; then
+    echo "  Ollama isn't running, starting it..."
+    open -a Ollama 2>/dev/null || (command -v ollama >/dev/null && nohup ollama serve > logs/ollama.log 2>&1 &)
+    for i in $(seq 1 30); do curl -sf "$OLLAMA/api/tags" >/dev/null && break; sleep 2; done
+  fi
+  curl -sf "$OLLAMA/api/tags" >/dev/null || bad "Ollama is not running. Open the Ollama app and try again."
+  ok "Ollama is running"
+  TAGS=$(curl -s "$OLLAMA/api/tags")
+  case "$TAGS" in *'"qwen2.5:7b-instruct"'*) ok "Chat model qwen2.5:7b-instruct is installed" ;;
+    *) bad "Chat model qwen2.5:7b-instruct is missing. Run: ollama pull qwen2.5:7b-instruct" ;; esac
+  case "$TAGS" in *'"nomic-embed-text'*) ok "Embedding model nomic-embed-text is installed" ;;
+    *) echo "  Downloading the embedding model nomic-embed-text (one time, about 270 MB)..."
+       ollama pull nomic-embed-text || bad "Could not pull nomic-embed-text"
+       ok "Embedding model nomic-embed-text downloaded" ;; esac
+}
+
 run_tests() {
   ./mvnw -B -ntp clean test || bad "Unit tests failed (scroll up for the first red FAILED line)"
   ok "All unit tests passed"

@@ -330,3 +330,135 @@ That copy is invisible to ForgetOps, which is the worst case. Two defences come 
 Cartographer agent (Day 7) scans stores for unregistered personal data, and a CI check
 (Day 23) flags pull requests that add new data stores.
 </details>
+
+---
+
+## Chapter 3: The realistic company (Day 3)
+
+### 3.1 Why build a fake company?
+
+ForgetOps needs something to protect. So we built **Dukaan Express**, a made-up online
+clothing store with an AI support agent. The agent is **ordinary on purpose**: it's built
+the way most teams build one, with RAG, memory, a cache, logs and daily summaries. Nobody in this
+story is careless. The data spreads anyway, because that's simply how these systems work.
+
+### 3.2 The agent as a waiter
+
+Think of the support agent as a waiter at a busy restaurant who:
+
+| The waiter... | In code | Store |
+|---|---|---|
+| writes down every order slip | saves each message | `chat.transcripts` |
+| keeps a filing cabinet of past complaints to look things up | embeds messages into Qdrant (RAG) | `qdrant.support_chunks` |
+| keeps a notebook about regulars ("Priya likes evening calls") | memory extraction | `agent.memory` |
+| keeps a whiteboard of ready answers to common questions | answer cache | `cache.answers` |
+| has CCTV recording every conversation in full | JSON-lines trace log of every LLM call | `logs.llm_traces` |
+| writes the manager a daily report | daily summary | `agent.summaries` |
+
+One message from Priya lands in **six places** within seconds.
+
+### 3.3 Embeddings in plain words
+
+An embedding model (`nomic-embed-text`) turns a sentence into a list of 768 numbers, which you can
+think of as a point on a giant map of meanings. Sentences with similar meaning land close together:
+"my kurta came in the wrong size" lands near "my blue kurta arrived in the wrong size".
+Qdrant stores those points and finds the nearest ones fast. That's all RAG retrieval is:
+"find past messages near this one and show them to the LLM as context."
+
+### 3.4 The two sneaky leaks
+
+**Leak 1: retrieval.** Anjali writes "my kurta also came in the wrong size". The agent
+retrieves similar past messages, and Priya's message (with her phone number and address) goes
+into **Anjali's prompt**. Whatever the LLM answers was shaped by Priya's data, so Anjali's reply
+gets **a passport for Priya too**. Anjali never mentioned Priya, and Priya never talked to Anjali,
+but Priya is now inside Anjali's conversation history.
+
+**Leak 2: caching.** Priya asks "What is your return policy?" and the answer is cached.
+Anjali asks the same question and gets **Priya's cached answer**. That answer was built from
+Priya's message and context, so Anjali's reply carries Priya's passport again.
+
+And a quieter one: the daily summary turns data given for **support** into a report for
+**analytics**. DPDP cares about that change of purpose. The Counsel agent (Day 10) will flag it.
+
+### 3.5 Conservative taint: "may contain", not "definitely contains"
+
+A passport on Anjali's reply means **Priya's data may be in here**, not that it definitely is.
+Maybe the LLM didn't repeat any of Priya's details. We tag it anyway, because in privacy
+**missing a copy is far worse than checking one too many**. A missed copy means a false "you're forgotten"
+receipt. An extra copy just means a little extra work during erasure.
+
+The cost is **over-tainting**: lots of copies get flagged. The Tracer agent (Day 8) reads
+the actual content and decides which flagged copies really contain the person.
+
+### 3.6 Structured output
+
+Memory extraction asks the LLM for JSON that matches a schema: `{"facts": [...]}`. Ollama's
+`format` option forces the model to stick to that shape. We still treat the answer as
+**untrusted input**: if it doesn't parse, we save no facts rather than crash. Small models
+sometimes return an empty list, so the verify script only warns about missing memory facts.
+
+### 3.7 The SDK boundary
+
+The company talks to ForgetOps through **one small interface**, `ForgetOpsClient`, with three
+methods: `ensureSubject`, `registerOriginal` and `derive`. Today it's called in-process. In a real
+deployment it would be a tiny SDK making HTTP calls. Keeping the boundary this narrow means any
+company could adopt ForgetOps by adding a handful of lines around their existing writes.
+
+### 3.8 And crypto-shredding?
+
+On Day 3 Priya has **no** encrypted fields at all: everything lives in ordinary AI stores.
+Shredding her neutralizes **0** copies, and **every** copy stays readable. Qdrant still returns her
+address after shredding. That's the honest starting point for Days 4–6.
+
+### Counter-questions
+
+<details><summary>1. Anjali never mentioned Priya. Why does Anjali's reply carry Priya's passport?</summary>
+
+Priya's message was retrieved from Qdrant and put into Anjali's prompt. The reply was shaped by
+Priya's data, so taint propagation gives it Priya's passport.
+</details>
+
+<details><summary>2. Why is the trace log one of the most dangerous stores?</summary>
+
+It stores full prompts and answers in plain text: retrieved messages from other customers, memory
+facts, phone numbers, addresses. It's also usually kept a long time, copied to log tools and
+read by many engineers.
+</details>
+
+<details><summary>3. Why must a cached answer carry the passport of the first person who asked?</summary>
+
+The cached answer was built from that person's message and context. Every time it's served to
+someone else, that data goes along with it. Without the passport, erasing the first person would leave
+the cached answer, and everything served from it, untouched.
+</details>
+
+<details><summary>4. What does "conservative taint" mean, and what's the trade-off?</summary>
+
+A passport means "may contain", so anything shaped by a person's data is tagged. The trade-off:
+no missed copies (false negatives), but more flagged copies than strictly needed (false positives).
+The Tracer agent prunes those later.
+</details>
+
+<details><summary>5. Why does the agent search Qdrant before adding the new message?</summary>
+
+Otherwise the message would retrieve itself as "the most similar past message", which is useless
+context and adds a pointless self-reference.
+</details>
+
+<details><summary>6. Why do memory-fact passports point only at the customer's own message, not at retrieved chunks?</summary>
+
+The extraction prompt contains only the customer's own message, so the facts can only come
+from that message. Tagging retrieved customers too would be over-tainting with no reason.
+</details>
+
+<details><summary>7. The summary's purpose is "analytics" but the data was given for "support". Why is that a problem?</summary>
+
+DPDP limits personal data to the purpose it was collected for. Reusing support chats for analytics
+is a new purpose, which needs consent or a legal basis. The passport records that change, so it can be checked.
+</details>
+
+<details><summary>8. Why does crypto-shredding neutralize 0 copies on Day 3?</summary>
+
+None of Priya's Day 3 data was encrypted under her key. Chats, vectors, memory, cache, logs and
+summaries are all plain text in ordinary stores. A key can only protect what it encrypted.
+</details>

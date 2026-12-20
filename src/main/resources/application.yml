@@ -26,3 +26,15 @@ forgetops:
     provider: ${FORGETOPS_KEYVAULT:openbao}
     openbao-url: ${OPENBAO_URL:http://localhost:8210}
     openbao-token: ${OPENBAO_TOKEN:forgetops-dev-root}
+
+  # Day 3: the "realistic company" that ForgetOps protects.
+  ai:
+    ollama-url: ${OLLAMA_URL:http://localhost:11434}
+    chat-model: ${FORGETOPS_CHAT_MODEL:qwen2.5:7b-instruct}
+    embed-model: ${FORGETOPS_EMBED_MODEL:nomic-embed-text}
+    timeout-seconds: 240
+  qdrant:
+    url: ${QDRANT_URL:http://localhost:6343}
+  company:
+    traces-file: data/traces/llm-traces.jsonl
+    retrieval-k: 3
