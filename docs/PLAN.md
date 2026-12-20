@@ -1,0 +1,50 @@
+# Vismriti: 25-day plan
+
+Day 1 = Sun 20 Dec 2026. Day 25 = Wed 13 Jan 2027.
+Build mode: Claude writes the code; Aman learns from UNDERSTANDING.md and quizzes.
+Stretch items are marked (stretch) and get cut first if a day runs long.
+
+## Phase 1: Foundation (Days 1–6)
+
+| Day | Date | Goal | Proof it works |
+|----|------|------|----------------|
+| 1 | 20 Dec | Project setup, OpenBao, envelope encryption, crypto-shredding | Priya shredded, Rahul untouched, OpenBao returns 404 for her key |
+| 2 | 21 Dec | Data passports: every copy gets a tag; "where does Priya live?" query | Lineage query lists every copy with its store and purpose |
+| 3 | 22 Dec | The "realistic company": support agent (Ollama) writing to Qdrant chunks, agent memory, summaries, cache and logs, all passport-tagged | One chat spreads Priya to 7 places, all visible in the lineage map |
+| 4 | 23 Dec | Ghost-vector attack: soft-delete in Qdrant vs physical purge | Attack recovers soft-deleted data; recovers nothing after purge |
+| 5 | 24 Dec | Temporal: forward-only erasure saga, dry-run plan, approval signal | Kill the worker mid-erasure; it resumes at the same step |
+| 6 | 25 Dec | Surgeon v1: idempotent erase step per store + crypto-shred step | Full erasure of Priya across all 7 stores |
+
+## Phase 2: Agents (Days 7–13)
+
+| Day | Date | Goal | Proof it works |
+|----|------|------|----------------|
+| 7 | 26 Dec | Cartographer agent: scans stores, finds unregistered copies | Finds a copy we "forgot" to tag |
+| 8 | 27 Dec | Tracer agent: paraphrased and derived copies (embeddings + LLM judge) | Finds "the lady from Indore with the blue kurta" |
+| 9 | 28 Dec | Surgical edits of shared chunks and summaries + golden-question regression | Priya removed, Rahul's answers byte-for-byte unchanged |
+| 10 | 29 Dec | Counsel agent: purpose-level withdrawal, legal holds, policy as code, human approval | "Stop marketing, keep billing" handled correctly |
+| 11 | 30 Dec | CAG rulebook for Counsel + MCP server exposing Vismriti tools | MCP Inspector can ask "where is Priya's data?" |
+| 12 | 31 Dec | Adversary agent: probing, multi-turn extraction, prompt injection | Attack report per erasure |
+| 13 | 1 Jan | Forget Score + membership inference on vectors | One score per erasure, stored with the certificate |
+
+## Phase 3: Proof (Days 14–19)
+
+| Day | Date | Goal | Proof it works |
+|----|------|------|----------------|
+| 14 | 2 Jan | Notary: Merkle transparency log + Ed25519-signed certificates | Inclusion proof verifies; tampering is detected |
+| 15 | 3 Jan | Public verifier page for receipts | Priya checks her own receipt |
+| 16 | 4 Jan | SISA exact unlearning for a small classifier (stretch) | Retrain one shard only; membership test passes |
+| 17 | 5 Jan | Kafka/Redpanda lineage events + outbox pattern | Passports created from events, exactly once |
+| 18 | 6 Jan | OpenTelemetry traces for every agent and saga step | Full erasure visible in Jaeger/Grafana |
+| 19 | 7 Jan | Load test with k6 (stretch) | p95 time-to-forget for 1,000 requests |
+
+## Phase 4: Cloud and DevOps (Days 20–25)
+
+| Day | Date | Goal | Proof it works |
+|----|------|------|----------------|
+| 20 | 8 Jan | Persistent OpenBao + OCI Vault adapter | Keys survive restarts |
+| 21 | 9 Jan | OpenTofu/Terraform for Oracle Always Free + k3s | `tofu apply` builds the server |
+| 22 | 10 Jan | Helm charts + Argo CD; Kubernetes operator (stretch) | Push to main → deployed |
+| 23 | 11 Jan | GitHub Actions: CI, canary-person forget test, PR privacy check | Build fails if a canary survives |
+| 24 | 12 Jan | Demo UI polish, demo video, ForgetBench dataset (stretch) | 3-minute video |
+| 25 | 13 Jan | Buffer, docs, resume and LinkedIn | Public repo + live link |

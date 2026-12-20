@@ -1,0 +1,46 @@
+# Local services for Vismriti. Ports avoid your other projects:
+#   Postgres 5435 (Postgres.app uses 5432, ForgeFlow 5433)
+#   OpenBao  8210
+#   Qdrant   6343/6344 (TriRAG uses 6333/6334)
+name: vismriti
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: vismriti
+      POSTGRES_USER: vismriti
+      POSTGRES_PASSWORD: vismriti
+    ports:
+      - "5435:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vismriti -d vismriti"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  # The key vault. Dev mode = in-memory and auto-unsealed: perfect for learning,
+  # but it FORGETS ALL KEYS when the container restarts (which crypto-shreds everyone).
+  # We switch to persistent storage before the cloud deployment.
+  openbao:
+    image: openbao/openbao:latest
+    command: ["server", "-dev", "-dev-root-token-id=vismriti-dev-root", "-dev-listen-address=0.0.0.0:8200"]
+    cap_add:
+      - IPC_LOCK
+    ports:
+      - "8210:8200"
+
+  # Vector database for the AI layer (used from Day 3).
+  qdrant:
+    image: qdrant/qdrant:latest
+    ports:
+      - "6343:6333"
+      - "6344:6334"
+    volumes:
+      - qdrant:/qdrant/storage
+
+volumes:
+  pgdata:
+  qdrant:

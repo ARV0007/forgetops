@@ -1,0 +1,52 @@
+# Vismriti (विस्मृति): provable forgetting for AI systems
+
+When a customer says "delete my data", most companies delete one database row.
+Their AI still remembers: in vector databases, agent memory, summaries, caches,
+logs and backups. Vismriti makes an AI system **provably forget one person**
+everywhere, without hurting anyone else's data, and issues a receipt that
+nobody can fake.
+
+India's DPDP Act becomes fully enforceable in May 2027. This is the problem it creates.
+
+## How it works (target design)
+
+1. **Data passports**: every copy of personal data is tagged at entry, even after an LLM summarises it.
+2. **Cartographer agent**: maps every store and copy.
+3. **Tracer agent**: finds the person, even in paraphrased copies.
+4. **Counsel agent**: decides erase vs. must-retain; a human approves the plan.
+5. **Surgeon**: deterministic code removes the person, re-embeds shared chunks, and destroys their key (crypto-shredding).
+6. **Adversary agent**: attacks the system to find anything left over, producing a Forget Score.
+7. **Notary**: a Merkle transparency log and a signed erasure certificate the person can verify.
+
+Rule: **agents propose, code executes.** No LLM ever deletes anything directly.
+
+## Run it (Mac)
+
+Double-click `scripts/day01-verify.command` in Finder. It starts Postgres, OpenBao and Qdrant
+in Docker, runs the tests, starts the app on http://localhost:8085 and proves crypto-shredding end to end.
+
+| Service  | Port      |
+|----------|-----------|
+| App      | 8085      |
+| Postgres | 5435      |
+| OpenBao  | 8210      |
+| Qdrant   | 6343/6344 |
+
+## Status
+
+| Day | What | State |
+|-----|------|-------|
+| 1 | Setup + crypto-shredding core (OpenBao, envelope encryption) | done |
+| 2+ | See [docs/PLAN.md](docs/PLAN.md) | next |
+
+## Docs
+
+- [docs/PLAN.md](docs/PLAN.md): the 25-day plan
+- [docs/architecture.md](docs/architecture.md): how the pieces fit
+- [docs/UNDERSTANDING.md](docs/UNDERSTANDING.md): learn the project from scratch, chapter by chapter
+- [docs/notes.md](docs/notes.md) and [docs/WORKLOG.md](docs/WORKLOG.md): daily notes
+
+## Stack (all free)
+
+Java 21, Spring Boot 4.1, PostgreSQL 17, OpenBao (Transit), Qdrant, Temporal, Ollama/Gemini,
+Kafka/Redpanda, k3s, Terraform/OpenTofu, Argo CD, GitHub Actions, Grafana. Cloud: Oracle Always Free.

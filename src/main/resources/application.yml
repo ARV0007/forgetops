@@ -1,0 +1,28 @@
+# Vismriti ports are chosen so they never clash with your other projects:
+#   app 8085 | Postgres 5435 | OpenBao 8210 | Qdrant 6343/6344
+server:
+  port: 8085
+
+spring:
+  application:
+    name: vismriti
+  datasource:
+    url: jdbc:postgresql://localhost:5435/vismriti
+    username: vismriti
+    password: vismriti
+  flyway:
+    enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+vismriti:
+  keyvault:
+    # openbao  = real key vault running in Docker (default)
+    # in-memory = keys live inside the app; only for tests and quick experiments
+    provider: ${VISMRITI_KEYVAULT:openbao}
+    openbao-url: ${OPENBAO_URL:http://localhost:8210}
+    openbao-token: ${OPENBAO_TOKEN:vismriti-dev-root}

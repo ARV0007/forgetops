@@ -1,0 +1,18 @@
+package com.vismriti.subject;
+
+import java.time.Instant;
+import java.util.UUID;
+
+/** One real person whose data we hold. */
+public record Subject(
+        UUID id,
+        String externalRef,
+        String keyName,
+        SubjectStatus status,
+        Instant createdAt,
+        Instant shreddedAt) {
+
+    public boolean isShredded() {
+        return status == SubjectStatus.SHREDDED;
+    }
+}
