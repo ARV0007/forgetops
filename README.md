@@ -24,7 +24,7 @@ Rule: **agents propose, code executes.** No LLM ever deletes anything directly.
 
 ## Run it (Mac)
 
-Double-click the latest `scripts/dayNN-verify.command` in Finder. It starts Postgres, OpenBao and Qdrant
+Double-click the latest `scripts/dayNN-verify.command` in Finder. It starts Postgres, OpenBao, Qdrant and Temporal
 in Docker, runs the tests, starts the app on http://localhost:8085 and proves crypto-shredding end to end.
 
 | Service  | Port      |
@@ -33,6 +33,7 @@ in Docker, runs the tests, starts the app on http://localhost:8085 and proves cr
 | Postgres | 5435      |
 | OpenBao  | 8210      |
 | Qdrant   | 6343/6344 |
+| Temporal | 7235 (web UI: http://localhost:8235) |
 
 ## Status
 
@@ -42,7 +43,8 @@ in Docker, runs the tests, starts the app on http://localhost:8085 and proves cr
 | 2 | Data passports, taint propagation, lineage map, reverse lookup | done |
 | 3 | Realistic AI support company (Ollama, RAG, memory, cache, traces, summary) with automatic passports | done |
 | 4 | Ghost-vector attack (text + embedding on raw disk) and a real Qdrant purge | done |
-| 5+ | See [docs/PLAN.md](docs/PLAN.md) | next |
+| 5 | Temporal erasure saga: dry run, approval (four-eyes), forward-only retries, kill-and-resume | done |
+| 6+ | See [docs/PLAN.md](docs/PLAN.md) | next |
 
 ## Docs
 

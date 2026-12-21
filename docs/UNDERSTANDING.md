@@ -593,3 +593,235 @@ passport on the replacement snapshot, which is where his backed-up data lives no
 Possibly, because freed blocks aren't guaranteed to be overwritten. The defence is encryption at
 rest with a key you can destroy: crypto-shredding at the disk level.
 </details>
+
+---
+
+## Chapter 5: The erasure saga on Temporal (Day 5)
+
+### 5.1 Why erasing a person needs a workflow engine
+
+Erasing Priya isn't one action. It's a chain: purge her vectors, clear her chat, memory, cache
+and traces, then destroy her key. Each step talks to a different system, and any of them can be
+slow or down. And the app running the chain can crash halfway: a deploy, a full disk, a power cut.
+
+The worst possible outcome is a **half-erased person**: her vectors are gone but her key isn't,
+and nobody knows, because the only record of "how far we got" was in the memory of the process
+that crashed. You'd tell Priya "done" when it isn't, or you'd start again from scratch and do some
+steps twice.
+
+You also need things that take **days**: a human has to approve the plan first, and the law gives
+you a deadline. A normal Java method can't wait three days for a manager and survive two restarts
+in between.
+
+### 5.2 Temporal in plain words: the logbook
+
+Think of a ship's logbook, written in pen. Every time the crew finishes something, they write it
+down **before** doing the next thing. If the captain collapses, the next captain opens the
+logbook, reads it top to bottom, and carries on from the exact line where it stopped. Nothing is
+repeated, nothing is skipped.
+
+Temporal is that logbook, as a server.
+
+| Temporal word | In ForgetOps | Plain meaning |
+|---|---|---|
+| **Server** | the `temporal` container (port 7235, UI on 8235) | keeps the logbook (the *history*) of every workflow |
+| **Workflow** | `ErasureWorkflowImpl` | the recipe: plan, wait for approval, erase step by step, verify |
+| **Activity** | `ErasureActivitiesImpl` (plan, runStep, verify) | the real-world work: talking to Postgres, Qdrant, OpenBao |
+| **Worker** | our Spring Boot app | the crew: picks up work from the server, runs it, reports back |
+| **Signal** | approve / reject / retry | a note dropped into a running workflow's mailbox |
+| **Query** | status | looking through the window; nothing changes |
+| **Task queue** | `forgetops-erasure` | the counter where the crew picks up work |
+
+When the app restarts, the worker asks the server for Priya's history and **replays** the workflow
+code against it. Every activity that already finished is not run again: its recorded result is
+read from the logbook instead. The code fast-forwards to exactly where it was.
+
+### 5.3 Forward-only: a saga that never goes backwards
+
+The textbook **saga** (from microservices) has a rule: if step 3 fails, run "undo" actions for
+steps 2 and 1 (*compensations*). Booking a trip: flight booked, hotel failed, so cancel the flight.
+
+Erasure can't work like that. There's no "un-destroy a key" and no "un-purge a vector", and you
+wouldn't want them anyway: the person asked to be forgotten. So ForgetOps runs a **forward-only**
+saga:
+
+1. A failing step is retried by Temporal, with growing gaps (1s, 2s, 4s... up to 20s).
+2. If it still fails after 5 attempts, the saga goes to **BLOCKED** and waits, for days if
+   needed, until a human fixes the cause and sends **retry**.
+3. It never undoes a finished step. Everything already erased stays erased.
+
+The person is never silently half-erased: the status always says exactly which step is stuck and why.
+
+### 5.4 Dry run, approval and the four-eyes rule
+
+Nothing is deleted when someone asks. First the saga makes a **plan** (a dry run): which steps
+will run, how many LIVE copies each one covers, and which stores have **no eraser yet** (gaps).
+Then it waits for a human.
+
+- **Approve** → erasure starts.
+- **Reject** (say, a legal hold on an open dispute) → nothing is touched, state REJECTED.
+- **Nobody decides within 7 days** → EXPIRED. Nothing is touched.
+- **Four-eyes rule**: the person who raised the request can't approve it. Ravi (the support agent)
+  asks; Meera (the data protection officer) approves. One person alone can't wipe a customer.
+
+`Workflow.await(7 days, () -> decided)` is a **durable timer**: it lives in Temporal, not in the
+app. The app can restart ten times during those 7 days and the timer doesn't care.
+
+### 5.5 The kill test: at-least-once + idempotent = effectively once
+
+Here's the hardest moment for any system like this. The verify script makes it happen on purpose:
+
+```
+1. Meera approves.
+2. Worker runs PURGE_VECTORS: rebuilds Qdrant without Priya, marks her passports ERASED.
+3. The work is finished... and the app dies (chaos switch: Runtime.halt, same as kill -9).
+   Temporal was NEVER told "done".
+4. Temporal waits. No heartbeat for 15 seconds = that worker is dead.
+5. The app comes back. Temporal hands PURGE_VECTORS out again (attempt 2).
+6. Attempt 2 looks at the passports: no LIVE vector copies left. It does NOTHING and reports
+   "already done".
+7. SHRED_KEY runs, then VERIFY. Final state: COMPLETED_WITH_GAPS.
+```
+
+Temporal guarantees an activity runs **at least once**. It can't promise exactly once, because a
+crash between "work done" and "told the server" is always possible, in any system. The fix is on
+our side: every eraser is **idempotent** (running it twice is the same as running it once). The
+two together give you **effectively once**. The proof in the script: Qdrant's alias points to
+`support_chunks__v2`, not `__v3`, so the collection was rebuilt exactly one time.
+
+How each eraser stays idempotent:
+
+| Eraser | Why a second run is harmless |
+|---|---|
+| PURGE_VECTORS | works from LIVE passports; a finished purge marked them ERASED, so there's nothing to target |
+| SHRED_KEY | destroying a key that's already gone is a no-op (OpenBao returns 404, we treat it as done) |
+
+### 5.6 Heartbeats: "still alive, still working"
+
+While an erase step runs (on its own virtual thread), the activity thread sends Temporal a
+**heartbeat** every 2 seconds. If heartbeats stop for 15 seconds, Temporal decides the worker
+is dead and gives the step to someone else. That's how a crash is noticed in 15 seconds instead
+of the 10-minute hard limit (`step-timeout`).
+
+### 5.7 Why the key is destroyed LAST
+
+Crypto-shredding feels like the most important step, so why not do it first? Because the key is
+also how we **recognise** Priya. Her phone number and address are encrypted with it. The
+surgical steps coming next (redacting her phone number out of log lines, finding paraphrases of
+her address) need to decrypt those details to know what to look for. Destroy the key first and
+you've blinded yourself. So SHRED_KEY has `order = 1000`, after everything else.
+
+### 5.8 The rules of workflow code (determinism)
+
+Replay only works if the workflow code makes **the same decisions every time** it runs over the
+same history. So inside `ErasureWorkflowImpl`:
+
+- no `Instant.now()` → use `Workflow.currentTimeMillis()` (recorded in history)
+- no database calls, HTTP calls or file reads → those go in activities
+- no `Random`, no `UUID.randomUUID()`, no threads
+- no `Thread.sleep` → `Workflow.sleep` / `Workflow.await` (durable timers)
+
+If the code read the clock directly, a replay a day later would see a different time, take a
+different branch, and Temporal would refuse to continue (a *non-determinism error*).
+
+### 5.9 Never put personal data in the logbook
+
+Temporal stores every workflow input and output in its history, often for weeks. If the plan
+contained Priya's phone number, **the erasure itself would create a new copy of her data** in a
+place nobody thinks to check. So the saga only ever carries ids, store names and counts.
+
+### 5.10 Honest endings: COMPLETED vs COMPLETED_WITH_GAPS
+
+After the last step, the saga doesn't trust the steps' own reports. It **recounts** the LIVE
+passports and checks the key vault. If chat, memory, cache, traces or summaries still hold LIVE
+copies (they have no eraser until Day 6), the state is **COMPLETED_WITH_GAPS**, with a list of
+exactly where she still is. ForgetOps never says "done" when it isn't.
+
+### 5.11 Walking the code in build order
+
+1. `ErasureModel`: the records passed around (request, plan, step result, status).
+2. `ErasureWorkflow` (interface): one workflow method, three signals, one query.
+3. `ErasureActivities` (interface): plan, runStep, verify.
+4. `StoreEraser` + `VectorPurgeEraser` + `KeyShredEraser`: one bean per erase step. New stores on
+   Day 6 just add a bean; the planner and activities pick it up automatically.
+5. `ErasurePlanner`: LIVE copies per store → plan (steps in `order`) + gaps; and the final recount.
+6. `ErasureActivitiesImpl`: runs a step on a virtual thread, heartbeats, and has the chaos switch.
+7. `ErasureWorkflowImpl`: the saga itself.
+8. `TemporalConfig`: connection, client, worker. `ErasureService` + `ErasureRequestController`: the API.
+
+### Counter-questions
+
+<details><summary>1. Why not just call the erase steps one after another in a normal @Service method?</summary>
+
+If the app crashes halfway, the only record of progress was in memory, so it's lost. You'd either
+leave a half-erased person or redo steps blindly. You also can't wait days for an approval inside
+a normal method. Temporal keeps the progress outside the app, so a restart continues exactly where
+it stopped.
+</details>
+
+<details><summary>2. What's the difference between a workflow and an activity?</summary>
+
+The workflow is the decision-making recipe and must be deterministic (Temporal replays it). An
+activity is real-world work with side effects (databases, Qdrant, OpenBao). Temporal records
+each activity's result, so on replay it reads the result instead of running it again.
+</details>
+
+<details><summary>3. In the kill test, PURGE_VECTORS ran twice. Why is that not a bug?</summary>
+
+Because the eraser is idempotent. Attempt 1 did the purge and died before reporting. Attempt 2
+found no LIVE vector passports left and did nothing. At-least-once delivery plus idempotent steps
+gives effectively-once results. The alias at `__v2` (not `__v3`) proves only one rebuild happened.
+</details>
+
+<details><summary>4. Why can't Temporal simply guarantee "exactly once"?</summary>
+
+There's always a moment between "the work is finished" and "the server heard about it". A crash
+in that gap is indistinguishable from a crash before the work. No distributed system can close
+that gap, so the work itself must be safe to repeat.
+</details>
+
+<details><summary>5. Why is it called "forward-only", and why not compensate like a normal saga?</summary>
+
+A normal saga undoes earlier steps when a later one fails. Erasure steps can't be undone (a
+destroyed key is gone) and shouldn't be. So ForgetOps retries forward, and if a step keeps
+failing it stops in BLOCKED and waits for a human, without rolling anything back.
+</details>
+
+<details><summary>6. Why is SHRED_KEY the last step?</summary>
+
+The key is how we recognise Priya: her details are encrypted with it. Later erasers need to
+decrypt them to find her in logs and text. Destroying the key first would blind every step after it.
+</details>
+
+<details><summary>7. Why can't the workflow code call Instant.now()?</summary>
+
+On replay the clock would return a different time, the code could take a different branch, and
+the replay wouldn't match the history. Workflow.currentTimeMillis() returns the time recorded in
+the history, so it's the same on every replay.
+</details>
+
+<details><summary>8. What would go wrong if the erasure plan contained Priya's phone number?</summary>
+
+Temporal stores workflow inputs and outputs in its history. The erasure would create a new copy of
+her personal data in Temporal's database, the one place nobody would think to erase.
+</details>
+
+<details><summary>9. What is the four-eyes rule and where is it enforced?</summary>
+
+The person who requested an erasure can't approve it. It's checked in the API (a clear 409) and
+again inside the workflow's approve signal (ignored), so even a direct signal can't bypass it.
+</details>
+
+<details><summary>10. How does Temporal notice the app died within 15 seconds instead of 10 minutes?</summary>
+
+Heartbeats. The running step tells Temporal "still alive" every 2 seconds. When heartbeats stop
+for the 15-second heartbeat timeout, Temporal gives the step to another worker. The 10-minute
+step timeout is only the hard upper limit.
+</details>
+
+<details><summary>11. The saga finished COMPLETED_WITH_GAPS. Is that a failure?</summary>
+
+It's an honest result: every step that exists ran, but some stores (chat, memory, cache, traces,
+summaries) have no eraser yet, and the recount found LIVE copies there. Saying COMPLETED would be
+a false receipt. Day 6 adds those erasers.
+</details>

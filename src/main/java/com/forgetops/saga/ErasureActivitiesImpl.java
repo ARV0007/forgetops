@@ -1,0 +1,129 @@
+package com.forgetops.saga;
+
+import com.forgetops.saga.ErasureModel.EraseOutcome;
+import com.forgetops.saga.ErasureModel.ErasurePlan;
+import com.forgetops.saga.ErasureModel.StepResult;
+import com.forgetops.saga.ErasureModel.VerifyResult;
+import com.forgetops.subject.SubjectExceptions;
+import io.temporal.activity.Activity;
+import io.temporal.activity.ActivityExecutionContext;
+import io.temporal.failure.ApplicationFailure;
+import jakarta.annotation.PreDestroy;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/**
+ * The activities the Temporal worker runs. Each erase step runs on its own (virtual) thread
+ * while this thread sends Temporal a heartbeat every 2 seconds: "still alive, still working".
+ * If the app dies, the heartbeats stop, Temporal notices within the heartbeat timeout and
+ * hands the step to the next worker that comes up.
+ */
+@Component
+public class ErasureActivitiesImpl implements ErasureActivities {
+
+    private static final Logger log = LoggerFactory.getLogger(ErasureActivitiesImpl.class);
+    private static final Duration HEARTBEAT_EVERY = Duration.ofSeconds(2);
+
+    private final ErasurePlanner planner;
+    private final Map<String, StoreEraser> erasers;
+    private final String crashAfterStep;
+    private final ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor();
+
+    public ErasureActivitiesImpl(ErasurePlanner planner, List<StoreEraser> erasers,
+                                 @Value("${forgetops.saga.crash-after-step:}") String crashAfterStep) {
+        this.planner = planner;
+        this.erasers = erasers.stream().collect(Collectors.toMap(StoreEraser::step, Function.identity()));
+        this.crashAfterStep = crashAfterStep == null ? "" : crashAfterStep.trim();
+        if (!this.crashAfterStep.isEmpty()) {
+            log.warn("CHAOS TEST ARMED: the JVM will crash right after step {} finishes its work (first attempt only)",
+                    this.crashAfterStep);
+        }
+    }
+
+    @Override
+    public ErasurePlan plan(UUID subjectId) {
+        try {
+            return planner.plan(subjectId);
+        } catch (SubjectExceptions.NotFound e) {
+            // Retrying won't make an unknown person appear.
+            throw ApplicationFailure.newNonRetryableFailure(e.getMessage(), "SubjectNotFound");
+        }
+    }
+
+    @Override
+    public StepResult runStep(UUID subjectId, String step) {
+        StoreEraser eraser = erasers.get(step);
+        if (eraser == null) {
+            throw ApplicationFailure.newNonRetryableFailure("No eraser registered for step " + step, "UnknownStep");
+        }
+        ActivityExecutionContext context = Activity.getExecutionContext();
+        int attempt = context.getInfo().getAttempt();
+        String startedAt = Instant.now().toString();
+        log.info("Erase step {} for subject {}: attempt {}", step, subjectId, attempt);
+
+        Future<EraseOutcome> work = workers.submit(() -> eraser.erase(subjectId));
+        EraseOutcome outcome = waitWithHeartbeats(context, work, step);
+        log.info("Erase step {} for subject {} done: {}", step, subjectId, outcome.detail());
+
+        if (attempt == 1 && step.equals(crashAfterStep)) {
+            // Fault injection: the work is done, but Temporal has NOT been told. halt() skips
+            // every shutdown hook, exactly like kill -9 or a power cut.
+            log.error("CHAOS: {} finished its work; crashing the JVM now, before Temporal hears about it", step);
+            System.out.flush();
+            Runtime.getRuntime().halt(137);
+        }
+        return new StepResult(step, attempt, outcome.copiesErased(), outcome.alreadyDone(), outcome.detail(),
+                startedAt, Instant.now().toString());
+    }
+
+    @Override
+    public VerifyResult verify(UUID subjectId) {
+        return planner.verify(subjectId);
+    }
+
+    @PreDestroy
+    void stopWorkers() {
+        workers.shutdownNow();
+    }
+
+    private static EraseOutcome waitWithHeartbeats(ActivityExecutionContext context, Future<EraseOutcome> work,
+                                                   String step) {
+        while (true) {
+            try {
+                return work.get(HEARTBEAT_EVERY.toMillis(), TimeUnit.MILLISECONDS);
+            } catch (TimeoutException stillWorking) {
+                try {
+                    context.heartbeat(step);
+                } catch (RuntimeException cancelled) {
+                    work.cancel(true);
+                    throw cancelled;
+                }
+            } catch (ExecutionException failed) {
+                if (failed.getCause() instanceof RuntimeException runtime) {
+                    throw runtime;
+                }
+                throw new IllegalStateException(step + " failed", failed.getCause());
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                work.cancel(true);
+                throw new IllegalStateException(step + " was interrupted", interrupted);
+            }
+        }
+    }
+}

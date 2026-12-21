@@ -64,6 +64,19 @@ start_services() {
   for i in $(seq 1 30); do curl -sf http://localhost:6343/readyz >/dev/null && break; sleep 2; done
   curl -sf http://localhost:6343/readyz >/dev/null || bad "Qdrant did not become ready on 6343"
   ok "Qdrant ready on 6343"
+  wait_for_temporal
+}
+
+temporal_ready() {
+  docker compose exec -T temporal temporal operator cluster health 2>/dev/null | grep -q SERVING ||
+    [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8235/)" = "200" ]
+}
+
+wait_for_temporal() {
+  for i in $(seq 1 60); do temporal_ready && break; sleep 2; done
+  temporal_ready || bad "Temporal did not become ready on 7235"
+  sleep 3   # give the dev server a moment to register the 'default' namespace
+  ok "Temporal ready on 7235 (web UI: http://localhost:8235)"
 }
 
 # Wipe Docker volumes and local AI data so every run starts from the same empty company.
@@ -99,15 +112,34 @@ run_tests() {
 
 start_app() {
   ./mvnw -B -ntp -q -DskipTests package || bad "Build failed"
-  "$JAVA_HOME/bin/java" -jar target/forgetops-0.0.1-SNAPSHOT.jar > logs/app.log 2>&1 &
+  : > logs/app.log
+  launch_app
+}
+
+# alive PID: true while the process runs (a finished-but-not-yet-reaped "zombie" counts as dead)
+alive() { local st; st=$(ps -o stat= -p "$1" 2>/dev/null | tr -d ' '); [ -n "$st" ] && [ "${st#Z}" = "$st" ]; }
+
+# launch_app [NAME=VALUE ...]: start the already-built jar (extra environment variables allowed).
+# The log is appended to, so a crash and the restart after it end up in the same logs/app.log.
+launch_app() {
+  env "$@" "$JAVA_HOME/bin/java" -jar target/forgetops-0.0.1-SNAPSHOT.jar >> logs/app.log 2>&1 &
   APP_PID=$!
-  for i in $(seq 1 60); do curl -s "$APP/actuator/health" | grep -q '"UP"' && break; sleep 2; done
+  for i in $(seq 1 60); do
+    curl -s "$APP/actuator/health" | grep -q '"UP"' && break
+    alive "$APP_PID" || break
+    sleep 2
+  done
   curl -s "$APP/actuator/health" | grep -q '"UP"' || { tail -40 logs/app.log; bad "App did not start (last 40 lines of logs/app.log above)"; }
   ok "App is UP on 8085"
 }
 
 stop_app() {
-  [ -n "$APP_PID" ] && kill "$APP_PID" 2>/dev/null
+  if [ -n "$APP_PID" ]; then
+    kill "$APP_PID" 2>/dev/null
+    ( sleep 30; kill -9 "$APP_PID" ) >/dev/null 2>&1 & local killer=$!
+    wait "$APP_PID" 2>/dev/null
+    kill "$killer" 2>/dev/null
+  fi
   APP_PID=""
   ok "App stopped (Docker services keep running; scripts/stop-services.command stops them)"
 }

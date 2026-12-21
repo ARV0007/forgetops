@@ -80,3 +80,26 @@ name ForgetOps (max 1 star); kept it anyway for the category feel.
 **Gotchas**
 - The scanner compares up to 64 dimensions: with sparse (fake) vectors the first 16 can all be zero for two different texts.
 - `grab` in the script sleeps 6 s first, because Qdrant flushes to disk every 5 s.
+
+## Day 5 (22 Dec 2026): the erasure saga on Temporal
+
+**Checked first** (source code at the exact versions, since Maven Central isn't reachable from Claude's workspace):
+- Temporal Java SDK **1.42.0** (released 8 Dec 2026). Plain `temporal-sdk` + `temporal-testing`, no Spring Boot starter.
+- Spring Boot 4.1.1 manages gRPC **1.83.1** and protobuf-java **4.35.1**, so those win over Temporal's own versions. Temporal generates its protobuf code with protoc 3.25.8 on purpose ("compatible with protobuf-java 3.x and 4.x"), and protobuf 4.35 still ships `GeneratedMessageV3` and only *warns* for gencode one major version older. Fine.
+- Temporal's default JSON converter is Jackson **2** (with JavaTimeModule, field visibility ANY), even though Spring uses Jackson 3. Records and UUIDs serialise fine.
+- `WorkflowServiceStubs.newServiceStubs` is lazy, but `WorkerFactory.start()` calls `describeNamespace`: the app **fails at startup** if Temporal isn't up. `start_services` now waits for Temporal.
+- Test server: time skipping is **locked** while the test polls queries, and unlocked while it waits for a result (`getResult`) or calls `env.sleep`. So polling for AWAITING_APPROVAL doesn't accidentally fast-forward 7 days.
+- Querying a workflow that doesn't exist → `WorkflowNotFoundException` (mapped to 404).
+
+**Built**
+- `saga` package: `ErasureWorkflow(Impl)` (plan → durable 7-day approval wait → steps in order → recount), signals approve/reject/retry, query status, BLOCKED after 5 failed attempts.
+- `StoreEraser` beans: `VectorPurgeEraser` (order 20), `KeyShredEraser` (order 1000, always last). `ErasurePlanner` turns LIVE passports into steps + gaps.
+- `ErasureActivitiesImpl`: runs each step on a virtual thread and heartbeats every 2 s (heartbeat timeout 15 s). Chaos switch `FORGETOPS_CRASH_AFTER_STEP` → `Runtime.halt(137)` after the step's work, before Temporal is told (attempt 1 only).
+- `ErasureService` + `ErasureRequestController`: `/api/v1/subjects/{id}/erasure` (+ `/approve`, `/reject`, `/retry`). Four-eyes rule in the API (409) and in the workflow (ignored).
+- docker-compose: `temporalio/temporal` dev server on 7235 (UI 8235).
+- Tests: ErasureWorkflowTest (8, fake activities on the in-memory Temporal server), ErasureSagaTest (4, real planner/erasers/activities on the fake company, incl. "dies after doing the work" → attempt 2 reports alreadyDone).
+
+**Gotchas**
+- `kill -0 PID` succeeds on a zombie (finished but not yet reaped) process. The scripts now use `alive` (checks `ps` state for `Z`) and `wait` to reap.
+- `Runtime.halt()` skips shutdown hooks (like kill -9); `System.exit()` would run them and let Spring shut down the worker gracefully, which isn't the crash we want to test.
+- `start_app` is now build + `launch_app`; `launch_app NAME=VALUE` restarts the jar with extra environment variables and appends to logs/app.log.

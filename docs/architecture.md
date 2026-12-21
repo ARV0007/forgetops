@@ -17,7 +17,7 @@ flowchart TD
 
 Agents only **propose**. Deterministic code **executes**, inside a Temporal saga.
 
-## What exists after Day 4
+## What exists after Day 5
 
 ```
 com.forgetops
@@ -63,6 +63,16 @@ com.forgetops
 ├── erasure                   (Day 4)
 │   ├── VectorErasureService  SOFT_DELETE (what most teams do; passports stay LIVE) vs PURGE (passports ERASED)
 │   └── ErasureController     POST /api/v1/subjects/{id}/erase/vectors
+├── saga                      (Day 5) the erasure saga on Temporal
+│   ├── ErasureWorkflow(Impl) forward-only: plan → wait for approval → steps in order → recount
+│   ├── ErasureActivities(Impl) plan / runStep / verify; heartbeats; chaos crash switch
+│   ├── ErasurePlanner        LIVE copies per store → steps + gaps; final recount
+│   ├── StoreEraser           one bean per erase step (must be idempotent)
+│   ├── VectorPurgeEraser     PURGE_VECTORS (order 20): Day 4's purge as a step
+│   ├── KeyShredEraser        SHRED_KEY (order 1000, always last): Day 1's crypto-shredding as a step
+│   ├── ErasureService        Temporal client: start / status / approve / reject / retry
+│   ├── ErasureRequestController /api/v1/subjects/{id}/erasure
+│   └── TemporalConfig, SagaProperties, SagaExceptions, ErasureModel
 ├── forensics                 (Day 4) the attacker
 │   ├── GhostScanner          raw-disk scan: text needles + vector membership inference
 │   └── ForensicsController   POST /api/v1/forensics/ghost-scan
@@ -87,6 +97,31 @@ sequenceDiagram
     E->>Q: fresh snapshot
     E->>L: chunk passports ERASED, old snapshot passports ERASED, new snapshot passports for the rest
 ```
+
+## The erasure saga (Day 5)
+
+```mermaid
+stateDiagram-v2
+    [*] --> PLANNING: POST /erasure (requestedBy)
+    PLANNING --> AWAITING_APPROVAL: dry-run plan ready (steps + gaps)
+    AWAITING_APPROVAL --> REJECTED: reject (nothing touched)
+    AWAITING_APPROVAL --> EXPIRED: 7 days, no decision (nothing touched)
+    AWAITING_APPROVAL --> ERASING: approve (a different person: four-eyes)
+    ERASING --> BLOCKED: a step failed 5 times
+    BLOCKED --> ERASING: retry (after a human fixed the cause)
+    ERASING --> VERIFYING: every planned step done, in order
+    VERIFYING --> COMPLETED: 0 LIVE copies and key gone
+    VERIFYING --> COMPLETED_WITH_GAPS: LIVE copies left in stores without an eraser
+```
+
+- One workflow per person: id `erasure-{subjectId}`, task queue `forgetops-erasure`.
+- Activity options: heartbeat timeout 15 s, start-to-close 10 min, retries 1 s → ×2 → max 20 s, 5 attempts;
+  `IllegalArgumentException` is never retried.
+- Steps run in `order`: PURGE_VECTORS (20) ... SHRED_KEY (1000, last, because later steps may need the key
+  to recognise the person).
+- Workflow history holds only ids, store names and counts, never personal data.
+- Chaos switch: `FORGETOPS_CRASH_AFTER_STEP=PURGE_VECTORS` halts the JVM right after that step's work,
+  before Temporal hears about it (attempt 1 only). Used by the Day 5 kill test.
 
 ## The demo company's data flow (one customer message)
 
@@ -115,6 +150,7 @@ Every arrow that creates a copy also calls `ForgetOpsClient`, so the copy gets p
 | OpenBao  | 8210 | — |
 | Qdrant   | 6343 REST, 6344 gRPC | 6333/6334 = TriRAG |
 | Ollama   | 11434 (runs natively on the Mac) | chat: qwen2.5:7b-instruct, embeddings: nomic-embed-text |
+| Temporal | 7235 gRPC, 8235 web UI | 7233/8233 are Temporal's defaults; kept free for other projects |
 
 ## API
 
@@ -139,6 +175,11 @@ Every arrow that creates a copy also calls `ForgetOpsClient`, so the copy gets p
 | POST | /api/v1/company/backups | demo company: nightly Qdrant snapshot | 4 |
 | POST | /api/v1/subjects/{id}/erase/vectors | erase a person from a vector store: SOFT_DELETE or PURGE | 4 |
 | POST | /api/v1/forensics/ghost-scan | attack a raw disk copy: text needles + embedding membership | 4 |
+| POST | /api/v1/subjects/{id}/erasure | start the saga `{requestedBy, reason}`; returns the dry-run plan (202) | 5 |
+| GET | /api/v1/subjects/{id}/erasure | saga status (a Temporal query): state, plan, steps, verification | 5 |
+| POST | /api/v1/subjects/{id}/erasure/approve | `{by}`; must be a different person from the requester | 5 |
+| POST | /api/v1/subjects/{id}/erasure/reject | `{by, reason}`; nothing is touched | 5 |
+| POST | /api/v1/subjects/{id}/erasure/retry | `{by}`; only when BLOCKED | 5 |
 
 ## Taint propagation (derive)
 
@@ -188,11 +229,21 @@ One physical summary, two passports. Each points only at its own person's parent
 | Snapshots deleted before the drop | After a drop, Qdrant can no longer list or delete them, so they'd be orphaned |
 | Soft delete keeps passports LIVE | A passport describes a physical copy; ghost data is still a copy |
 | Ghost scanner reads only data/forensics/<evidence> | The attacker tool must not become a path-traversal hole |
+| Temporal for the erasure saga | Progress must survive crashes and multi-day approval waits; a half-erased person is the worst outcome |
+| Forward-only saga, no compensation | Erasure can't and shouldn't be undone; a failing step retries, then BLOCKS for a human |
+| Every eraser idempotent | Temporal is at-least-once; idempotent steps make the result effectively-once |
+| Dry run + human approval + four-eyes | Erasure is irreversible; the requester alone can't trigger it |
+| SHRED_KEY last | Later steps may need the key to recognise the person's data |
+| Final recount instead of trusting step reports | COMPLETED only when the passports and the key vault agree |
+| No personal data in workflow history | Otherwise the erasure creates a new copy in Temporal |
+| Plain temporal-sdk, no Spring Boot starter | Fewer moving parts on Spring Boot 4; the wiring is 3 beans |
 
 ## Known limitations
 
 - OpenBao runs in **dev mode**: keys live in memory and vanish on container restart, which shreds everyone. Fixed on Day 20.
 - RAG retrieval has no similarity threshold yet (always top 3), which over-taints on purpose.
-- Only vectors can be erased so far. Memory, cache, chat, traces and summaries come on Days 5–6.
+- Erasers exist for vectors and the key only. Chat, memory, cache, traces and summaries are reported as gaps until Day 6.
+- Temporal runs as a dev server (history in memory). Restarting the container loses in-flight erasures. The cloud setup uses a real database.
+- New data arriving for a person during their erasure isn't blocked yet; the final recount would catch it as LIVE.
 - The purge doesn't yet guard against writes that land on the old collection during the copy (pause writes or double-write in production).
 - Freed disk blocks aren't overwritten; the answer is encryption at rest with a destroyable key.

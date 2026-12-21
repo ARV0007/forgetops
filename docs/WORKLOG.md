@@ -30,3 +30,12 @@
 - Tests: +14 (VectorErasureServiceTest 7, GhostScannerTest 5, QdrantVectorStoreTest 2).
 - Verify script: scripts/day04-verify.command (attack before, after soft delete, after purge).
 - Next (Day 5): Temporal. A forward-only erasure saga with a dry-run plan and human approval; kill the worker mid-erasure and watch it resume.
+
+## 2026-12-22 (Day 5)
+- Fixed the Day 4 test compile error (package-private `nextVersion` test moved to `com.forgetops.vector`); Day 4 verified (commit 7f7da8e).
+- Added Temporal (dev server in Docker, SDK 1.42.0) and built the forward-only erasure saga: dry-run plan, approval with the four-eyes rule, reject, 7-day expiry, retries then BLOCKED + human retry, final recount, honest COMPLETED_WITH_GAPS.
+- Erase steps as idempotent beans: PURGE_VECTORS and SHRED_KEY (always last).
+- Chaos switch for the kill test: crash after a step's work, before Temporal is told.
+- Tests: +12 (ErasureWorkflowTest 8, ErasureSagaTest 4).
+- Verify script: scripts/day05-verify.command (dry run, safety rules, rejection, kill-and-resume, exactly-one rebuild).
+- Next (Day 6): Surgeon v1. Erasers for chat, memory, cache, traces and summaries, so Priya's erasure ends COMPLETED.

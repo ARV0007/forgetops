@@ -18,6 +18,8 @@
 
     <properties>
         <java.version>21</java.version>
+        <!-- Temporal Java SDK (Day 5). Not managed by Spring Boot, so we pin it here. -->
+        <temporal.version>1.42.0</temporal.version>
     </properties>
 
     <dependencies>
@@ -54,10 +56,24 @@
             <scope>runtime</scope>
         </dependency>
 
+        <!-- Day 5: durable workflows (the erasure saga) -->
+        <dependency>
+            <groupId>io.temporal</groupId>
+            <artifactId>temporal-sdk</artifactId>
+            <version>${temporal.version}</version>
+        </dependency>
+
         <!-- Tests: JUnit 5, AssertJ, Mockito, MockMvc -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webmvc-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- In-memory Temporal server with time skipping, for workflow unit tests -->
+        <dependency>
+            <groupId>io.temporal</groupId>
+            <artifactId>temporal-testing</artifactId>
+            <version>${temporal.version}</version>
             <scope>test</scope>
         </dependency>
     </dependencies>

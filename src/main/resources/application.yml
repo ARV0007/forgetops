@@ -1,5 +1,5 @@
 # ForgetOps ports are chosen so they never clash with your other projects:
-#   app 8085 | Postgres 5435 | OpenBao 8210 | Qdrant 6343/6344
+#   app 8085 | Postgres 5435 | OpenBao 8210 | Qdrant 6343/6344 | Temporal 7235 (UI 8235)
 server:
   port: 8085
 
@@ -42,3 +42,16 @@ forgetops:
   # Day 4: raw disk copies the ghost scanner may read (one sub-folder per piece of evidence).
   forensics:
     evidence-dir: data/forensics
+
+  # Day 5: the erasure saga runs as a Temporal workflow.
+  saga:
+    temporal-target: ${TEMPORAL_TARGET:localhost:7235}
+    namespace: default
+    task-queue: forgetops-erasure
+    approval-timeout: 7d      # nobody approves or rejects in time -> EXPIRED
+    step-timeout: 10m         # hard upper limit for one erase step
+    heartbeat-timeout: 15s    # a step that stops saying "still alive" for this long is retried
+    max-attempts: 5           # after this many failures a step is BLOCKED and waits for a human
+    # Chaos testing only: crash the whole JVM right after this step's work is done,
+    # BEFORE Temporal hears about it (first attempt only). Empty = off.
+    crash-after-step: ${FORGETOPS_CRASH_AFTER_STEP:}

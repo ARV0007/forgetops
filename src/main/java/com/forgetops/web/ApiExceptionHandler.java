@@ -1,6 +1,7 @@
 package com.forgetops.web;
 
 import com.forgetops.lineage.LineageExceptions;
+import com.forgetops.saga.SagaExceptions;
 import com.forgetops.subject.SubjectExceptions;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
@@ -12,7 +13,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @RestControllerAdvice
 public class ApiExceptionHandler {
 
-    @ExceptionHandler({SubjectExceptions.NotFound.class, LineageExceptions.PassportNotFound.class})
+    @ExceptionHandler({SubjectExceptions.NotFound.class, LineageExceptions.PassportNotFound.class,
+            SagaExceptions.NoErasure.class})
     ProblemDetail notFound(RuntimeException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
     }
@@ -23,7 +25,8 @@ public class ApiExceptionHandler {
     }
 
     @ExceptionHandler({SubjectExceptions.AlreadyExists.class, SubjectExceptions.AlreadyShredded.class,
-            LineageExceptions.SourceNotLive.class, LineageExceptions.CopyAlreadyRegistered.class})
+            LineageExceptions.SourceNotLive.class, LineageExceptions.CopyAlreadyRegistered.class,
+            SagaExceptions.AlreadyRunning.class, SagaExceptions.WrongState.class, SagaExceptions.SelfApproval.class})
     ProblemDetail conflict(RuntimeException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
     }

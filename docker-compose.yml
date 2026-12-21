@@ -2,6 +2,7 @@
 #   Postgres 5435 (Postgres.app uses 5432, ForgeFlow 5433)
 #   OpenBao  8210
 #   Qdrant   6343/6344 (TriRAG uses 6333/6334)
+#   Temporal 7235 (gRPC) / 8235 (web UI)
 name: forgetops
 
 services:
@@ -40,6 +41,16 @@ services:
       - "6344:6334"
     volumes:
       - qdrant:/qdrant/storage
+
+  # Day 5: the workflow engine. It remembers every step of every erasure, so a crash
+  # in the app never loses progress. Web UI: http://localhost:8235
+  # Dev mode keeps history in memory: fine for learning; the cloud setup uses a real database.
+  temporal:
+    image: temporalio/temporal:latest
+    command: ["server", "start-dev", "--ip", "0.0.0.0"]
+    ports:
+      - "7235:7233"
+      - "8235:8233"
 
 volumes:
   pgdata:

@@ -1,0 +1,70 @@
+package com.forgetops.saga;
+
+import com.forgetops.saga.ErasureModel.EraseOutcome;
+import com.forgetops.subject.SubjectService;
+import com.forgetops.subject.SubjectViews.ShredResult;
+import org.springframework.stereotype.Component;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * Day 1's crypto-shredding, wrapped as a saga step. It always runs LAST: the steps that come
+ * before it (and the surgical ones on later days) may still need the key to decrypt the
+ * person's details in order to FIND her in other stores. Destroy the key first and you can
+ * no longer recognise her data anywhere else.
+ */
+@Component
+public class KeyShredEraser implements StoreEraser {
+
+    public static final String STEP = "SHRED_KEY";
+
+    private final SubjectService subjects;
+
+    public KeyShredEraser(SubjectService subjects) {
+        this.subjects = subjects;
+    }
+
+    @Override
+    public String step() {
+        return STEP;
+    }
+
+    @Override
+    public List<String> stores() {
+        return List.of(SubjectService.RECORD_STORE, "backups.postgres");
+    }
+
+    @Override
+    public int order() {
+        return 1000;
+    }
+
+    @Override
+    public String what() {
+        return "Destroy the person's key in the key vault, making every encrypted record and backup unreadable";
+    }
+
+    /** The key itself must go even if no record is registered: an unknown backup may still hold her data. */
+    @Override
+    public boolean hasWork(UUID subjectId, Map<String, Integer> liveByStore) {
+        return !subjects.get(subjectId).hasBeenShredded() || StoreEraser.super.hasWork(subjectId, liveByStore);
+    }
+
+    /** Idempotent: destroying a key that is already gone is fine (OpenBao answers 404, we treat it as done). */
+    @Override
+    public EraseOutcome erase(UUID subjectId) {
+        boolean wasAlreadyShredded = subjects.get(subjectId).hasBeenShredded();
+        ShredResult result = subjects.shred(subjectId);
+        if (result.keyStillExists()) {
+            // Temporal will retry this step; maybe the key vault was briefly unavailable.
+            throw new IllegalStateException("The key vault still has key " + result.keyName());
+        }
+        boolean alreadyDone = wasAlreadyShredded && result.copiesNeutralized() == 0;
+        return new EraseOutcome(result.copiesNeutralized(), alreadyDone,
+                "Key %s destroyed in %s; %d record(s) now unreadable; %d copies neutralized".formatted(
+                        result.keyName(), result.keyVault(), result.recordsNowUnreadable(),
+                        result.copiesNeutralized()));
+    }
+}
