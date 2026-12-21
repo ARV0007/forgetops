@@ -12,6 +12,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -19,6 +20,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /** Stand-ins for Ollama, Qdrant and the company tables, so the agent can be tested in milliseconds. */
@@ -96,12 +98,21 @@ public final class AiFakes {
         }
     }
 
+    /**
+     * Behaves like Qdrant, including its ghosts: delete() hides points from every API call
+     * but keeps them in {@link #ghosts}, just as Qdrant keeps them on disk. purge() removes both,
+     * and also deletes the snapshots taken before it.
+     */
     public static class InMemoryVectorStore implements VectorStore {
 
         private record Point(float[] vector, Map<String, Object> payload) {
         }
 
         private final Map<String, Map<UUID, Point>> collections = new HashMap<>();
+        private final Map<String, Map<UUID, Point>> ghosts = new HashMap<>();
+        private final Map<String, Map<String, Set<UUID>>> snapshots = new HashMap<>();
+        private int version = 1;
+        private int snapshotCounter = 0;
 
         @Override
         public void ensureCollection(String collection, int dimension) {
@@ -133,8 +144,67 @@ public final class AiFakes {
         }
 
         @Override
+        public List<Hit> scroll(String collection, int limit) {
+            return collections.getOrDefault(collection, Map.of()).entrySet().stream()
+                    .map(e -> new Hit(e.getKey(), 1.0, e.getValue().payload()))
+                    .limit(limit)
+                    .toList();
+        }
+
+        @Override
+        public List<Hit> retrieve(String collection, Collection<UUID> ids) {
+            Map<UUID, Point> points = collections.getOrDefault(collection, Map.of());
+            return ids.stream().filter(points::containsKey)
+                    .map(id -> new Hit(id, 1.0, points.get(id).payload()))
+                    .toList();
+        }
+
+        @Override
         public long count(String collection) {
             return collections.getOrDefault(collection, Map.of()).size();
+        }
+
+        @Override
+        public void delete(String collection, Collection<UUID> ids) {
+            Map<UUID, Point> points = collections.getOrDefault(collection, new HashMap<>());
+            Map<UUID, Point> ghost = ghosts.computeIfAbsent(collection, c -> new HashMap<>());
+            for (UUID id : ids) {
+                Point p = points.remove(id);
+                if (p != null) {
+                    ghost.put(id, p);
+                }
+            }
+        }
+
+        @Override
+        public PurgeReport purge(String collection, Collection<UUID> ids) {
+            delete(collection, ids);
+            ghosts.remove(collection);
+            String old = collection + "__v" + version;
+            version++;
+            List<String> deleted = new ArrayList<>(listSnapshots(collection));
+            snapshots.remove(collection);
+            String replacement = deleted.isEmpty() ? null : snapshot(collection);
+            return new PurgeReport(collection, old, collection + "__v" + version, ids.size(),
+                    count(collection), deleted, replacement);
+        }
+
+        @Override
+        public String snapshot(String collection) {
+            String name = collection + "-snapshot-" + (++snapshotCounter);
+            snapshots.computeIfAbsent(collection, c -> new LinkedHashMap<>())
+                    .put(name, Set.copyOf(collections.getOrDefault(collection, Map.of()).keySet()));
+            return name;
+        }
+
+        @Override
+        public List<String> listSnapshots(String collection) {
+            return List.copyOf(snapshots.getOrDefault(collection, Map.of()).keySet());
+        }
+
+        /** What a forensic copy of the disk would still reveal after a soft delete. */
+        public Set<UUID> ghosts(String collection) {
+            return ghosts.getOrDefault(collection, Map.of()).keySet();
         }
 
         private static double cosine(float[] a, float[] b) {

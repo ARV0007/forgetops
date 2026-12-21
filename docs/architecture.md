@@ -1,6 +1,6 @@
 # ForgetOps architecture
 
-_Last updated: Day 3 (21 Dec 2026). Codename: Vismriti._
+_Last updated: Day 4 (21 Dec 2026). Codename: Vismriti._
 
 ## Big picture (target)
 
@@ -17,7 +17,7 @@ flowchart TD
 
 Agents only **propose**. Deterministic code **executes**, inside a Temporal saga.
 
-## What exists after Day 3
+## What exists after Day 4
 
 ```
 com.forgetops
@@ -48,18 +48,44 @@ com.forgetops
 │   ├── OllamaClient          /api/chat (with JSON-schema output) + /api/embed
 │   ├── TraceLog              every LLM call, prompt and answer, as JSON lines
 │   └── AiConfig              forgetops.ai / forgetops.qdrant / forgetops.company properties
-├── vector                    (Day 3)
-│   ├── VectorStore           interface
-│   └── QdrantVectorStore     REST: query, scroll, count, upsert
+├── vector                    (Day 3–4)
+│   ├── VectorStore           interface incl. delete / purge / snapshot
+│   └── QdrantVectorStore     REST; logical names are aliases (support_chunks -> support_chunks__vN);
+│                             purge = rebuild without the person + atomic alias swap + drop + snapshot cleanup
 ├── company                   (Day 3) the demo company ForgetOps protects: "Dukaan Express"
 │   ├── SupportAgent          cache → RAG + memory → LLM → trace → reply → embed → memory extraction
 │   ├── SummaryService        daily ops summary (purpose changes support → analytics)
 │   ├── CompanyController     /api/v1/company/chat, /summaries, /state
 │   ├── CompanyRepository     its own plain-text tables (each row keeps its passport ids)
+│   ├── CompanyBackupService  nightly Qdrant snapshot (Day 4), one passport per customer inside
 │   ├── ForgetOpsClient       the narrow SDK boundary: ensureSubject / registerOriginal / derive
 │   └── InProcessForgetOpsClient
+├── erasure                   (Day 4)
+│   ├── VectorErasureService  SOFT_DELETE (what most teams do; passports stay LIVE) vs PURGE (passports ERASED)
+│   └── ErasureController     POST /api/v1/subjects/{id}/erase/vectors
+├── forensics                 (Day 4) the attacker
+│   ├── GhostScanner          raw-disk scan: text needles + vector membership inference
+│   └── ForensicsController   POST /api/v1/forensics/ghost-scan
 └── web
     └── ApiExceptionHandler   400 / 404 / 409 as problem details
+```
+
+## The vector purge (Day 4)
+
+```mermaid
+sequenceDiagram
+    participant E as VectorErasureService
+    participant Q as Qdrant
+    participant L as Lineage
+    E->>Q: delete points (search stops finding them)
+    E->>Q: create support_chunks__v(N+1)
+    E->>Q: scroll old with vectors, upsert into new (paged)
+    E->>Q: count old == count new? (else abort, drop new)
+    E->>Q: delete old snapshots (must be before the drop)
+    E->>Q: alias support_chunks -> v(N+1) (one atomic call)
+    E->>Q: drop v(N): WAL, payload pages, vector files gone
+    E->>Q: fresh snapshot
+    E->>L: chunk passports ERASED, old snapshot passports ERASED, new snapshot passports for the rest
 ```
 
 ## The demo company's data flow (one customer message)
@@ -110,6 +136,9 @@ Every arrow that creates a copy also calls `ForgetOpsClient`, so the copy gets p
 | POST | /api/v1/company/chat | demo company: one customer message through the support agent | 3 |
 | POST | /api/v1/company/summaries | demo company: today's ops summary | 3 |
 | GET | /api/v1/company/state | demo company: how much data each store holds | 3 |
+| POST | /api/v1/company/backups | demo company: nightly Qdrant snapshot | 4 |
+| POST | /api/v1/subjects/{id}/erase/vectors | erase a person from a vector store: SOFT_DELETE or PURGE | 4 |
+| POST | /api/v1/forensics/ghost-scan | attack a raw disk copy: text needles + embedding membership | 4 |
 
 ## Taint propagation (derive)
 
@@ -129,6 +158,7 @@ One physical summary, two passports. Each points only at its own person's parent
 - `personal_record`: one encrypted field per row (wrapped data key + ciphertext). Never plaintext.
 - `data_store`: registry of every store and how it forgets (CRYPTO_SHRED, DELETE, PURGE_VECTOR, REDACT, REGENERATE).
 - `company_chat_message`, `company_agent_memory`, `company_summary`, `company_answer_cache` (Day 3): the demo company's plain-text tables, each with a `passport_ids uuid[]` column.
+- `data_store` gains `backups.qdrant` (Day 4).
 - `data_passport`: one row per (person, copy).
   - Unique on (subject, store, locator).
   - Indexed on (store, locator) for reverse lookup.
@@ -154,9 +184,15 @@ One physical summary, two passports. Each points only at its own person's parent
 | Company rows keep their passport ids (Qdrant payload too) | Later copies can name their exact sources without a lookup |
 | Ollama and Qdrant over plain HTTP, no SDKs | Small surface, easy to read, easy to swap (Gemini, OCI) |
 | LLM traces as a JSON-lines file | That's how real teams log, and it makes REDACT a real problem to solve |
+| Vector purge = rebuild + alias swap + drop | Measured: the delete API leaves text and vectors on disk; vacuum has a 100-vector minimum and skips the WAL |
+| Snapshots deleted before the drop | After a drop, Qdrant can no longer list or delete them, so they'd be orphaned |
+| Soft delete keeps passports LIVE | A passport describes a physical copy; ghost data is still a copy |
+| Ghost scanner reads only data/forensics/<evidence> | The attacker tool must not become a path-traversal hole |
 
 ## Known limitations
 
 - OpenBao runs in **dev mode**: keys live in memory and vanish on container restart, which shreds everyone. Fixed on Day 20.
 - RAG retrieval has no similarity threshold yet (always top 3), which over-taints on purpose.
-- Nothing is erased yet: Days 4–6 add vector purge, delete, redact and regenerate.
+- Only vectors can be erased so far. Memory, cache, chat, traces and summaries come on Days 5–6.
+- The purge doesn't yet guard against writes that land on the old collection during the copy (pause writes or double-write in production).
+- Freed disk blocks aren't overwritten; the answer is encryption at rest with a destroyable key.

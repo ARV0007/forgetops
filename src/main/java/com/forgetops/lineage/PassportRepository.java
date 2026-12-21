@@ -119,6 +119,29 @@ public class PassportRepository {
                 .update();
     }
 
+    public List<Passport> findLive(UUID subjectId, String store) {
+        return jdbc.sql("select * from data_passport where subject_id = :sid and store = :store and status = 'LIVE' order by created_at")
+                .param("sid", subjectId).param("store", store).query(PASSPORT).list();
+    }
+
+    /** The copy is physically gone. Returns how many passports changed. */
+    public int markErased(Collection<UUID> ids) {
+        if (ids.isEmpty()) {
+            return 0;
+        }
+        return jdbc.sql("update data_passport set status = 'ERASED', status_changed_at = now() where id in (:ids) and status <> 'ERASED'")
+                .param("ids", ids).update();
+    }
+
+    /** Every passport (any person) for these copies of one store is now ERASED, e.g. a deleted backup file. */
+    public int markErasedCopies(String store, Collection<String> locators) {
+        if (locators.isEmpty()) {
+            return 0;
+        }
+        return jdbc.sql("update data_passport set status = 'ERASED', status_changed_at = now() where store = :store and locator in (:locators) and status <> 'ERASED'")
+                .param("store", store).param("locators", locators).update();
+    }
+
     public int countLive(UUID subjectId) {
         return jdbc.sql("select count(*) from data_passport where subject_id = :sid and status = 'LIVE'")
                 .param("sid", subjectId).query(Integer.class).single();

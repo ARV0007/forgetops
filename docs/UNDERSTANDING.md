@@ -462,3 +462,134 @@ is a new purpose, which needs consent or a legal basis. The passport records tha
 None of Priya's Day 3 data was encrypted under her key. Chats, vectors, memory, cache, logs and
 summaries are all plain text in ordinary stores. A key can only protect what it encrypted.
 </details>
+
+---
+
+## Chapter 4: Ghost vectors (Day 4)
+
+### 4.1 "Deleted" is a word the API uses, not the disk
+
+When you call Qdrant's delete API, the point disappears from search straight away. Any
+engineer testing it would say "done". But a database's API and its disk are two different
+things. To answer quickly, most databases **mark** a record as deleted and clean up later,
+or sometimes never.
+
+We measured this on the real Qdrant 1.20.4 before writing any code:
+
+| Where | After the delete API |
+|---|---|
+| Search / scroll / count | Priya is gone |
+| Write-ahead log (`wal/open-1`) | her full message, phone and address, in plain text |
+| Payload pages (`payload_storage/page_0.dat`) | the same text, in plain text |
+| Vector file (`vector_storage/vectors/chunk_0.mmap`) | her embedding, as normalised float32 values |
+| Snapshots (backups) | everything, untouched |
+
+Leftover data like this is called **ghost data**. Anyone who gets a copy of that disk can read it:
+a stolen backup, a decommissioned laptop, or an insider with server access.
+
+### 4.2 Why Qdrant doesn't clean up on its own
+
+Qdrant runs a background **vacuum** that rewrites segments without deleted points, but only
+when at least **20%** of a segment is deleted **and** it holds at least **100** vectors (Qdrant
+won't let you set that lower). A small or quiet collection can keep ghosts forever. And the
+write-ahead log is never rewritten by a vacuum at all.
+
+### 4.3 Two attacks in one scanner
+
+`GhostScanner` plays the attacker. It gets a raw copy of the disk (`docker compose cp`)
+and looks for Priya in two ways:
+
+1. **Text:** the exact bytes of her phone number and address.
+2. **Vector (membership inference):** the attacker suspects Priya wrote a certain message.
+   They embed it with the same model, normalise it to length 1 (Qdrant does this for cosine
+   distance), and search the raw files for those float values. A match proves her message was
+   stored, even if no readable text survived.
+
+### 4.4 The purge: rebuild and swap
+
+Since Qdrant won't scrub its own files on demand, ForgetOps makes it throw the whole
+files away:
+
+```
+support_chunks (alias) ──> support_chunks__v1 (physical)
+
+1. delete Priya's points through the API (instant effect on search)
+2. create support_chunks__v2 with the same settings
+3. copy every remaining point, with its vector, page by page
+4. check the counts match; if not, abort and change nothing
+5. delete v1's snapshots (once v1 is dropped, the API can't even list them!)
+6. swap the alias to v2 in ONE call
+7. drop v1, so its WAL, payload pages and vector files are deleted
+8. take a fresh snapshot, so the company still has a backup (a clean one)
+
+support_chunks (alias) ──> support_chunks__v2
+```
+
+The app always talks to the **alias**, so it never notices the swap. This is the same
+blue-green trick teams use for zero-downtime reindexing.
+
+### 4.5 Honest passports
+
+- After **SOFT_DELETE**, Priya's passports stay **LIVE**: the copy still physically exists, and
+  ForgetOps refuses to pretend otherwise.
+- After **PURGE**, her chunk passport is **ERASED**. The old snapshot passports are ERASED for
+  **everyone** (the file is gone), and the new snapshot gets passports for everyone who's
+  left. Priya isn't one of them.
+
+### 4.6 What this doesn't cover (yet)
+
+- **Concurrent writes during a rebuild.** A point written to v1 after the copy step would be lost.
+  In production you'd pause writes for those seconds or double-write to both. Noted for later.
+- **The physical drive.** Deleting a file frees its blocks but doesn't overwrite them. On SSDs
+  you can't reliably overwrite anyway. The real answer is **encryption at rest** with a key
+  you control. That's crypto-shredding again (Chapter 1), one level down.
+
+### Counter-questions
+
+<details><summary>1. The delete API returned "completed" and search no longer finds Priya. Why isn't that enough?</summary>
+
+Qdrant only marks the point as deleted. Its text stays in the write-ahead log and payload pages,
+and its vector stays in the vector file, until a vacuum (which may never run) or a rebuild.
+</details>
+
+<details><summary>2. How can an attacker prove Priya's message was in the database without finding any text?</summary>
+
+Embed a message they suspect she wrote, normalise it, and search the raw files for those float
+values. A near-exact match means that exact message was stored. This is membership inference on vectors.
+</details>
+
+<details><summary>3. Why not just lower Qdrant's vacuum thresholds to zero?</summary>
+
+Qdrant refuses values under 100 vectors, and a vacuum still wouldn't rewrite the write-ahead
+log or remove snapshots. Dropping the whole physical collection is what actually removes the files.
+</details>
+
+<details><summary>4. Why does the app talk to an alias instead of the real collection?</summary>
+
+So the purge can build a new physical collection and switch the alias in one atomic step.
+The app never sees a gap or a half-built collection.
+</details>
+
+<details><summary>5. Why delete snapshots BEFORE dropping the old collection?</summary>
+
+Once the collection is dropped, Qdrant's API can no longer list or delete its snapshots, but
+the files are still on disk. They'd become orphaned backups full of personal data.
+</details>
+
+<details><summary>6. Why does soft delete leave the passports LIVE?</summary>
+
+A passport describes a physical copy. After a soft delete the copy is still physically there
+(ghost data), so calling it ERASED would be a lie, and a receipt built on it would be false.
+</details>
+
+<details><summary>7. After the purge, Rahul's old-snapshot passport is ERASED too. Is that a problem?</summary>
+
+No. That snapshot file really is gone, so the passport is accurate. Rahul gets a new LIVE
+passport on the replacement snapshot, which is where his backed-up data lives now.
+</details>
+
+<details><summary>8. After a purge, could Priya still be recovered from the physical SSD?</summary>
+
+Possibly, because freed blocks aren't guaranteed to be overwritten. The defence is encryption at
+rest with a key you can destroy: crypto-shredding at the disk level.
+</details>

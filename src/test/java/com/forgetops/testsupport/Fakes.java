@@ -78,7 +78,7 @@ public final class Fakes {
         }
     }
 
-    /** Seeded with the same stores as V2__lineage.sql. */
+    /** Seeded with the same stores as V2__lineage.sql and V4__vector_backups.sql. */
     public static class FakeStoreRepository extends StoreRepository {
 
         private final Map<String, DataStore> stores = new LinkedHashMap<>();
@@ -93,6 +93,7 @@ public final class Fakes {
             add("agent.summaries", "llm-output", ErasureMethod.REGENERATE);
             add("cache.answers", "cache", ErasureMethod.DELETE);
             add("logs.llm_traces", "logs", ErasureMethod.REDACT);
+            add("backups.qdrant", "backup", ErasureMethod.DELETE);
         }
 
         private void add(String name, String kind, ErasureMethod method) {
@@ -184,6 +185,38 @@ public final class Fakes {
                 }
             }
             return changed;
+        }
+
+        @Override
+        public List<Passport> findLive(UUID subjectId, String store) {
+            return passports.values().stream()
+                    .filter(p -> p.subjectId().equals(subjectId) && p.store().equals(store) && p.isLive()).toList();
+        }
+
+        @Override
+        public int markErased(Collection<UUID> ids) {
+            int changed = 0;
+            for (UUID id : ids) {
+                Passport p = passports.get(id);
+                if (p != null && p.status() != PassportStatus.ERASED) {
+                    passports.put(id, withStatus(p, PassportStatus.ERASED));
+                    changed++;
+                }
+            }
+            return changed;
+        }
+
+        @Override
+        public int markErasedCopies(String store, Collection<String> locators) {
+            List<UUID> ids = passports.values().stream()
+                    .filter(p -> p.store().equals(store) && locators.contains(p.locator()))
+                    .map(Passport::id).toList();
+            return markErased(ids);
+        }
+
+        private static Passport withStatus(Passport p, PassportStatus status) {
+            return new Passport(p.id(), p.subjectId(), p.store(), p.locator(), p.purpose(),
+                    p.kind(), status, p.derivedFrom(), p.createdAt(), Instant.now());
         }
 
         @Override

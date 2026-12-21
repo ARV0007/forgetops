@@ -23,3 +23,10 @@
 - Tests: SupportAgentTest (7). Total 32.
 - Verify script: scripts/day03-verify.command (real LLM).
 - Next (Day 4): ghost-vector attack. Show that a soft delete in Qdrant can leave recoverable data, then purge properly.
+
+## 2026-12-21 (Day 4)
+- Measured Qdrant's real delete behaviour first (ghost payload in WAL and payload pages, ghost vector in mmap, snapshots outlive collections).
+- Built the purge (alias-based rebuild and swap, snapshot cleanup, clean replacement snapshot), the ghost scanner (text + vector membership inference) and the vector erasure API.
+- Tests: +14 (VectorErasureServiceTest 7, GhostScannerTest 5, QdrantVectorStoreTest 2).
+- Verify script: scripts/day04-verify.command (attack before, after soft delete, after purge).
+- Next (Day 5): Temporal. A forward-only erasure saga with a dry-run plan and human approval; kill the worker mid-erasure and watch it resume.

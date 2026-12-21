@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -123,6 +124,25 @@ public class LineageService {
     @Transactional
     public int neutralizeCryptoShredded(UUID subjectId) {
         return passports.neutralizeCryptoShredded(subjectId);
+    }
+
+    /** This person's still-readable copies in one store. */
+    public List<Passport> liveCopies(UUID subjectId, String store) {
+        requireSubject(subjectId);
+        requireStore(store);
+        return passports.findLive(subjectId, store);
+    }
+
+    @Transactional
+    public int markErased(Collection<UUID> passportIds) {
+        return passports.markErased(passportIds);
+    }
+
+    /** A whole copy is gone (e.g. a backup file), so every person's passport for it is ERASED. */
+    @Transactional
+    public int markErasedCopies(String store, Collection<String> locators) {
+        requireStore(store);
+        return passports.markErasedCopies(store, locators);
     }
 
     public int countLive(UUID subjectId) {

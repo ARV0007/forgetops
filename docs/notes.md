@@ -58,3 +58,25 @@ name ForgetOps (max 1 star); kept it anyway for the category feel.
 - No similarity threshold yet (top-3 always), so every customer's early messages get retrieved. That over-taints on purpose for the demo; tuned later.
 - The verify script now runs `docker compose down -v` first (`fresh_start`), so cache and retrieval checks are repeatable. That also re-runs every Flyway migration from scratch.
 - Jackson 3 (`tools.jackson.databind.json.JsonMapper`) is used directly in `TraceLog` and `SupportAgent`.
+
+## Day 4 (21 Dec 2026): ghost vectors
+
+**Measured first** (real Qdrant 1.20.4 binary from GitHub, in Claude's workspace):
+- After `POST /points/delete`: search/scroll/count say the point is gone, but its full payload text is still in `wal/open-1` and `payload_storage/page_0.dat`, and its normalised vector is still in `vector_storage/vectors/chunk_0.mmap`.
+- Default optimizer: `deleted_threshold` 0.2 and `vacuum_min_vector_number` 1000. The minimum allowed is **100** (`0` is rejected), so small collections never vacuum. A vacuum would not rewrite the WAL anyway.
+- Rebuild into a new collection, then `DELETE /collections/{old}`: **no** file in storage contains the person any more.
+- Snapshots survive a collection drop, and once the collection is gone the API can't list or delete them ("Collection doesn't exist"). They have to be deleted **first**.
+- Aliases: `GET /collections/{alias}`, upsert, count, query and scroll all work through an alias; `POST /collections/aliases` with delete+create in one call swaps atomically.
+
+**Built**
+- `VectorStore`: delete / purge / snapshot / listSnapshots / retrieve / scroll. Logical collections live behind aliases (`support_chunks` → `support_chunks__vN`).
+- `QdrantVectorStore.purge`: soft delete → create next version → paged copy with vectors → count check (abort on mismatch) → delete snapshots → atomic alias swap → drop old → fresh snapshot.
+- `V4__vector_backups.sql`: `backups.qdrant` store. `CompanyBackupService` snapshots the collection, with one passport per customer inside.
+- `VectorErasureService` (SOFT_DELETE vs PURGE) + `POST /api/v1/subjects/{id}/erase/vectors`. Soft delete leaves passports LIVE (honest); purge marks them ERASED, ERASES every passport on the deleted snapshots, and derives passports for the replacement snapshot.
+- `GhostScanner` + `POST /api/v1/forensics/ghost-scan`: text needles + vector membership inference over a raw disk copy in `data/forensics/<evidence>` (path-checked).
+- Tests: VectorErasureServiceTest (7), GhostScannerTest (5), QdrantVectorStoreTest (2). `InMemoryVectorStore` fake now keeps ghosts on soft delete.
+- Gotcha: a test calling a package-private method must live in the same package (`nextVersion` test moved to `com.forgetops.vector`).
+
+**Gotchas**
+- The scanner compares up to 64 dimensions: with sparse (fake) vectors the first 16 can all be zero for two different texts.
+- `grab` in the script sleeps 6 s first, because Qdrant flushes to disk every 5 s.
