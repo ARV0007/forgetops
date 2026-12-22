@@ -9,6 +9,7 @@ import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +30,10 @@ public class CompanyRepository {
 
     private static final RowMapper<CachedAnswer> CACHE = (rs, n) -> new CachedAnswer(
             rs.getString("question_key"), rs.getString("question"), rs.getString("answer"),
+            SqlArrays.uuids(rs.getArray("passport_ids")), rs.getTimestamp("created_at").toInstant());
+
+    private static final RowMapper<Summary> SUMMARY = (rs, n) -> new Summary(
+            rs.getObject("id", UUID.class), rs.getString("period"), rs.getString("content"),
             SqlArrays.uuids(rs.getArray("passport_ids")), rs.getTimestamp("created_at").toInstant());
 
     private final JdbcClient jdbc;
@@ -92,6 +97,77 @@ public class CompanyRepository {
                 .param("k", c.questionKey()).param("q", c.question()).param("a", c.answer())
                 .param("pids", SqlArrays.uuidLiteralOrEmpty(c.passportIds()))
                 .update();
+    }
+
+    // ---- Day 6: what the erasure connectors need (read / delete / rewrite single rows) ----
+
+    public Map<UUID, String> messageContents(Collection<UUID> ids) {
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        return toMap(jdbc.sql("select id, content from company_chat_message where id in (:ids)")
+                .param("ids", ids)
+                .query((rs, n) -> Map.entry(rs.getObject("id", UUID.class), rs.getString("content"))).list());
+    }
+
+    public int deleteMessages(Collection<UUID> ids) {
+        return ids.isEmpty() ? 0 : jdbc.sql("delete from company_chat_message where id in (:ids)")
+                .param("ids", ids).update();
+    }
+
+    public void updateMessageContent(UUID id, String content) {
+        jdbc.sql("update company_chat_message set content = :c where id = :id")
+                .param("c", content).param("id", id).update();
+    }
+
+    public Map<UUID, String> facts(Collection<UUID> ids) {
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        return toMap(jdbc.sql("select id, fact from company_agent_memory where id in (:ids)")
+                .param("ids", ids)
+                .query((rs, n) -> Map.entry(rs.getObject("id", UUID.class), rs.getString("fact"))).list());
+    }
+
+    public int deleteFacts(Collection<UUID> ids) {
+        return ids.isEmpty() ? 0 : jdbc.sql("delete from company_agent_memory where id in (:ids)")
+                .param("ids", ids).update();
+    }
+
+    public void updateFact(UUID id, String fact) {
+        jdbc.sql("update company_agent_memory set fact = :f where id = :id")
+                .param("f", fact).param("id", id).update();
+    }
+
+    /** question + newline + answer, by question key */
+    public Map<String, String> cacheTexts(Collection<String> keys) {
+        if (keys.isEmpty()) {
+            return Map.of();
+        }
+        return toMap(jdbc.sql("select question_key, question, answer from company_answer_cache where question_key in (:keys)")
+                .param("keys", keys)
+                .query((rs, n) -> Map.entry(rs.getString("question_key"),
+                        rs.getString("question") + "\n" + rs.getString("answer"))).list());
+    }
+
+    public int deleteCache(Collection<String> keys) {
+        return keys.isEmpty() ? 0 : jdbc.sql("delete from company_answer_cache where question_key in (:keys)")
+                .param("keys", keys).update();
+    }
+
+    public Optional<Summary> findSummary(UUID id) {
+        return jdbc.sql("select * from company_summary where id = :id")
+                .param("id", id).query(SUMMARY).optional();
+    }
+
+    public int deleteSummary(UUID id) {
+        return jdbc.sql("delete from company_summary where id = :id").param("id", id).update();
+    }
+
+    private static <K> Map<K, String> toMap(List<Map.Entry<K, String>> entries) {
+        Map<K, String> out = new LinkedHashMap<>();
+        entries.forEach(e -> out.put(e.getKey(), e.getValue()));
+        return out;
     }
 
     public Map<String, Long> counts() {

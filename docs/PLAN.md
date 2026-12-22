@@ -13,7 +13,7 @@ Stretch items are marked (stretch) and get cut first if a day runs long.
 | 3 | 21 Dec ✅ | The "realistic company": support agent (Ollama) writing to Qdrant chunks, agent memory, summaries, cache and logs, all passport-tagged | One chat spreads Priya to 7 places, all visible in the lineage map |
 | 4 | 21 Dec ✅ | Ghost-vector attack: soft-delete in Qdrant vs physical purge | Attack recovers soft-deleted data; recovers nothing after purge |
 | 5 | 22 Dec ✅ | Temporal: forward-only erasure saga, dry-run plan, approval signal | Kill the worker mid-erasure; it resumes at the same step |
-| 6 | 25 Dec | Surgeon v1: idempotent erase step per store + crypto-shred step | Full erasure of Priya across all 7 stores |
+| 6 | 22 Dec ✅ | Surgeon v1: idempotent erase step per store + crypto-shred step | Full erasure of Priya across all 7 stores |
 
 ## Phase 2: Agents (Days 7–13)
 

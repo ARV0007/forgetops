@@ -103,3 +103,19 @@ name ForgetOps (max 1 star); kept it anyway for the category feel.
 - `kill -0 PID` succeeds on a zombie (finished but not yet reaped) process. The scripts now use `alive` (checks `ps` state for `Z`) and `wait` to reap.
 - `Runtime.halt()` skips shutdown hooks (like kill -9); `System.exit()` would run them and let Spring shut down the worker gracefully, which isn't the crash we want to test.
 - `start_app` is now build + `launch_app`; `launch_app NAME=VALUE` restarts the jar with extra environment variables and appends to logs/app.log.
+
+## Day 6 (22 Dec 2026): Surgeon v1
+
+**Built**
+- `surgeon` package: `CopyConnector` SPI, `SurgeonEraser` (exclusive → delete; shared → redact + read-back check, or delete for caches, or regenerate for summaries), `NeedleFinder`, `Redaction`, `SurgeonConfig` (5 steps).
+- `CompanyConnectors`: the company's connectors for chat, memory, cache, traces and summaries. New `CompanyRepository` methods (read/delete/update by id, `in (:ids)` with JdbcClient's collection expansion).
+- `TraceLog.texts / delete / redact`: parse each JSON line, rewrite string values, write a temp file, atomic rename. Untouched lines stay byte-for-byte identical.
+- `SummaryService.draft` split out of `run`, so the summary connector can rebuild: LLM call first, then insert new + derive passports + delete old in ONE `TransactionTemplate` transaction.
+- Tests: RedactionTest (4), NeedleFinderTest (3), SurgeonEraserTest (4), TraceLogTest (3); ErasureSagaTest rewritten for the full flow (Priya, Rahul, Anjali, summary): state COMPLETED, nothing of hers left in any store's text, Rahul and Anjali intact, every eraser idempotent.
+
+**Gotchas**
+- An empty regex alternation matches between every character: `Redaction` returns "no pattern" when there are no real needles.
+- Longest needle first, or "Indore" gets replaced before "12 MG Road, Indore" can match.
+- First run: one test expected Rahul in 2 chat copies, but he's in 3. The reply to Anjali used his message as context too, so it carries his passport. The lineage was right and the test was wrong; it now compares Rahul's copies before vs after instead of hard-coding a count.
+- `Map.entry` rejects null values; fine here because every text column is NOT NULL.
+- `scripts/day05-verify.command` now fails on purpose: it expects the Day 5 plan (2 steps, COMPLETED_WITH_GAPS). Each dayNN script checks the system as it was on that day; only the newest one is kept green.

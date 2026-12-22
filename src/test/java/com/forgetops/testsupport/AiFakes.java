@@ -263,6 +263,88 @@ public final class AiFakes {
             cache.putIfAbsent(c.questionKey(), c);
         }
 
+        // ---- Day 6: erasure connector support ----
+
+        @Override
+        public Map<UUID, String> messageContents(Collection<UUID> ids) {
+            Map<UUID, String> out = new LinkedHashMap<>();
+            messages.stream().filter(m -> ids.contains(m.id())).forEach(m -> out.put(m.id(), m.content()));
+            return out;
+        }
+
+        @Override
+        public int deleteMessages(Collection<UUID> ids) {
+            int before = messages.size();
+            messages.removeIf(m -> ids.contains(m.id()));
+            return before - messages.size();
+        }
+
+        @Override
+        public void updateMessageContent(UUID id, String content) {
+            messages.replaceAll(m -> m.id().equals(id)
+                    ? new ChatMessage(m.id(), m.conversationId(), m.customerRef(), m.role(), content, m.passportIds(), m.createdAt())
+                    : m);
+        }
+
+        @Override
+        public Map<UUID, String> facts(Collection<UUID> ids) {
+            Map<UUID, String> out = new LinkedHashMap<>();
+            memory.stream().filter(f -> ids.contains(f.id())).forEach(f -> out.put(f.id(), f.fact()));
+            return out;
+        }
+
+        @Override
+        public int deleteFacts(Collection<UUID> ids) {
+            int before = memory.size();
+            memory.removeIf(f -> ids.contains(f.id()));
+            return before - memory.size();
+        }
+
+        @Override
+        public void updateFact(UUID id, String fact) {
+            memory.replaceAll(f -> f.id().equals(id)
+                    ? new MemoryFact(f.id(), f.customerRef(), fact, f.passportIds(), f.createdAt())
+                    : f);
+        }
+
+        @Override
+        public Map<String, String> cacheTexts(Collection<String> keys) {
+            Map<String, String> out = new LinkedHashMap<>();
+            cache.forEach((k, c) -> {
+                if (keys.contains(k)) {
+                    out.put(k, c.question() + "\n" + c.answer());
+                }
+            });
+            return out;
+        }
+
+        @Override
+        public int deleteCache(Collection<String> keys) {
+            int before = cache.size();
+            cache.keySet().removeIf(keys::contains);
+            return before - cache.size();
+        }
+
+        public int cacheSize() {
+            return cache.size();
+        }
+
+        public Set<String> cacheKeys() {
+            return Set.copyOf(cache.keySet());
+        }
+
+        @Override
+        public Optional<Summary> findSummary(UUID id) {
+            return summaries.stream().filter(x -> x.id().equals(id)).findFirst();
+        }
+
+        @Override
+        public int deleteSummary(UUID id) {
+            int before = summaries.size();
+            summaries.removeIf(x -> x.id().equals(id));
+            return before - summaries.size();
+        }
+
         @Override
         public Map<String, Long> counts() {
             return Map.of("chatMessages", (long) messages.size(), "memoryFacts", (long) memory.size(),

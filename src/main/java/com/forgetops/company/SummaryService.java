@@ -40,11 +40,24 @@ public class SummaryService {
                                 int customersIncluded) {
     }
 
+    /** The LLM's summary of some messages, plus whose data went into it. Writes no summary row. */
+    public record Draft(String content, Set<UUID> sources, int messagesUsed, int customersIncluded) {
+    }
+
     public SummaryResult run(String period) {
         List<ChatMessage> messages = repo.findCustomerMessages();
         if (messages.isEmpty()) {
             throw new IllegalStateException("No customer messages to summarise yet");
         }
+        Draft draft = draft(messages);
+        UUID summaryId = UUID.randomUUID();
+        List<UUID> passports = forgetOps.derive(STORE_SUMMARIES, "summary:" + summaryId, "analytics", draft.sources());
+        repo.insertSummary(new Summary(summaryId, period, draft.content(), passports, null));
+        return new SummaryResult(summaryId, period, draft.content(), draft.messagesUsed(), draft.customersIncluded());
+    }
+
+    /** Asks the LLM to summarise these messages and logs the call (with its passports). */
+    public Draft draft(List<ChatMessage> messages) {
         StringBuilder transcript = new StringBuilder();
         Set<UUID> sources = new LinkedHashSet<>();
         Set<String> customers = new LinkedHashSet<>();
@@ -60,12 +73,8 @@ public class SummaryService {
                         At most 8 bullet points."""),
                 Message.user(transcript.toString()));
         String content = chat.chat(prompt);
-
-        UUID summaryId = UUID.randomUUID();
         String traceId = traces.write("daily-summary", chat.modelName(), prompt, content);
         forgetOps.derive(STORE_TRACES, "trace:" + traceId, "analytics", sources);
-        List<UUID> passports = forgetOps.derive(STORE_SUMMARIES, "summary:" + summaryId, "analytics", sources);
-        repo.insertSummary(new Summary(summaryId, period, content, passports, null));
-        return new SummaryResult(summaryId, period, content, messages.size(), customers.size());
+        return new Draft(content, sources, messages.size(), customers.size());
     }
 }

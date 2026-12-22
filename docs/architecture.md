@@ -17,7 +17,7 @@ flowchart TD
 
 Agents only **propose**. Deterministic code **executes**, inside a Temporal saga.
 
-## What exists after Day 5
+## What exists after Day 6
 
 ```
 com.forgetops
@@ -58,6 +58,7 @@ com.forgetops
 │   ├── CompanyController     /api/v1/company/chat, /summaries, /state
 │   ├── CompanyRepository     its own plain-text tables (each row keeps its passport ids)
 │   ├── CompanyBackupService  nightly Qdrant snapshot (Day 4), one passport per customer inside
+│   ├── CompanyConnectors     (Day 6) the company's CopyConnectors: chat, memory, cache, traces, summaries
 │   ├── ForgetOpsClient       the narrow SDK boundary: ensureSubject / registerOriginal / derive
 │   └── InProcessForgetOpsClient
 ├── erasure                   (Day 4)
@@ -73,6 +74,14 @@ com.forgetops
 │   ├── ErasureService        Temporal client: start / status / approve / reject / retry
 │   ├── ErasureRequestController /api/v1/subjects/{id}/erasure
 │   └── TemporalConfig, SagaProperties, SagaExceptions, ErasureModel
+├── surgeon                   (Day 6) per-store surgery, through the company's connectors
+│   ├── CopyConnector         SPI the company implements per store: read / delete / redact / regenerate
+│   ├── SurgeonEraser         one saga step per store: exclusive copy → delete; shared → redact + re-check
+│   │                         (or delete if it's a cache, or rebuild if it's a summary)
+│   ├── NeedleFinder          what she looks like: decrypted records, customer id, her own messages,
+│   │                         phone/e-mail spellings, name words (never logged, never sent to Temporal)
+│   ├── Redaction             case-insensitive, longest-needle-first replacement with [forgotten]
+│   └── SurgeonConfig         SCRUB_TRACES 10, DROP_CACHE 30, FORGET_MEMORY 40, ERASE_CHAT 50, REGENERATE_SUMMARIES 60
 ├── forensics                 (Day 4) the attacker
 │   ├── GhostScanner          raw-disk scan: text needles + vector membership inference
 │   └── ForensicsController   POST /api/v1/forensics/ghost-scan
@@ -120,8 +129,24 @@ stateDiagram-v2
 - Steps run in `order`: PURGE_VECTORS (20) ... SHRED_KEY (1000, last, because later steps may need the key
   to recognise the person).
 - Workflow history holds only ids, store names and counts, never personal data.
+- Steps (Day 6): SCRUB_TRACES 10 → PURGE_VECTORS 20 → DROP_CACHE 30 → FORGET_MEMORY 40 → ERASE_CHAT 50
+  → REGENERATE_SUMMARIES 60 → SHRED_KEY 1000.
 - Chaos switch: `FORGETOPS_CRASH_AFTER_STEP=PURGE_VECTORS` halts the JVM right after that step's work,
   before Temporal hears about it (attempt 1 only). Used by the Day 5 kill test.
+
+## The surgeon (Day 6)
+
+| Store | Erasure method | Only her in the copy | Shared with others |
+|---|---|---|---|
+| logs.llm_traces | REDACT | delete the line | redact her needles inside the JSON, re-check |
+| cache.answers | DELETE | delete | delete (caches refill on demand) |
+| agent.memory | DELETE | delete | redact, re-check |
+| chat.transcripts | DELETE | delete | redact, re-check (redact BEFORE deleting her own messages) |
+| agent.summaries | REGENERATE | rebuild from what's left | rebuild from what's left (one DB transaction) |
+
+Passports follow the physical truth: a deleted or rebuilt copy is ERASED for everyone in it; a
+redacted copy is ERASED only for her. The trace file is rewritten to a temp file and swapped in
+with an atomic rename.
 
 ## The demo company's data flow (one customer message)
 
@@ -237,12 +262,18 @@ One physical summary, two passports. Each points only at its own person's parent
 | Final recount instead of trusting step reports | COMPLETED only when the passports and the key vault agree |
 | No personal data in workflow history | Otherwise the erasure creates a new copy in Temporal |
 | Plain temporal-sdk, no Spring Boot starter | Fewer moving parts on Spring Boot 4; the wiring is 3 beans |
+| CopyConnector per store, implemented by the company | ForgetOps decides what to erase; the data owner performs it. ForgetOps never needs write access to a customer's database |
+| Shared copies are redacted, not deleted (except caches) | Forgetting Priya must never destroy Rahul's data |
+| Read back after redaction before marking ERASED | "We tried" becomes "we checked"; a connector bug can't produce a false receipt |
+| Needles from decrypted records + her own messages | Exact details are what leaks; paraphrases are left to the Tracer (Day 8) |
+| Summary rebuild: LLM call outside, swap inside one transaction | Crash-safe without holding a DB transaction open for an LLM call |
 
 ## Known limitations
 
 - OpenBao runs in **dev mode**: keys live in memory and vanish on container restart, which shreds everyone. Fixed on Day 20.
 - RAG retrieval has no similarity threshold yet (always top 3), which over-taints on purpose.
-- Erasers exist for vectors and the key only. Chat, memory, cache, traces and summaries are reported as gaps until Day 6.
+- Redaction is exact matching. LLM paraphrases of a person survive until the Tracer (Day 8); summaries are rebuilt, not surgically edited, until Day 9.
+- Needle redaction can over-redact: a shared copy that mentions a different "Priya" would lose that word too. Conservative on purpose.
 - Temporal runs as a dev server (history in memory). Restarting the container loses in-flight erasures. The cloud setup uses a real database.
 - New data arriving for a person during their erasure isn't blocked yet; the final recount would catch it as LIVE.
 - The purge doesn't yet guard against writes that land on the old collection during the copy (pause writes or double-write in production).

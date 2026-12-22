@@ -1,0 +1,59 @@
+package com.forgetops.ai;
+
+import com.forgetops.ai.ChatModel.Message;
+import com.forgetops.surgeon.Redaction;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class TraceLogTest {
+
+    @TempDir
+    Path tmp;
+
+    @Test
+    void redactingOneLineLeavesEveryOtherLineByteForByteTheSame() throws Exception {
+        TraceLog log = new TraceLog(tmp.resolve("traces.jsonl"));
+        log.write("support-answer", "m", List.of(Message.user("Rahul from Pune")), "ok");
+        String shared = log.write("support-answer", "m",
+                List.of(Message.system("Context:\n- I am Priya, +91 98765 43210"), Message.user("Anjali here")), "ok");
+        log.write("support-answer", "m", List.of(Message.user("Anjali again")), "ok");
+        List<String> before = Files.readAllLines(log.file());
+
+        int changed = log.redact(List.of(shared), text -> Redaction.redact(text, List.of("+91 98765 43210", "Priya")));
+
+        List<String> after = Files.readAllLines(log.file());
+        assertThat(changed).isEqualTo(1);
+        assertThat(after).hasSize(3);
+        assertThat(after.get(0)).isEqualTo(before.get(0));
+        assertThat(after.get(2)).isEqualTo(before.get(2));
+        assertThat(after.get(1)).doesNotContain("Priya", "98765").contains("[forgotten]", "Anjali here");
+    }
+
+    @Test
+    void deletingRemovesOnlyThoseLines() throws Exception {
+        TraceLog log = new TraceLog(tmp.resolve("traces.jsonl"));
+        String hers = log.write("memory-extraction", "m", List.of(Message.user("I am Priya")), "{\"facts\":[]}");
+        log.write("memory-extraction", "m", List.of(Message.user("I am Rahul")), "{\"facts\":[]}");
+
+        assertThat(log.delete(List.of(hers))).isEqualTo(1);
+        assertThat(log.delete(List.of(hers))).isZero();   // second time: nothing to do
+
+        assertThat(log.countLines()).isEqualTo(1);
+        assertThat(Files.readString(log.file())).contains("I am Rahul").doesNotContain("Priya");
+    }
+
+    @Test
+    void textsReturnsTheReadableContentOfALine() {
+        TraceLog log = new TraceLog(tmp.resolve("traces.jsonl"));
+        String id = log.write("support-answer", "m", List.of(Message.user("Where is order 4521?")), "On its way");
+
+        assertThat(log.texts(List.of(id)).get(id)).contains("Where is order 4521?", "On its way");
+        assertThat(log.texts(List.of("no-such-id"))).isEmpty();
+    }
+}

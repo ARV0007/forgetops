@@ -8,12 +8,16 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 /**
@@ -49,6 +53,120 @@ public class TraceLog {
             throw new UncheckedIOException("Could not write trace to " + file, e);
         }
         return traceId;
+    }
+
+    // ---- Day 6: what the erasure connector needs ----
+
+    /** All text inside these trace lines (every string value, joined), by trace id. */
+    public synchronized Map<String, String> texts(Collection<String> traceIds) {
+        Map<String, String> out = new LinkedHashMap<>();
+        for (String line : readLines()) {
+            Map<String, Object> parsed = parse(line);
+            String id = String.valueOf(parsed.get("traceId"));
+            if (traceIds.contains(id)) {
+                StringBuilder text = new StringBuilder();
+                collectStrings(parsed, text);
+                out.put(id, text.toString());
+            }
+        }
+        return out;
+    }
+
+    /** Removes these lines from the file. Returns how many were removed now. */
+    public synchronized int delete(Collection<String> traceIds) {
+        return rewrite(traceIds, parsed -> null);
+    }
+
+    /** Rewrites every string inside these lines through the redactor. Returns lines that changed. */
+    public synchronized int redact(Collection<String> traceIds, UnaryOperator<String> redactor) {
+        return rewrite(traceIds, parsed -> {
+            Object changed = mapStrings(parsed, redactor);
+            @SuppressWarnings("unchecked")
+            Map<String, Object> map = (Map<String, Object>) changed;
+            return map;
+        });
+    }
+
+    /**
+     * A log file can't be edited in place, so: write a new version next to it, then swap it in with
+     * one atomic rename. A crash half-way leaves either the old file or the new one, never half of each.
+     */
+    private int rewrite(Collection<String> traceIds, UnaryOperator<Map<String, Object>> change) {
+        if (!Files.exists(file)) {
+            return 0;
+        }
+        List<String> kept = new ArrayList<>();
+        int changed = 0;
+        for (String line : readLines()) {
+            Map<String, Object> parsed = parse(line);
+            if (!traceIds.contains(String.valueOf(parsed.get("traceId")))) {
+                kept.add(line);
+                continue;
+            }
+            Map<String, Object> replaced = change.apply(parsed);
+            if (replaced == null) {
+                changed++;
+                continue;
+            }
+            String newLine = JSON.writeValueAsString(replaced);
+            if (!newLine.equals(JSON.writeValueAsString(parsed))) {
+                changed++;
+            }
+            kept.add(newLine);
+        }
+        Path tmp = file.resolveSibling(file.getFileName() + ".rewrite");
+        try {
+            StringBuilder content = new StringBuilder();
+            kept.forEach(l -> content.append(l).append('\n'));
+            Files.writeString(tmp, content.toString(), StandardCharsets.UTF_8);
+            Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Could not rewrite " + file, e);
+        }
+        return changed;
+    }
+
+    private List<String> readLines() {
+        if (!Files.exists(file)) {
+            return List.of();
+        }
+        try {
+            return Files.readAllLines(file, StandardCharsets.UTF_8).stream().filter(l -> !l.isBlank()).toList();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> parse(String line) {
+        return JSON.readValue(line, LinkedHashMap.class);
+    }
+
+    private static Object mapStrings(Object value, UnaryOperator<String> f) {
+        if (value instanceof String s) {
+            return f.apply(s);
+        }
+        if (value instanceof Map<?, ?> map) {
+            Map<Object, Object> out = new LinkedHashMap<>();
+            map.forEach((k, v) -> out.put(k, mapStrings(v, f)));
+            return out;
+        }
+        if (value instanceof List<?> list) {
+            List<Object> out = new ArrayList<>();
+            list.forEach(v -> out.add(mapStrings(v, f)));
+            return out;
+        }
+        return value;
+    }
+
+    private static void collectStrings(Object value, StringBuilder out) {
+        if (value instanceof String s) {
+            out.append(s).append('\n');
+        } else if (value instanceof Map<?, ?> map) {
+            map.values().forEach(v -> collectStrings(v, out));
+        } else if (value instanceof List<?> list) {
+            list.forEach(v -> collectStrings(v, out));
+        }
     }
 
     public long countLines() {

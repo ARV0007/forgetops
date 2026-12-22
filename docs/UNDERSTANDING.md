@@ -825,3 +825,195 @@ It's an honest result: every step that exists ran, but some stores (chat, memory
 summaries) have no eraser yet, and the recount found LIVE copies there. Saying COMPLETED would be
 a false receipt. Day 6 adds those erasers.
 </details>
+
+---
+
+## Chapter 6: The Surgeon (Day 6)
+
+### 6.1 The one question the surgeon asks about every copy
+
+On Day 5 the saga could only purge vectors and destroy the key. Priya was still in four other
+places: chat, memory, cache and the LLM trace log (and the daily summary, once one is written).
+Day 6 adds an eraser for each of them.
+
+For every copy of Priya, the surgeon asks one question first: **is she the only person in it?**
+The passports answer it (Chapter 2): a copy is *shared* if someone else's LIVE passport points at
+the same copy.
+
+| Copy | Only her? | What happens |
+|---|---|---|
+| Her own chat message | yes | deleted |
+| The agent's reply to her | yes | deleted |
+| The agent's reply to **Rahul**, which used her message as context | no, Rahul's in it too | **kept**, her details cut out |
+| A log line of her own chat | yes | the whole line is deleted |
+| Rahul's log line (her message was in his prompt) | no | kept, her details cut out |
+| A cached answer her data shaped | either | deleted (a cache refills itself on the next question) |
+| What the agent remembers about her | yes | deleted |
+| The daily summary (Priya + Rahul + Anjali) | no | **rebuilt** from what's left, so she isn't in it |
+
+The rule underneath: **never delete someone else's data to forget Priya.** Rahul's conversation
+history belongs to Rahul.
+
+### 6.2 Needles: how the surgeon recognises her
+
+To cut Priya out of Rahul's reply, the surgeon needs to know what Priya's data looks like. Those
+exact strings are called **needles** (as in "needle in a haystack"):
+
+- her stored details, **decrypted**: name, phone, address
+- her customer id (`cust-priya-...`)
+- the full text of everything she gave the company directly (her messages)
+- phone numbers and e-mails found in all of that, in a few spellings an LLM might use:
+  `+91 98765 43210`, `9876543210`, `98765-43210`...
+- the words of her name, so a lone "Priya" is caught too
+
+Replacement is case-insensitive, and the **longest needle wins**: "12 MG Road, Indore" is replaced
+whole before "Indore" alone gets a chance. Everything cut out becomes `[forgotten]`.
+
+Two things to notice:
+
+1. **"Decrypted"**: the surgeon needs her key to read her details. That's the real reason
+   SHRED_KEY is the last step (Chapter 5.7). Now you've seen it in code.
+2. Needles are personal data themselves. They stay inside the app: never logged, never sent to
+   Temporal (its history would keep them).
+
+### 6.3 Check your own work
+
+After cutting her out of a shared copy, the surgeon **reads the copy back** and looks for every
+needle again. Only if nothing is left does it mark her passport ERASED. If something survived (a
+bug in the company's code, say), the step throws an error. Temporal retries it, and if it keeps
+failing the saga goes BLOCKED (Chapter 5.3). A false "erased" is impossible by construction.
+
+### 6.4 ForgetOps never touches the company's tables
+
+ForgetOps doesn't run SQL against the company's database or edit its files. Instead the company
+implements a small interface, a **connector**, per store:
+
+```java
+interface CopyConnector {
+    String store();                                         // "chat.transcripts"
+    Map<String, String> read(Collection<String> locators);  // what's inside these copies
+    int delete(Collection<String> locators);                // remove them
+    int redact(Collection<String> locators, Collection<String> needles); // cut these strings out
+    int regenerate(Collection<String> locators);            // rebuild (summaries)
+}
+```
+
+ForgetOps decides **which** copies and **what** to cut; the company's own code does the cutting.
+That's how a real product would plug into a company it doesn't own: the same idea as a payment
+gateway's webhook, just pointed the other way.
+
+### 6.5 Editing a log file safely
+
+A log file is just lines of text. You can't safely edit the middle of a file in place: a crash
+half-way would leave half a line. So the trace connector:
+
+1. reads every line, changes the ones it must (deletes, or redacts each text value inside the JSON)
+2. writes the result to a **new** file next to the old one
+3. swaps it in with one **atomic rename**
+
+After a crash you have either the old file or the new one, never a mix. Lines that weren't touched
+stay byte-for-byte the same (a unit test checks exactly that).
+
+### 6.6 Rebuilding the summary in one transaction
+
+The daily summary mixes everyone, so it can't just be deleted (the ops team needs it) or redacted
+word by word yet (that's Day 9). It's **regenerated**: the LLM writes a new summary from the
+messages that are still there. Since ERASE_CHAT has already removed Priya's messages, she can't be
+in it.
+
+The new summary and the removal of the old one happen in **one database transaction**. A crash
+leaves either the old summary (and the retry rebuilds it) or the new one (and the retry finds
+nothing to do), never both and never neither. The slow LLM call happens **before** the
+transaction starts, so the database isn't held open for 30 seconds.
+
+### 6.7 The order of the steps, and why
+
+```
+10   SCRUB_TRACES          her messages still exist, so the needles are complete
+20   PURGE_VECTORS         (Day 4)
+30   DROP_CACHE
+40   FORGET_MEMORY
+50   ERASE_CHAT            redact shared replies FIRST, then delete her own messages
+60   REGENERATE_SUMMARIES  after chat, so the rebuilt summary can't include her
+1000 SHRED_KEY             last, because everything above needed her decrypted details
+```
+
+Inside ERASE_CHAT the order matters too: if her own messages were deleted first and the app
+crashed, the retry would have lost part of its needles (her full message text) before cutting her
+out of Rahul's reply.
+
+### 6.8 What "erased" means today, honestly
+
+This is **exact matching**. If an LLM paraphrased her ("the lady from Indore with the blue kurta"),
+no needle matches it. The Tracer agent (Day 8) hunts for those, and Day 9 replaces "regenerate the
+summary" with a surgical edit that leaves Rahul's part byte-for-byte unchanged.
+
+### Counter-questions
+
+<details><summary>1. Why not just delete every copy that has Priya's passport on it?</summary>
+
+Some of those copies are shared. The agent's reply to Rahul used her message as context, so it
+carries her passport too, but it's Rahul's conversation. Deleting it would damage Rahul's data
+to forget Priya. Shared copies are edited, not deleted.
+</details>
+
+<details><summary>2. Then why are shared cache entries deleted?</summary>
+
+A cache only holds answers that can be recomputed. Deleting an entry loses nothing: the next time
+Rahul asks, the answer is generated again, without Priya's data in the context.
+</details>
+
+<details><summary>3. Why does the surgeon need her key, and what does that mean for the step order?</summary>
+
+Her name, phone and address are stored encrypted. To cut them out of other copies it must first
+decrypt them to know what to look for. So destroying the key has to be the very last step.
+</details>
+
+<details><summary>4. After redacting a shared copy, why read it back before marking the passport ERASED?</summary>
+
+The company's connector could have a bug, or a needle could have been missed. Reading it back
+and searching for every needle again turns "we tried" into "we checked". If anything is left,
+the step fails and Temporal retries, so ERASED is never written on a hope.
+</details>
+
+<details><summary>5. A redacted copy: whose passports become ERASED?</summary>
+
+Only Priya's. The copy still exists and Rahul is still in it, so his passport stays LIVE. When a
+copy is deleted instead, everyone's passport for it becomes ERASED, because the copy is physically gone.
+</details>
+
+<details><summary>6. Why is the trace file rewritten to a new file and renamed, not edited in place?</summary>
+
+A crash in the middle of an in-place edit could leave a broken, half-written file. Writing a new
+file and swapping it in with one atomic rename means you always have either the complete old
+file or the complete new one.
+</details>
+
+<details><summary>7. Why must ERASE_CHAT cut her out of shared replies BEFORE deleting her own messages?</summary>
+
+Her own messages are part of the needles. If they were deleted first and the app crashed, the
+retry couldn't rebuild the full needle list and might leave her message text inside someone
+else's reply.
+</details>
+
+<details><summary>8. Why is the LLM call for the new summary made outside the database transaction?</summary>
+
+LLM calls are slow (tens of seconds). Holding a database transaction open that long blocks other
+work. So the text is generated first, and only the quick swap (insert new, delete old, register
+passports) runs inside the transaction.
+</details>
+
+<details><summary>9. Why doesn't ForgetOps just run DELETE statements on the company's tables itself?</summary>
+
+ForgetOps is a separate product; it shouldn't know or depend on a customer's schema. The company
+implements a connector per store, so ForgetOps decides what to erase and the owner of the data
+performs it. It also keeps the blast radius small: ForgetOps never holds write access to the
+company's database.
+</details>
+
+<details><summary>10. The leak report says 0 everywhere. Is Priya completely gone?</summary>
+
+Her exact details are gone from every store, her passports are all ERASED or NEUTRALIZED, and her
+key is destroyed. But a paraphrase written by an LLM wouldn't match any needle. Finding those
+is the Tracer's job on Day 8.
+</details>

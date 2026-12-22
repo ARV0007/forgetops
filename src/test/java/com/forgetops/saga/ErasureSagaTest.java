@@ -3,21 +3,32 @@ package com.forgetops.saga;
 import com.forgetops.ai.AiConfig.CompanyProperties;
 import com.forgetops.ai.TraceLog;
 import com.forgetops.company.CompanyBackupService;
+import com.forgetops.company.CompanyConnectors.CacheConnector;
+import com.forgetops.company.CompanyConnectors.ChatConnector;
+import com.forgetops.company.CompanyConnectors.MemoryConnector;
+import com.forgetops.company.CompanyConnectors.SummaryConnector;
+import com.forgetops.company.CompanyConnectors.TraceConnector;
+import com.forgetops.company.CompanyModel.MemoryFact;
 import com.forgetops.company.ForgetOpsClient;
 import com.forgetops.company.InProcessForgetOpsClient;
+import com.forgetops.company.SummaryService;
 import com.forgetops.company.SupportAgent;
 import com.forgetops.erasure.VectorErasureService;
 import com.forgetops.keyvault.InMemoryKeyVault;
+import com.forgetops.lineage.LineageModel.Passport;
 import com.forgetops.lineage.LineageService;
+import com.forgetops.lineage.LineageViews.Occupant;
 import com.forgetops.saga.ErasureModel.ErasurePlan;
 import com.forgetops.saga.ErasureModel.ErasureRequest;
 import com.forgetops.saga.ErasureModel.ErasureState;
 import com.forgetops.saga.ErasureModel.ErasureStatus;
-import com.forgetops.saga.ErasureModel.Gap;
 import com.forgetops.saga.ErasureModel.PlannedStep;
 import com.forgetops.saga.ErasureModel.StepResult;
 import com.forgetops.saga.ErasureModel.VerifyResult;
 import com.forgetops.subject.SubjectService;
+import com.forgetops.surgeon.CopyConnector;
+import com.forgetops.surgeon.NeedleFinder;
+import com.forgetops.surgeon.SurgeonConfig;
 import com.forgetops.subject.SubjectViews.RecordView;
 import com.forgetops.testsupport.AiFakes.FakeChatModel;
 import com.forgetops.testsupport.AiFakes.FakeCompanyRepository;
@@ -36,9 +47,12 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.transaction.support.TransactionOperations;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
@@ -54,6 +68,8 @@ class ErasureSagaTest {
     private static final String QUEUE = "erasure-saga-test";
     private static final String CHUNKS = "qdrant.support_chunks";
     private static final String COLLECTION = "support_chunks";
+    private static final String PRIYA_MSG =
+            "Hi, I am Priya Sharma. Call me on +91 98765 43210 in the evening. I live at 12 MG Road, Indore.";
 
     @TempDir
     Path tmp;
@@ -65,9 +81,13 @@ class ErasureSagaTest {
     private SubjectService subjectService;
     private LineageService lineage;
     private InMemoryVectorStore vectors;
+    private FakeCompanyRepository repo;
+    private TraceLog traces;
+    private List<StoreEraser> erasers;
     private ErasureActivitiesImpl realActivities;
     private UUID priya;
     private UUID rahul;
+    private UUID anjali;
 
     @BeforeEach
     void setUp() {
@@ -78,21 +98,39 @@ class ErasureSagaTest {
         subjectService = new SubjectService(subjects, keyVault, lineage);
         ForgetOpsClient forgetOps = new InProcessForgetOpsClient(subjects, subjectService, lineage);
         vectors = new InMemoryVectorStore();
-        SupportAgent agent = new SupportAgent(new FakeChatModel(), new FakeEmbeddingModel(), vectors,
-                new FakeCompanyRepository(), new TraceLog(tmp.resolve("t.jsonl")), forgetOps,
+        repo = new FakeCompanyRepository();
+        traces = new TraceLog(tmp.resolve("t.jsonl"));
+        FakeChatModel chat = new FakeChatModel();
+        SupportAgent agent = new SupportAgent(chat, new FakeEmbeddingModel(), vectors, repo, traces, forgetOps,
                 new CompanyProperties("unused", 3));
+        SummaryService summaries = new SummaryService(chat, repo, traces, forgetOps);
 
-        agent.handle("cust-priya", null, "Hi, I am Priya. Call me on +91 98765 43210. I live at 12 MG Road, Indore.");
+        agent.handle("cust-priya", null, PRIYA_MSG);
         agent.handle("cust-rahul", null, "Hello, this is Rahul from Pune. Where is my refund?");
+        agent.handle("cust-anjali", null, "Anjali from Bhopal here, my kurta came in the wrong size.");
         new CompanyBackupService(vectors, forgetOps).backupVectors();
+        summaries.run("2026-12-22");
         priya = subjects.findByExternalRef("cust-priya").orElseThrow().id();
         rahul = subjects.findByExternalRef("cust-rahul").orElseThrow().id();
+        anjali = subjects.findByExternalRef("cust-anjali").orElseThrow().id();
+        subjectService.addRecord(priya, "name", "Priya Sharma", "delivery");
         subjectService.addRecord(priya, "phone", "+91 98765 43210", "delivery");
         subjectService.addRecord(rahul, "phone", "+91 90000 11111", "delivery");
 
-        List<StoreEraser> erasers = List.of(
+        List<CopyConnector> connectors = List.of(
+                new ChatConnector(repo), new MemoryConnector(repo), new CacheConnector(repo),
+                new TraceConnector(traces),
+                new SummaryConnector(repo, summaries, forgetOps, TransactionOperations.withoutTransaction()));
+        NeedleFinder needles = new NeedleFinder(subjectService, lineage, connectors);
+        SurgeonConfig surgeon = new SurgeonConfig();
+        erasers = List.of(
                 new KeyShredEraser(subjectService),                                    // listed first on purpose:
-                new VectorPurgeEraser(new VectorErasureService(vectors, lineage)));    // the planner sorts by order
+                new VectorPurgeEraser(new VectorErasureService(vectors, lineage)),     // the planner sorts by order
+                surgeon.eraseChat(connectors, lineage, needles),
+                surgeon.scrubTraces(connectors, lineage, needles),
+                surgeon.dropCache(connectors, lineage, needles),
+                surgeon.forgetMemory(connectors, lineage, needles),
+                surgeon.regenerateSummaries(connectors, lineage, needles));
         ErasurePlanner planner = new ErasurePlanner(lineage, stores, subjectService, keyVault, erasers);
         realActivities = new ErasureActivitiesImpl(planner, erasers, "");
     }
@@ -105,39 +143,55 @@ class ErasureSagaTest {
     }
 
     @Test
-    void thePlanListsTheStepsShredLastAndReportsStoresWithoutAnEraser() {
+    void thePlanCoversEveryStoreInTheRightOrderAndTouchesNothing() {
         ErasureWorkflow workflow = startWorker(realActivities);
         ErasurePlan plan = waitFor(workflow, ErasureState.AWAITING_APPROVAL).plan();
 
-        assertThat(plan.steps()).extracting(PlannedStep::step).containsExactly("PURGE_VECTORS", "SHRED_KEY");
-        assertThat(plan.gaps()).extracting(Gap::store).contains("chat.transcripts")
-                .doesNotContain(CHUNKS, "backups.qdrant", "postgres.personal_record");
+        assertThat(plan.steps()).extracting(PlannedStep::step).containsExactly(
+                "SCRUB_TRACES", "PURGE_VECTORS", "DROP_CACHE", "FORGET_MEMORY", "ERASE_CHAT",
+                "REGENERATE_SUMMARIES", "SHRED_KEY");
+        assertThat(plan.gaps()).isEmpty();
         // A dry run really is dry: her data is all still there.
         assertThat(lineage.liveCopies(priya, CHUNKS)).hasSize(1);
         assertThat(keyVault.keyExists(subjectService.get(priya).keyName())).isTrue();
         assertThat(subjectService.readRecords(priya)).allMatch(RecordView::readable);
+        assertThat(everythingTheCompanyHolds()).contains("98765 43210", "12 MG Road");
     }
 
     @Test
-    void anApprovedSagaPurgesHerVectorsAndShredsHerKeyButNotRahuls() {
+    void anApprovedSagaErasesHerFromEveryStoreAndLeavesTheOthersIntact() throws Exception {
         ErasureWorkflow workflow = startWorker(realActivities);
         waitFor(workflow, ErasureState.AWAITING_APPROVAL);
+        // Rahul is in 3 chat copies: his message, the reply to him, AND the reply to Anjali
+        // (her question pulled his message in as context). None of them may change status.
+        List<Passport> rahulChatBefore = lineage.liveCopies(rahul, "chat.transcripts");
 
         workflow.approve("dpo-meera");
         ErasureStatus result = WorkflowStub.fromTyped(workflow).getResult(ErasureStatus.class);
 
-        // Her vectors and her key are gone; copies in stores without an eraser are reported, not hidden.
-        assertThat(result.state()).isEqualTo(ErasureState.COMPLETED_WITH_GAPS);
-        VerifyResult check = result.verification();
-        assertThat(check.keyDestroyed()).isTrue();
-        assertThat(check.liveByStore()).doesNotContainKeys(CHUNKS, "backups.qdrant", "postgres.personal_record");
+        // Every passport agrees: nothing of hers is LIVE anywhere, and the key is gone.
+        assertThat(result.state()).isEqualTo(ErasureState.COMPLETED);
+        assertThat(result.verification().liveCopies()).isZero();
+        assertThat(result.verification().keyDestroyed()).isTrue();
+        // And the physical truth agrees with the passports.
+        assertThat(everythingTheCompanyHolds()).doesNotContainIgnoringCase(
+                "98765 43210", "12 MG Road", "Priya", "Sharma", "cust-priya");
         assertThat(vectors.findByPayload(COLLECTION, "customer_ref", "cust-priya", 10)).isEmpty();
         assertThat(subjectService.readRecords(priya)).noneMatch(RecordView::readable);
 
-        // Rahul never asked: still searchable, key intact, record readable.
+        // Rahul and Anjali keep their conversations (their replies were edited, not deleted)...
+        assertThat(repo.messages).filteredOn(m -> m.customerRef().equals("cust-rahul")).hasSize(2);
+        assertThat(repo.messages).filteredOn(m -> m.customerRef().equals("cust-anjali")).hasSize(2);
+        assertThat(lineage.liveCopies(rahul, "chat.transcripts")).hasSize(3).isEqualTo(rahulChatBefore);
+        assertThat(repo.findMemory("cust-rahul")).extracting(MemoryFact::fact).contains("Lives in Pune");
         assertThat(vectors.findByPayload(COLLECTION, "customer_ref", "cust-rahul", 10)).hasSize(1);
         assertThat(keyVault.keyExists(subjectService.get(rahul).keyName())).isTrue();
-        assertThat(subjectService.readRecords(rahul)).allMatch(RecordView::readable);
+        // ...and the daily summary was rebuilt with only them inside.
+        assertThat(repo.summaries).hasSize(1);
+        assertThat(lineage.occupants("agent.summaries", "summary:" + repo.summaries.get(0).id()).subjects())
+                .extracting(Occupant::subjectId).containsExactlyInAnyOrder(rahul, anjali);
+        // Every cached answer her data shaped is gone (they refill on the next question).
+        assertThat(repo.cacheSize()).isZero();
     }
 
     /**
@@ -152,32 +206,47 @@ class ErasureSagaTest {
         workflow.approve("dpo-meera");
         ErasureStatus result = WorkflowStub.fromTyped(workflow).getResult(ErasureStatus.class);
 
-        StepResult purge = result.steps().get(0);
-        assertThat(purge.step()).isEqualTo("PURGE_VECTORS");
+        StepResult purge = result.steps().stream().filter(st -> st.step().equals("PURGE_VECTORS")).findFirst().orElseThrow();
         assertThat(purge.attempt()).isEqualTo(2);            // Temporal retried it...
         assertThat(purge.alreadyDone()).isTrue();             // ...and the retry found nothing left to do
         // Purged ONCE: snapshot-1 was replaced by snapshot-2. A second purge would have made snapshot-3.
         assertThat(vectors.listSnapshots(COLLECTION)).containsExactly("support_chunks-snapshot-2");
-        assertThat(vectors.count(COLLECTION)).isEqualTo(1);         // only Rahul left
-        assertThat(result.steps().get(1).step()).isEqualTo("SHRED_KEY");
+        assertThat(vectors.count(COLLECTION)).isEqualTo(2);         // Rahul and Anjali left
+        assertThat(result.steps().getLast().step()).isEqualTo("SHRED_KEY");
+        assertThat(result.state()).isEqualTo(ErasureState.COMPLETED);
         assertThat(result.verification().keyDestroyed()).isTrue();
     }
 
     @Test
-    void theErasersAreIdempotent() {
-        VectorPurgeEraser purge = new VectorPurgeEraser(new VectorErasureService(vectors, lineage));
-        KeyShredEraser shred = new KeyShredEraser(subjectService);
-
-        assertThat(purge.erase(priya).alreadyDone()).isFalse();
-        List<String> snapshotsAfterFirstRun = vectors.listSnapshots(COLLECTION);
-        assertThat(purge.erase(priya).alreadyDone()).isTrue();
-        assertThat(vectors.listSnapshots(COLLECTION)).isEqualTo(snapshotsAfterFirstRun);
-
-        assertThat(shred.erase(priya).alreadyDone()).isFalse();
-        assertThat(shred.erase(priya).alreadyDone()).isTrue();
+    void everyEraserIsIdempotent() {
+        // Run them in plan order, twice each: the second run must find nothing to do.
+        List<StoreEraser> inOrder = erasers.stream().sorted(Comparator.comparingInt(StoreEraser::order)).toList();
+        for (StoreEraser eraser : inOrder) {
+            assertThat(eraser.erase(priya).alreadyDone()).as(eraser.step() + " first run").isFalse();
+            String before = everythingTheCompanyHolds();
+            List<String> snapshots = vectors.listSnapshots(COLLECTION);
+            assertThat(eraser.erase(priya).alreadyDone()).as(eraser.step() + " second run").isTrue();
+            assertThat(everythingTheCompanyHolds()).as(eraser.step() + " changed nothing").isEqualTo(before);
+            assertThat(vectors.listSnapshots(COLLECTION)).isEqualTo(snapshots);
+        }
     }
 
     // ---------------------------------------------------------------- helpers
+
+    /** Every byte of text the company keeps: chat, memory, cache, summaries and the trace file. */
+    private String everythingTheCompanyHolds() {
+        StringBuilder all = new StringBuilder();
+        repo.messages.forEach(m -> all.append(m.content()).append('\n'));
+        repo.memory.forEach(f -> all.append(f.fact()).append('\n'));
+        repo.summaries.forEach(x -> all.append(x.content()).append('\n'));
+        all.append(String.join("\n", repo.cacheTexts(repo.cacheKeys()).values())).append('\n');
+        try {
+            all.append(Files.exists(traces.file()) ? Files.readString(traces.file()) : "");
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+        return all.toString();
+    }
 
     private ErasureWorkflow startWorker(ErasureActivities activities) {
         env = TestWorkflowEnvironment.newInstance();

@@ -39,3 +39,11 @@
 - Tests: +12 (ErasureWorkflowTest 8, ErasureSagaTest 4).
 - Verify script: scripts/day05-verify.command (dry run, safety rules, rejection, kill-and-resume, exactly-one rebuild).
 - Next (Day 6): Surgeon v1. Erasers for chat, memory, cache, traces and summaries, so Priya's erasure ends COMPLETED.
+
+## 2026-12-22 (Day 6)
+- Day 5 verified (commit 1baf7ec, 58 tests): kill-and-resume worked, Qdrant rebuilt exactly once.
+- Built the Surgeon: connector SPI implemented by the company, exclusive-vs-shared surgery, needles from decrypted records + her own messages, read-back verification, crash-safe trace file rewrite, transactional summary rebuild.
+- Priya's erasure now runs 7 steps and ends COMPLETED, with a before/after leak report across chat, memory, cache, summaries, traces and vectors.
+- Tests: +14 new (RedactionTest 4, NeedleFinderTest 3, SurgeonEraserTest 4, TraceLogTest 3), ErasureSagaTest rewritten.
+- Verify script: scripts/day06-verify.command.
+- Next (Day 7): Cartographer agent. Scan the stores for copies nobody registered a passport for.
