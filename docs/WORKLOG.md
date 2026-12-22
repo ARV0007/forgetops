@@ -55,3 +55,11 @@
 - Tests: +8 (ClassifierTest 4, CartographerTest 4).
 - Verify script: scripts/day07-verify.command.
 - Next (Day 8): Tracer agent. Paraphrased copies ("the lady from Indore with the blue kurta") via embeddings + an LLM judge.
+
+## 2026-12-22 (Day 8)
+- Day 7 verified (commit 625ba34, 80 tests): the LLM classified all three places correctly; the hunt found Priya even in an LLM-written memory fact.
+- Built the Tracer: embeddings narrow every sentence in every store down to look-alikes, an LLM judge decides, guardrails (verbatim quotes, one of her anchors, ≤ 60% of every copy) check it. Cuts the phrase everywhere, adopts vector/cache copies, sends doubtful ones to a human.
+- Demo: Rahul describes "the lady in Indore who got the wrong size of the blue kurta"; Anjali's own wrong-size kurta is the look-alike that must stay untouched.
+- Tests: +5 (TracerTest).
+- Verify script: scripts/day08-verify.command.
+- Next (Day 9): surgical edits of shared chunks and summaries + golden-question regression.

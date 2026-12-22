@@ -47,6 +47,11 @@ forgetops:
   cartographer:
     data-dir: data
 
+  # Day 8: the Tracer looks for rephrased mentions of a person.
+  tracer:
+    similarity-floor: 0.5   # cosine similarity a sentence needs before the LLM judge looks at it
+    max-judged: 12          # at most this many judge calls per person (the slow part)
+
   # Day 5: the erasure saga runs as a Temporal workflow.
   saga:
     temporal-target: ${TEMPORAL_TARGET:localhost:7235}

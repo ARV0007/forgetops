@@ -20,7 +20,7 @@ Stretch items are marked (stretch) and get cut first if a day runs long.
 | Day | Date | Goal | Proof it works |
 |----|------|------|----------------|
 | 7 | 22 Dec ✅ | Cartographer agent: scans stores, finds unregistered copies | Finds a copy we "forgot" to tag |
-| 8 | 27 Dec | Tracer agent: paraphrased and derived copies (embeddings + LLM judge) | Finds "the lady from Indore with the blue kurta" |
+| 8 | 22 Dec ✅ | Tracer agent: paraphrased and derived copies (embeddings + LLM judge) | Finds "the lady from Indore with the blue kurta" |
 | 9 | 28 Dec | Surgical edits of shared chunks and summaries + golden-question regression | Priya removed, Rahul's answers byte-for-byte unchanged |
 | 10 | 29 Dec | Counsel agent: purpose-level withdrawal, legal holds, policy as code, human approval | "Stop marketing, keep billing" handled correctly |
 | 11 | 30 Dec | CAG rulebook for Counsel + MCP server exposing ForgetOps tools | MCP Inspector can ask "where is Priya's data?" |

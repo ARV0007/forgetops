@@ -17,7 +17,7 @@ flowchart TD
 
 Agents only **propose**. Deterministic code **executes**, inside a Temporal saga.
 
-## What exists after Day 7
+## What exists after Day 8
 
 ```
 com.forgetops
@@ -90,6 +90,11 @@ com.forgetops
 │   ├── VectorScanner         lets the hunt read every chunk's text in Qdrant
 │   ├── ShadowAdopter         saga step ADOPT_SHADOWS (order 5, first)
 │   ├── DiscoveredLocationRepository, CartographerController, CartographerModel
+├── tracer                    (Day 8) finds rephrased mentions ("the lady in Indore with the blue kurta")
+│   ├── Tracer                meaning search (embeddings, cosine) → at most 12 judge calls → cut / adopt
+│   ├── ParaphraseJudge       LLM verdict in a JSON schema; quotes must be verbatim, contain her anchor, cover ≤ 60%
+│   ├── TracerStep            saga step TRACE_PARAPHRASES (order 7, while her data still exists)
+│   └── TracerController, TracerModel
 ├── forensics                 (Day 4) the attacker
 │   ├── GhostScanner          raw-disk scan: text needles + vector membership inference
 │   └── ForensicsController   POST /api/v1/forensics/ghost-scan
@@ -137,7 +142,7 @@ stateDiagram-v2
 - Steps run in `order`: PURGE_VECTORS (20) ... SHRED_KEY (1000, last, because later steps may need the key
   to recognise the person).
 - Workflow history holds only ids, store names and counts, never personal data.
-- Steps (Day 7): ADOPT_SHADOWS 5 → SCRUB_TRACES 10 → PURGE_VECTORS 20 → DROP_CACHE 30 → FORGET_MEMORY 40 → ERASE_CHAT 50
+- Steps (Day 8): ADOPT_SHADOWS 5 → TRACE_PARAPHRASES 7 → SCRUB_TRACES 10 → PURGE_VECTORS 20 → DROP_CACHE 30 → FORGET_MEMORY 40 → ERASE_CHAT 50
   → REGENERATE_SUMMARIES 60 → SHRED_KEY 1000.
 - Chaos switch: `FORGETOPS_CRASH_AFTER_STEP=PURGE_VECTORS` halts the JVM right after that step's work,
   before Temporal hears about it (attempt 1 only). Used by the Day 5 kill test.
@@ -174,6 +179,20 @@ flowchart LR
 - Needle weights: UNIQUE (phone, e-mail, customer id, her message) / QUASI (full name, address) / WEAK (one name word, never used to hunt).
 - CONFIRMED = one UNIQUE or two different QUASI; POSSIBLE = one QUASI.
 - Unknown places become stores `table:<name>` / `file:<path under data/>` (kind discovered-table/file, method DELETE) with no connector: the saga reports them as gaps.
+
+## The Tracer (Day 8)
+
+```mermaid
+flowchart LR
+    P[her profile<br/>records, messages,<br/>remembered facts] --> E[embed her sentences]
+    S[every sentence in every store<br/>except copies only she is in<br/>and her own exact words] --> E2[embed]
+    E --> M{cosine ≥ 0.5<br/>top 12 excerpts}
+    E2 --> M
+    M --> J[LLM judge<br/>is this HER? quote the phrases]
+    J --> G{guardrails<br/>verbatim · contains her anchor ·<br/>≤ 60% of every copy}
+    G -->|passes| A[CUT_OUT in chat/memory/traces<br/>ADOPT in vectors/cache/summaries]
+    G -->|stopped| H[NEEDS_HUMAN]
+```
 
 ## The demo company's data flow (one customer message)
 
@@ -232,6 +251,7 @@ Every arrow that creates a copy also calls `ForgetOpsClient`, so the copy gets p
 | GET | /api/v1/cartographer/locations | the verdicts so far | 7 |
 | GET | /api/v1/subjects/{id}/shadows | copies of this person no passport tracks (read-only) | 7 |
 | POST | /api/v1/subjects/{id}/shadows/adopt | give them DISCOVERED passports (the saga does this too) | 7 |
+| GET | /api/v1/subjects/{id}/paraphrases | Tracer dry run: candidates, verdicts, phrases, actions (changes nothing) | 8 |
 | GET | /api/v1/subjects/{id}/erasure | saga status (a Temporal query): state, plan, steps, verification | 5 |
 | POST | /api/v1/subjects/{id}/erasure/approve | `{by}`; must be a different person from the requester | 5 |
 | POST | /api/v1/subjects/{id}/erasure/reject | `{by, reason}`; nothing is touched | 5 |
@@ -301,6 +321,8 @@ One physical summary, two passports. Each points only at its own person's parent
 | Hunt with strong needles only; POSSIBLE matches never adopted where a row could be deleted | Entity resolution: two Priya Sharmas must not be merged |
 | Adoption walks descendants | Taint flows forward even when the source is found late (catches first-name-only facts) |
 | Discovered places become stores without a connector | Tracked and reported as gaps instead of silently ignored |
+| Tracer: embeddings filter, LLM judges | Similar ≠ about her (Anjali vs Priya); judge calls are slow, so only the top 12 |
+| Judge must quote verbatim phrases containing one of her anchors, ≤ 60% of every copy | A model mistake becomes "a human checks this", never "Anjali's sentence disappeared" |
 | Summary rebuild: LLM call outside, swap inside one transaction | Crash-safe without holding a DB transaction open for an LLM call |
 
 ## Known limitations
@@ -308,6 +330,7 @@ One physical summary, two passports. Each points only at its own person's parent
 - OpenBao runs in **dev mode**: keys live in memory and vanish on container restart, which shreds everyone. Fixed on Day 20.
 - RAG retrieval has no similarity threshold yet (always top 3), which over-taints on purpose.
 - Redaction is exact matching. LLM paraphrases of a person survive until the Tracer (Day 8); summaries are rebuilt, not surgically edited, until Day 9.
+- The Tracer judges at most 12 texts per person and only rephrasings that contain one of her anchors; vaguer mentions are left for the Adversary (Day 11).
 - Copies in discovered tables/files are found and tracked but not erased: there is no connector for them.
 - A shared vector chunk that mentions her is purged whole (Rahul loses that chunk) until Day 9 re-embeds a redacted copy.
 - Needle redaction can over-redact: a shared copy that mentions a different "Priya" would lose that word too. Conservative on purpose.

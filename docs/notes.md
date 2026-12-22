@@ -135,3 +135,18 @@ name ForgetOps (max 1 star); kept it anyway for the category feel.
 - `row_to_json(t)::text` inside JdbcClient: Spring's named-parameter parser leaves `::` casts alone.
 - A file name from the API must never become a path outside `data/` (same guard as the forensics evidence dir).
 - First design only adopted the exact shadows. An LLM-written memory fact that says only "friend Priya" would have survived (one WEAK word is never proof). Fixed by adopting everything descended from a CONFIRMED shadow: the Day 2 taint rule, applied late.
+
+## Day 8 (22 Dec 2026): the Tracer
+
+**Built**
+- `tracer` package: `Tracer` (profile → embed every sentence → top excerpts → judge → cut/adopt), `ParaphraseJudge` (Ollama JSON schema + 3 guardrails), `TracerStep` (TRACE_PARAPHRASES, order 7), `TracerController` (dry run).
+- Profile = decrypted records + her own messages + what the agent remembers about her. Anchors = record words, capitalised words (not at sentence start) and 3+ digit numbers from her messages, minus a small list of generic words.
+- `NeedleFinder.originalTexts` is public now (the Tracer reuses it).
+- Config: `forgetops.tracer.similarity-floor` (0.5), `forgetops.tracer.max-judged` (12).
+- Tests: TracerTest (5): anchors, finds Rahul's description, leaves Anjali alone, rogue judge overruled, greedy judge sent to a human, cut everywhere + idempotent.
+
+**Gotchas**
+- First version applied a confirmed phrase to every copy without re-checking coverage: a judge quoting all of Rahul's message (fine inside a long log line) would have wiped his chat message. Now a phrase must be ≤ 60% of every copy that contains it.
+- The judge prompt now asks for phrases that include the detail that gives her away, so its answers line up with the anchor guardrail.
+- Bullets: RAG context lines start with "- "; stripping that keeps sentences comparable with her own words (and still substrings of the copy).
+- `scripts/day06-verify.command` now fails on purpose too (its plan check predates TRACE_PARAPHRASES).

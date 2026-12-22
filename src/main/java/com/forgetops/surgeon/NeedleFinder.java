@@ -118,7 +118,7 @@ public class NeedleFinder {
     }
 
     /** Everything she gave us directly that a connector can read back (e.g. her chat messages). */
-    private List<String> originalTexts(UUID subjectId) {
+    public List<String> originalTexts(UUID subjectId) {
         List<String> out = new ArrayList<>();
         Map<String, List<Passport>> byStore = lineage.lineage(subjectId).copiesByStore();
         byStore.forEach((store, passports) -> {

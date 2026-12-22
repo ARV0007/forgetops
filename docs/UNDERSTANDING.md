@@ -1180,3 +1180,146 @@ It reads only 3 rows per place, sends them to a local model (nothing leaves the 
 logs them. In production it would also use a read-only database role. Finding where personal data
 lives is impossible without looking.
 </details>
+
+---
+
+## Chapter 8: The Tracer (Day 8)
+
+### 8.1 What exact matching can never see
+
+Day 6 and Day 7 look for Priya's exact details: her phone, her name, her address, her own words.
+People and LLMs don't repeat things exactly. Rahul writes:
+
+> "My cousin, **the lady in Indore who got the wrong size of the blue kurta**, said you were quick."
+
+No name, no phone, no address. Yet anyone at the company could tell who that is. The leak report
+from Day 6 would say 0 while Priya is still sitting in Rahul's message. The Tracer exists for this.
+
+### 8.2 Two stages: a cheap filter, then an expensive judge
+
+Asking the LLM about every sentence in every store would take hours. So:
+
+| Stage | How | Cost |
+|---|---|---|
+| 1. **Meaning search** | Every sentence in every store is turned into an embedding (Day 3) and compared with sentences about Priya (cosine similarity). The most similar texts become candidates | milliseconds per sentence |
+| 2. **The judge** | For at most 12 candidates, the LLM gets the FACTS about Priya and an excerpt, and answers in JSON: is this about her, and which exact phrases describe her? | a few seconds per call |
+
+Why not stop at stage 1? Look at Anjali: *"The kurta I ordered also came in the wrong size."* By
+meaning, that's very close to Priya's message, but it's Anjali's own story. Embeddings measure
+**similar**; only judgment can tell **about her** from **like her**. That's why there's a judge.
+
+Two details make stage 1 cheaper:
+- sentences that are exact copies of her own words are skipped: the surgeon handles those already
+- texts that share an excerpt are judged once: Rahul's chat row and his vector chunk hold the same words
+
+### 8.3 The judge must show its evidence
+
+An LLM judge can be wrong, so its answer is checked before anything is cut (the same idea as
+Day 7's classifier):
+
+1. **Quotes must be real.** Every phrase must appear in the text character for character.
+   A phrase the judge made up is dropped.
+2. **Quotes must point at HER.** At least one phrase must contain one of her **anchors**: details
+   that set her apart (Indore, Sharma, 7731, her phone digits), taken from her records, the
+   capitalised words and the numbers in her messages. A judge that says "yes, *came in the wrong
+   size*" about Anjali is overruled: that phrase fits any wrong-size story. Anjali's message has
+   none of Priya's anchors, so no judge, however confused, can get it cut.
+3. **No wiping out someone's message.** The phrases may cover at most 60% of a text. And because
+   a confirmed phrase is cut from **every** copy that holds it, it must be small in every one of
+   them. Quoting all of Rahul's message is "small" inside a long log line, but it **is** his whole
+   chat message, so it's rejected.
+
+Whenever a guardrail steps in, the copy goes to a human (NEEDS_HUMAN) instead of being cut.
+
+### 8.4 What happens to what it finds
+
+| Where | Action |
+|---|---|
+| Chat, memory, traces (stores that redact shared copies) | **CUT_OUT**: the phrase becomes `[forgotten]`, the rest of Rahul's message stays. Read back and checked, like the surgeon |
+| Vectors, cache, summaries | **ADOPT**: she gets a passport; the store's own step purges/deletes/rebuilds it |
+| Already tracked | nothing extra: its step handles it |
+| Judge said yes, guardrail said no | **NEEDS_HUMAN** |
+
+A phrase confirmed once is cut **everywhere** it appears: Rahul's message, the log line of his
+chat, the log line where the agent extracted his memory. Copies are adopted too, so the final
+recount and (later) the receipt list them.
+
+### 8.5 Why it runs at step 7, so early
+
+The Tracer compares the stores against what Priya told the company: her messages, her decrypted
+records, what the agent remembers about her. All of that is deleted by later steps (ERASE_CHAT,
+FORGET_MEMORY, SHRED_KEY). So the order is:
+
+```
+5  ADOPT_SHADOWS      exact copies nobody tracked (Cartographer)
+7  TRACE_PARAPHRASES  rephrased copies (Tracer), while her data still exists
+10 SCRUB_TRACES ... 1000 SHRED_KEY   the surgeon, then the key
+```
+
+### 8.6 Honest limits
+
+- The judge looks at no more than 12 texts per person, and only ones similar enough (0.5).
+  A rephrasing that's very different in meaning, or that ranks below that cut-off, is missed.
+- A rephrasing without any of her anchors ("the lady with the blue kurta") can't pass guardrail 2.
+  That's on purpose: ForgetOps prefers missing a vague mention to cutting text out of Anjali's
+  message. The Adversary (Day 11) attacks the stores afterwards to measure what's left.
+
+### Counter-questions
+
+<details><summary>1. Why can't the leak report from Day 6 catch "the lady in Indore with the blue kurta"?</summary>
+
+It searches for her exact details: phone, address, name, customer id. The rephrasing contains none
+of them, so every count is 0 while she's still clearly identifiable in Rahul's message.
+</details>
+
+<details><summary>2. Why use embeddings first instead of asking the LLM about everything?</summary>
+
+Embedding a sentence takes milliseconds; a judge call takes seconds. Embeddings cheaply narrow
+thousands of sentences down to the few that sound like her, and only those reach the judge.
+</details>
+
+<details><summary>3. Why not trust the embedding similarity alone?</summary>
+
+Similar isn't the same as "about her". Anjali's own wrong-size kurta is very similar in meaning to
+Priya's, but it's a different person. Only judgment can tell them apart.
+</details>
+
+<details><summary>4. What is an "anchor", and why must the judge's phrase contain one?</summary>
+
+A detail that sets her apart: Indore, Sharma, 7731, her phone digits. Requiring one means the
+judge must point at real evidence. "Came in the wrong size" has no anchor, so it can never get
+Anjali's message cut, whatever the judge says.
+</details>
+
+<details><summary>5. The judge quotes Rahul's entire message as the phrase. What happens?</summary>
+
+It's rejected. Phrases may cover at most 60% of a text, and a confirmed phrase must be small in
+every copy that contains it. Rahul's whole message is 100% of his chat row, so it goes to a human
+instead of being cut.
+</details>
+
+<details><summary>6. Why is Rahul's message edited but his vector chunk adopted (and purged)?</summary>
+
+The chat store can redact shared copies; the vector store can't yet. A vector holds numbers made
+from the text, and you can't cut a phrase out of numbers. Day 9 will re-embed a cleaned copy instead
+of purging it.
+</details>
+
+<details><summary>7. Why does the Tracer run before the surgeon, not after?</summary>
+
+It compares against what Priya said and what's stored about her. The surgeon and the key
+shredding destroy exactly that. After them, the Tracer would have nothing to compare with.
+</details>
+
+<details><summary>8. Why are the phrases the Tracer found returned by the dry-run API but never put in the step result?</summary>
+
+The step result goes into Temporal's history, which is kept for a long time. The phrases describe
+her, so they're personal data. The operator can see them in the dry run; the history only gets counts.
+</details>
+
+<details><summary>9. Why not let the judge decide on its own with no guardrails? It's quite good.</summary>
+
+"Quite good" isn't enough for deleting other people's words. A guardrail turns a model mistake
+into "a human checks this" instead of "Anjali's message lost a sentence". The model makes the
+judgment call; plain code checks every edge of it.
+</details>
