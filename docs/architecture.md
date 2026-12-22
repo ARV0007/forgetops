@@ -17,7 +17,7 @@ flowchart TD
 
 Agents only **propose**. Deterministic code **executes**, inside a Temporal saga.
 
-## What exists after Day 6
+## What exists after Day 7
 
 ```
 com.forgetops
@@ -75,6 +75,7 @@ com.forgetops
 │   ├── ErasureRequestController /api/v1/subjects/{id}/erasure
 │   └── TemporalConfig, SagaProperties, SagaExceptions, ErasureModel
 ├── surgeon                   (Day 6) per-store surgery, through the company's connectors
+│   ├── CopyScanner           read-only half (Day 7): scanAll + locations, for the Cartographer
 │   ├── CopyConnector         SPI the company implements per store: read / delete / redact / regenerate
 │   ├── SurgeonEraser         one saga step per store: exclusive copy → delete; shared → redact + re-check
 │   │                         (or delete if it's a cache, or rebuild if it's a summary)
@@ -82,6 +83,13 @@ com.forgetops
 │   │                         phone/e-mail spellings, name words (never logged, never sent to Temporal)
 │   ├── Redaction             case-insensitive, longest-needle-first replacement with [forgotten]
 │   └── SurgeonConfig         SCRUB_TRACES 10, DROP_CACHE 30, FORGET_MEMORY 40, ERASE_CHAT 50, REGENERATE_SUMMARIES 60
+├── cartographer              (Day 7) finds copies nobody registered
+│   ├── Cartographer          discover (LLM + regex) / hunt (strong needles only) / adopt (+ descendants)
+│   ├── Classifier            LLM verdict in a JSON schema; regex can only add; no made-up columns
+│   ├── CompanyDataSources    read-only look at Postgres tables + data/ files (skips ForgetOps' own and known ones)
+│   ├── VectorScanner         lets the hunt read every chunk's text in Qdrant
+│   ├── ShadowAdopter         saga step ADOPT_SHADOWS (order 5, first)
+│   ├── DiscoveredLocationRepository, CartographerController, CartographerModel
 ├── forensics                 (Day 4) the attacker
 │   ├── GhostScanner          raw-disk scan: text needles + vector membership inference
 │   └── ForensicsController   POST /api/v1/forensics/ghost-scan
@@ -129,7 +137,7 @@ stateDiagram-v2
 - Steps run in `order`: PURGE_VECTORS (20) ... SHRED_KEY (1000, last, because later steps may need the key
   to recognise the person).
 - Workflow history holds only ids, store names and counts, never personal data.
-- Steps (Day 6): SCRUB_TRACES 10 → PURGE_VECTORS 20 → DROP_CACHE 30 → FORGET_MEMORY 40 → ERASE_CHAT 50
+- Steps (Day 7): ADOPT_SHADOWS 5 → SCRUB_TRACES 10 → PURGE_VECTORS 20 → DROP_CACHE 30 → FORGET_MEMORY 40 → ERASE_CHAT 50
   → REGENERATE_SUMMARIES 60 → SHRED_KEY 1000.
 - Chaos switch: `FORGETOPS_CRASH_AFTER_STEP=PURGE_VECTORS` halts the JVM right after that step's work,
   before Temporal hears about it (attempt 1 only). Used by the Day 5 kill test.
@@ -147,6 +155,25 @@ stateDiagram-v2
 Passports follow the physical truth: a deleted or rebuilt copy is ERASED for everyone in it; a
 redacted copy is ERASED only for her. The trace file is rewritten to a temp file and swapped in
 with an atomic rename.
+
+## The Cartographer (Day 7)
+
+```mermaid
+flowchart LR
+    D[discover<br/>tables + data files<br/>not covered by a store] --> C{Classifier<br/>LLM verdict<br/>+ regex guardrail}
+    C -->|personal| L[(discovered_location)]
+    H[hunt: one person<br/>strong needles only] --> K[known stores<br/>via CopyScanners]
+    H --> L
+    K --> S[shadows<br/>no LIVE passport of hers]
+    L --> S
+    S -->|CONFIRMED, or POSSIBLE in a<br/>shared copy that is only redacted| A[adopt: DISCOVERED passport<br/>+ every descendant]
+    S -->|other POSSIBLE| Hu[listed for a human]
+    A --> E[the normal saga steps<br/>erase / report as gap]
+```
+
+- Needle weights: UNIQUE (phone, e-mail, customer id, her message) / QUASI (full name, address) / WEAK (one name word, never used to hunt).
+- CONFIRMED = one UNIQUE or two different QUASI; POSSIBLE = one QUASI.
+- Unknown places become stores `table:<name>` / `file:<path under data/>` (kind discovered-table/file, method DELETE) with no connector: the saga reports them as gaps.
 
 ## The demo company's data flow (one customer message)
 
@@ -201,6 +228,10 @@ Every arrow that creates a copy also calls `ForgetOpsClient`, so the copy gets p
 | POST | /api/v1/subjects/{id}/erase/vectors | erase a person from a vector store: SOFT_DELETE or PURGE | 4 |
 | POST | /api/v1/forensics/ghost-scan | attack a raw disk copy: text needles + embedding membership | 4 |
 | POST | /api/v1/subjects/{id}/erasure | start the saga `{requestedBy, reason}`; returns the dry-run plan (202) | 5 |
+| POST | /api/v1/cartographer/discover | look at every unregistered table/file (LLM + regex) | 7 |
+| GET | /api/v1/cartographer/locations | the verdicts so far | 7 |
+| GET | /api/v1/subjects/{id}/shadows | copies of this person no passport tracks (read-only) | 7 |
+| POST | /api/v1/subjects/{id}/shadows/adopt | give them DISCOVERED passports (the saga does this too) | 7 |
 | GET | /api/v1/subjects/{id}/erasure | saga status (a Temporal query): state, plan, steps, verification | 5 |
 | POST | /api/v1/subjects/{id}/erasure/approve | `{by}`; must be a different person from the requester | 5 |
 | POST | /api/v1/subjects/{id}/erasure/reject | `{by, reason}`; nothing is touched | 5 |
@@ -266,6 +297,10 @@ One physical summary, two passports. Each points only at its own person's parent
 | Shared copies are redacted, not deleted (except caches) | Forgetting Priya must never destroy Rahul's data |
 | Read back after redaction before marking ERASED | "We tried" becomes "we checked"; a connector bug can't produce a false receipt |
 | Needles from decrypted records + her own messages | Exact details are what leaks; paraphrases are left to the Tracer (Day 8) |
+| Cartographer: LLM judges meaning, regex can only add | A 7B model is useful but fallible; obvious identifiers must never be missed |
+| Hunt with strong needles only; POSSIBLE matches never adopted where a row could be deleted | Entity resolution: two Priya Sharmas must not be merged |
+| Adoption walks descendants | Taint flows forward even when the source is found late (catches first-name-only facts) |
+| Discovered places become stores without a connector | Tracked and reported as gaps instead of silently ignored |
 | Summary rebuild: LLM call outside, swap inside one transaction | Crash-safe without holding a DB transaction open for an LLM call |
 
 ## Known limitations
@@ -273,6 +308,8 @@ One physical summary, two passports. Each points only at its own person's parent
 - OpenBao runs in **dev mode**: keys live in memory and vanish on container restart, which shreds everyone. Fixed on Day 20.
 - RAG retrieval has no similarity threshold yet (always top 3), which over-taints on purpose.
 - Redaction is exact matching. LLM paraphrases of a person survive until the Tracer (Day 8); summaries are rebuilt, not surgically edited, until Day 9.
+- Copies in discovered tables/files are found and tracked but not erased: there is no connector for them.
+- A shared vector chunk that mentions her is purged whole (Rahul loses that chunk) until Day 9 re-embeds a redacted copy.
 - Needle redaction can over-redact: a shared copy that mentions a different "Priya" would lose that word too. Conservative on purpose.
 - Temporal runs as a dev server (history in memory). Restarting the container loses in-flight erasures. The cloud setup uses a real database.
 - New data arriving for a person during their erasure isn't blocked yet; the final recount would catch it as LIVE.

@@ -43,6 +43,10 @@ forgetops:
   forensics:
     evidence-dir: data/forensics
 
+  # Day 7: where the Cartographer looks for data files nobody registered (tables come from Postgres).
+  cartographer:
+    data-dir: data
+
   # Day 5: the erasure saga runs as a Temporal workflow.
   saga:
     temporal-target: ${TEMPORAL_TARGET:localhost:7235}

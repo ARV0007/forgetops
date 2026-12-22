@@ -119,3 +119,19 @@ name ForgetOps (max 1 star); kept it anyway for the category feel.
 - First run: one test expected Rahul in 2 chat copies, but he's in 3. The reply to Anjali used his message as context too, so it carries his passport. The lineage was right and the test was wrong; it now compares Rahul's copies before vs after instead of hard-coding a count.
 - `Map.entry` rejects null values; fine here because every text column is NOT NULL.
 - `scripts/day05-verify.command` now fails on purpose: it expects the Day 5 plan (2 steps, COMPLETED_WITH_GAPS). Each dayNN script checks the system as it was on that day; only the newest one is kept green.
+
+## Day 7 (22 Dec 2026): the Cartographer
+
+**Built**
+- `cartographer` package: `Cartographer` (discover / hunt / adoptions / adopt), `Classifier` (Ollama JSON-schema verdict + regex guardrail), `CompanyDataSources` (information_schema + `row_to_json`, files under `data/`), `VectorScanner`, `ShadowAdopter` (saga step ADOPT_SHADOWS, order 5), `DiscoveredLocationRepository`, controller.
+- `CopyScanner` (read-only half of `CopyConnector`): `scanAll()` + `locations()`; all company connectors implement it.
+- Lineage: passport kind `DISCOVERED` (V5 migration swaps the CHECK constraint), `LineageService.adopt` (revives a non-LIVE passport if the copy turns out to still exist), `StoreRepository.registerIfAbsent`.
+- `NeedleFinder.find` returns needles with kind + weight (UNIQUE / QUASI / WEAK).
+- Planner: shadows the Cartographer would adopt count as planned copies; unregistered places and POSSIBLE matches become gaps.
+- Tests: ClassifierTest (4), CartographerTest (4). ErasureSagaTest now builds the planner with a Cartographer.
+
+**Gotchas**
+- An inline `check` on a column added with `alter table ... add column` is named `<table>_<column>_check` by Postgres, so V5 can drop `data_passport_kind_check` by name.
+- `row_to_json(t)::text` inside JdbcClient: Spring's named-parameter parser leaves `::` casts alone.
+- A file name from the API must never become a path outside `data/` (same guard as the forensics evidence dir).
+- First design only adopted the exact shadows. An LLM-written memory fact that says only "friend Priya" would have survived (one WEAK word is never proof). Fixed by adopting everything descended from a CONFIRMED shadow: the Day 2 taint rule, applied late.

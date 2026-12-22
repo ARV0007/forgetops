@@ -7,6 +7,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import java.util.List;
+import java.util.Set;
 
 /**
  * The surgeon's steps, one per store. Order matters:
@@ -26,6 +27,12 @@ public class SurgeonConfig {
     public static final String FORGET_MEMORY = "FORGET_MEMORY";
     public static final String ERASE_CHAT = "ERASE_CHAT";
     public static final String REGENERATE_SUMMARIES = "REGENERATE_SUMMARIES";
+
+    /**
+     * Stores where a copy shared with other people is only REDACTED, never deleted. The Cartographer
+     * may adopt an uncertain match only here: the worst outcome is one name cut out of a sentence.
+     */
+    public static final Set<String> REDACTS_SHARED_COPIES = Set.of("logs.llm_traces", "agent.memory", "chat.transcripts");
 
     @Bean
     public StoreEraser scrubTraces(List<CopyConnector> connectors, LineageService lineage, NeedleFinder needles) {

@@ -19,6 +19,7 @@ import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Optional;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -53,6 +54,27 @@ public class LineageService {
         requireSubject(subjectId);
         requireStore(store);
         return insert(subjectId, store, locator, purpose, PassportKind.ORIGINAL, List.of());
+    }
+
+    /**
+     * A copy nobody registered, found by the Cartographer (Day 7). Gets a DISCOVERED passport.
+     * If she already had a passport for this copy that says ERASED/NEUTRALIZED, the copy clearly
+     * still exists, so that passport goes back to LIVE. Safe to call twice.
+     */
+    @Transactional
+    public Passport adopt(UUID subjectId, String store, String locator, String purpose) {
+        requireSubject(subjectId);
+        requireStore(store);
+        Optional<Passport> existing = passports.findByCopy(store, locator).stream()
+                .filter(p -> p.subjectId().equals(subjectId))
+                .findFirst();
+        if (existing.isPresent()) {
+            if (!existing.get().isLive()) {
+                passports.markLive(existing.get().id());
+            }
+            return passports.findById(existing.get().id()).orElseThrow();
+        }
+        return insert(subjectId, store, locator, purpose, PassportKind.DISCOVERED, List.of());
     }
 
     /**

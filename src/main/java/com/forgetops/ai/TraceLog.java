@@ -59,11 +59,20 @@ public class TraceLog {
 
     /** All text inside these trace lines (every string value, joined), by trace id. */
     public synchronized Map<String, String> texts(Collection<String> traceIds) {
+        return texts(traceIds::contains);
+    }
+
+    /** All text of every line, by trace id (for the Cartographer's full scan). */
+    public synchronized Map<String, String> allTexts() {
+        return texts(id -> true);
+    }
+
+    private Map<String, String> texts(java.util.function.Predicate<String> wanted) {
         Map<String, String> out = new LinkedHashMap<>();
         for (String line : readLines()) {
             Map<String, Object> parsed = parse(line);
             String id = String.valueOf(parsed.get("traceId"));
-            if (traceIds.contains(id)) {
+            if (wanted.test(id)) {
                 StringBuilder text = new StringBuilder();
                 collectStrings(parsed, text);
                 out.put(id, text.toString());

@@ -47,3 +47,11 @@
 - Tests: +14 new (RedactionTest 4, NeedleFinderTest 3, SurgeonEraserTest 4, TraceLogTest 3), ErasureSagaTest rewritten.
 - Verify script: scripts/day06-verify.command.
 - Next (Day 7): Cartographer agent. Scan the stores for copies nobody registered a passport for.
+
+## 2026-12-22 (Day 7)
+- Day 6 verified (commit 5bf3a69, 72 tests): leak report 35 → 0 across chat, memory, cache, summary, traces and vectors.
+- Built the Cartographer: LLM + regex discovery of unregistered tables/files, a hunt for untracked copies with needle weights (UNIQUE/QUASI/WEAK) and CONFIRMED/POSSIBLE matches, adoption with DISCOVERED passports that also follows descendants, and ADOPT_SHADOWS as the saga's first step.
+- Demo: Rahul mentions Priya in his own message; marketing exports a CRM table and a CSV. The erasure cleans Rahul's message and reports the two unreachable places as gaps.
+- Tests: +8 (ClassifierTest 4, CartographerTest 4).
+- Verify script: scripts/day07-verify.command.
+- Next (Day 8): Tracer agent. Paraphrased copies ("the lady from Indore with the blue kurta") via embeddings + an LLM judge.

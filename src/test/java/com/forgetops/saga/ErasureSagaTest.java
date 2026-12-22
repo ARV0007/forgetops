@@ -2,6 +2,9 @@ package com.forgetops.saga;
 
 import com.forgetops.ai.AiConfig.CompanyProperties;
 import com.forgetops.ai.TraceLog;
+import com.forgetops.cartographer.Cartographer;
+import com.forgetops.cartographer.Classifier;
+import com.forgetops.cartographer.VectorScanner;
 import com.forgetops.company.CompanyBackupService;
 import com.forgetops.company.CompanyConnectors.CacheConnector;
 import com.forgetops.company.CompanyConnectors.ChatConnector;
@@ -27,10 +30,13 @@ import com.forgetops.saga.ErasureModel.StepResult;
 import com.forgetops.saga.ErasureModel.VerifyResult;
 import com.forgetops.subject.SubjectService;
 import com.forgetops.surgeon.CopyConnector;
+import com.forgetops.surgeon.CopyScanner;
 import com.forgetops.surgeon.NeedleFinder;
 import com.forgetops.surgeon.SurgeonConfig;
 import com.forgetops.subject.SubjectViews.RecordView;
 import com.forgetops.testsupport.AiFakes.FakeChatModel;
+import com.forgetops.testsupport.CartographerFakes.InMemoryDiscoveredLocations;
+import com.forgetops.testsupport.CartographerFakes.InMemoryLocationSource;
 import com.forgetops.testsupport.AiFakes.FakeCompanyRepository;
 import com.forgetops.testsupport.AiFakes.FakeEmbeddingModel;
 import com.forgetops.testsupport.AiFakes.InMemoryVectorStore;
@@ -52,6 +58,7 @@ import org.springframework.transaction.support.TransactionOperations;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
@@ -131,7 +138,11 @@ class ErasureSagaTest {
                 surgeon.dropCache(connectors, lineage, needles),
                 surgeon.forgetMemory(connectors, lineage, needles),
                 surgeon.regenerateSummaries(connectors, lineage, needles));
-        ErasurePlanner planner = new ErasurePlanner(lineage, stores, subjectService, keyVault, erasers);
+        List<CopyScanner> scanners = new ArrayList<>(connectors);
+        scanners.add(new VectorScanner(vectors));
+        Cartographer cartographer = new Cartographer(needles, scanners, new InMemoryLocationSource(),
+                new Classifier(chat), new InMemoryDiscoveredLocations(), lineage, stores);
+        ErasurePlanner planner = new ErasurePlanner(lineage, stores, subjectService, keyVault, erasers, cartographer);
         realActivities = new ErasureActivitiesImpl(planner, erasers, "");
     }
 

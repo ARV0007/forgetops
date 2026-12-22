@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -53,32 +54,67 @@ public class NeedleFinder {
         this.connectors = connectors.stream().collect(Collectors.toMap(CopyConnector::store, Function.identity()));
     }
 
-    /** Longest first. Never empty: there is always at least her customer id. */
+    /**
+     * How much a match proves. Cutting her out of a copy already known to contain her may use
+     * every needle; deciding that an untracked copy IS her (the Cartographer) needs stronger proof.
+     *   UNIQUE  points at one person on its own: phone, e-mail, customer id, a whole message of hers
+     *   QUASI   identifies only together with something else: full name, address
+     *   WEAK    a single word of her name: fine for cutting, never proof on its own
+     */
+    public enum Weight { UNIQUE, QUASI, WEAK }
+
+    /** One needle, with what it is (never logged, never sent to Temporal: the value is personal data). */
+    public record Needle(String kind, String value, Weight weight) {
+    }
+
+    /** All needle values, longest first. Never empty: there is always at least her customer id. */
     public List<String> needlesFor(UUID subjectId) {
+        return find(subjectId).stream().map(Needle::value).toList();
+    }
+
+    /** Every needle with its kind and weight, longest first. One entry per distinct value (case ignored). */
+    public List<Needle> find(UUID subjectId) {
         Subject subject = subjects.get(subjectId);
-        Set<String> texts = new LinkedHashSet<>();
-        Set<String> needles = new LinkedHashSet<>();
-        needles.add(subject.externalRef());
+        Map<String, Needle> byValue = new LinkedHashMap<>();
+        add(byValue, new Needle("customer-id", subject.externalRef(), Weight.UNIQUE));
 
+        List<String> texts = new ArrayList<>();
         for (RecordView record : subjects.readRecords(subjectId)) {
-            if (record.readable() && record.value() != null) {
-                texts.add(record.value());
-                if (record.field().toLowerCase(Locale.ROOT).contains("name")) {
-                    needles.addAll(words(record.value()));
-                }
+            if (!record.readable() || record.value() == null) {
+                continue;
             }
+            String field = record.field().toLowerCase(Locale.ROOT);
+            boolean unique = field.contains("phone") || field.contains("mobile") || field.contains("email");
+            add(byValue, new Needle("record:" + field, record.value().trim(), unique ? Weight.UNIQUE : Weight.QUASI));
+            if (field.contains("name")) {
+                words(record.value()).forEach(w -> add(byValue, new Needle("name-word", w, Weight.WEAK)));
+            }
+            texts.add(record.value());
         }
-        texts.addAll(originalTexts(subjectId));
-
+        for (String message : originalTexts(subjectId)) {
+            add(byValue, new Needle("message", message.trim(), Weight.UNIQUE));
+            texts.add(message);
+        }
         for (String text : texts) {
-            needles.add(text.trim());
-            needles.addAll(phones(text));
-            needles.addAll(emails(text));
+            phones(text).forEach(p -> add(byValue, new Needle("phone", p, Weight.UNIQUE)));
+            emails(text).forEach(e -> add(byValue, new Needle("email", e, Weight.UNIQUE)));
         }
-        return needles.stream()
-                .filter(n -> n != null && n.trim().length() >= MIN_LENGTH)
-                .sorted(Comparator.comparingInt(String::length).reversed())
+        return byValue.values().stream()
+                .filter(n -> n.value() != null && n.value().length() >= MIN_LENGTH)
+                .sorted(Comparator.comparingInt((Needle n) -> n.value().length()).reversed())
                 .toList();
+    }
+
+    /** First one wins, except that a stronger weight replaces a weaker one for the same value. */
+    private static void add(Map<String, Needle> byValue, Needle needle) {
+        if (needle.value() == null) {
+            return;
+        }
+        String key = needle.value().trim().toLowerCase(Locale.ROOT);
+        Needle current = byValue.get(key);
+        if (current == null || needle.weight().ordinal() < current.weight().ordinal()) {
+            byValue.put(key, needle);
+        }
     }
 
     /** Everything she gave us directly that a connector can read back (e.g. her chat messages). */
@@ -103,7 +139,7 @@ public class NeedleFinder {
     }
 
     /** "+91 98765 43210" -> itself, "919876543210", "9876543210", "98765 43210", "98765-43210". */
-    static Set<String> phones(String text) {
+    public static Set<String> phones(String text) {
         Set<String> out = new LinkedHashSet<>();
         Matcher m = PHONE.matcher(text);
         while (m.find()) {
@@ -122,7 +158,7 @@ public class NeedleFinder {
         return out;
     }
 
-    static Set<String> emails(String text) {
+    public static Set<String> emails(String text) {
         Set<String> out = new LinkedHashSet<>();
         Matcher m = EMAIL.matcher(text);
         while (m.find()) {

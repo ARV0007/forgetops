@@ -164,6 +164,29 @@ public class CompanyRepository {
         return jdbc.sql("delete from company_summary where id = :id").param("id", id).update();
     }
 
+    // ---- Day 7: full scans for the Cartographer ----
+
+    public Map<UUID, String> allMessageContents() {
+        return toMap(jdbc.sql("select id, content from company_chat_message")
+                .query((rs, n) -> Map.entry(rs.getObject("id", UUID.class), rs.getString("content"))).list());
+    }
+
+    public Map<UUID, String> allFacts() {
+        return toMap(jdbc.sql("select id, fact from company_agent_memory")
+                .query((rs, n) -> Map.entry(rs.getObject("id", UUID.class), rs.getString("fact"))).list());
+    }
+
+    public Map<String, String> allCacheTexts() {
+        return toMap(jdbc.sql("select question_key, question, answer from company_answer_cache")
+                .query((rs, n) -> Map.entry(rs.getString("question_key"),
+                        rs.getString("question") + "\n" + rs.getString("answer"))).list());
+    }
+
+    public Map<UUID, String> allSummaryContents() {
+        return toMap(jdbc.sql("select id, content from company_summary")
+                .query((rs, n) -> Map.entry(rs.getObject("id", UUID.class), rs.getString("content"))).list());
+    }
+
     private static <K> Map<K, String> toMap(List<Map.Entry<K, String>> entries) {
         Map<K, String> out = new LinkedHashMap<>();
         entries.forEach(e -> out.put(e.getKey(), e.getValue()));

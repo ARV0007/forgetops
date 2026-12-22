@@ -120,6 +120,11 @@ class SurgeonEraserTest {
         }
 
         @Override
+        public Map<String, String> scanAll() {
+            return new LinkedHashMap<>(copies);
+        }
+
+        @Override
         public Map<String, String> read(Collection<String> locators) {
             Map<String, String> out = new LinkedHashMap<>();
             locators.forEach(l -> {

@@ -325,6 +325,32 @@ public final class AiFakes {
             return before - cache.size();
         }
 
+        @Override
+        public Map<UUID, String> allMessageContents() {
+            Map<UUID, String> out = new LinkedHashMap<>();
+            messages.forEach(m -> out.put(m.id(), m.content()));
+            return out;
+        }
+
+        @Override
+        public Map<UUID, String> allFacts() {
+            Map<UUID, String> out = new LinkedHashMap<>();
+            memory.forEach(f -> out.put(f.id(), f.fact()));
+            return out;
+        }
+
+        @Override
+        public Map<String, String> allCacheTexts() {
+            return cacheTexts(cache.keySet());
+        }
+
+        @Override
+        public Map<UUID, String> allSummaryContents() {
+            Map<UUID, String> out = new LinkedHashMap<>();
+            summaries.forEach(x -> out.put(x.id(), x.content()));
+            return out;
+        }
+
         public int cacheSize() {
             return cache.size();
         }

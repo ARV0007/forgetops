@@ -93,6 +93,16 @@ public class CompanyConnectors {
         }
 
         @Override
+        public Map<String, String> scanAll() {
+            return byLocator(repo.allMessageContents(), PREFIX);
+        }
+
+        @Override
+        public List<String> locations() {
+            return List.of("table:company_chat_message");
+        }
+
+        @Override
         public Map<String, String> read(Collection<String> locators) {
             return byLocator(repo.messageContents(ids(locators, PREFIX)), PREFIX);
         }
@@ -129,6 +139,16 @@ public class CompanyConnectors {
         @Override
         public String store() {
             return STORE_MEMORY;
+        }
+
+        @Override
+        public Map<String, String> scanAll() {
+            return byLocator(repo.allFacts(), PREFIX);
+        }
+
+        @Override
+        public List<String> locations() {
+            return List.of("table:company_agent_memory");
         }
 
         @Override
@@ -171,6 +191,16 @@ public class CompanyConnectors {
         }
 
         @Override
+        public Map<String, String> scanAll() {
+            return byLocator(repo.allCacheTexts(), PREFIX);
+        }
+
+        @Override
+        public List<String> locations() {
+            return List.of("table:company_answer_cache");
+        }
+
+        @Override
         public Map<String, String> read(Collection<String> locators) {
             return byLocator(repo.cacheTexts(keys(locators)), PREFIX);
         }
@@ -209,6 +239,16 @@ public class CompanyConnectors {
         @Override
         public String store() {
             return STORE_TRACES;
+        }
+
+        @Override
+        public Map<String, String> scanAll() {
+            return byLocator(traces.allTexts(), PREFIX);
+        }
+
+        @Override
+        public List<String> locations() {
+            return List.of("file:" + traces.file().toAbsolutePath().normalize());
         }
 
         @Override
@@ -256,6 +296,16 @@ public class CompanyConnectors {
         @Override
         public String store() {
             return STORE_SUMMARIES;
+        }
+
+        @Override
+        public Map<String, String> scanAll() {
+            return byLocator(repo.allSummaryContents(), PREFIX);
+        }
+
+        @Override
+        public List<String> locations() {
+            return List.of("table:company_summary");
         }
 
         @Override

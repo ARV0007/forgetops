@@ -11,10 +11,7 @@ import java.util.Map;
  * Copies are addressed by the same locators their passports use (e.g. "msg:{uuid}").
  * Every method must be idempotent: a copy that is already gone is simply skipped.
  */
-public interface CopyConnector {
-
-    /** The store name, matching the registry (e.g. "chat.transcripts"). */
-    String store();
+public interface CopyConnector extends CopyScanner {
 
     /** The text inside these copies, by locator. Missing copies are left out. */
     Map<String, String> read(Collection<String> locators);

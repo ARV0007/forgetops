@@ -31,4 +31,16 @@ public class StoreRepository {
     public Optional<DataStore> find(String name) {
         return jdbc.sql("select * from data_store where name = :name").param("name", name).query(STORE).optional();
     }
+
+    /** Adds a store found by the Cartographer. Does nothing if a store with that name already exists. */
+    public DataStore registerIfAbsent(String name, String kind, ErasureMethod method, String description) {
+        jdbc.sql("""
+                insert into data_store (name, kind, erasure_method, description)
+                values (:name, :kind, :method, :description)
+                on conflict (name) do nothing""")
+                .param("name", name).param("kind", kind).param("method", method.name())
+                .param("description", description)
+                .update();
+        return find(name).orElseThrow();
+    }
 }

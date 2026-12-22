@@ -21,7 +21,8 @@ public final class LineageModel {
 
     public enum PassportKind {
         ORIGINAL,       // data the person gave us directly
-        DERIVED         // made from other copies (chunk, summary, cache entry...)
+        DERIVED,        // made from other copies (chunk, summary, cache entry...)
+        DISCOVERED      // nobody registered it; the Cartographer found it later (Day 7)
     }
 
     public enum PassportStatus {

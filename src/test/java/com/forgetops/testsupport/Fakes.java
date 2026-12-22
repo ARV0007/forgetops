@@ -106,6 +106,11 @@ public final class Fakes {
         }
 
         @Override
+        public DataStore registerIfAbsent(String name, String kind, ErasureMethod method, String description) {
+            return stores.computeIfAbsent(name, n -> new DataStore(n, kind, method, description));
+        }
+
+        @Override
         public Optional<DataStore> find(String name) {
             return Optional.ofNullable(stores.get(name));
         }
@@ -191,6 +196,14 @@ public final class Fakes {
         public List<Passport> findLive(UUID subjectId, String store) {
             return passports.values().stream()
                     .filter(p -> p.subjectId().equals(subjectId) && p.store().equals(store) && p.isLive()).toList();
+        }
+
+        @Override
+        public void markLive(UUID id) {
+            Passport p = passports.get(id);
+            if (p != null && p.status() != PassportStatus.LIVE) {
+                passports.put(id, withStatus(p, PassportStatus.LIVE));
+            }
         }
 
         @Override

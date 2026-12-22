@@ -1017,3 +1017,166 @@ Her exact details are gone from every store, her passports are all ERASED or NEU
 key is destroyed. But a paraphrase written by an LLM wouldn't match any needle. Finding those
 is the Tracer's job on Day 8.
 </details>
+
+---
+
+## Chapter 7: The Cartographer (Day 7)
+
+### 7.1 The copies nobody told you about
+
+Everything up to Day 6 relied on one assumption: whenever the company copies Priya's data, it
+registers a passport. Real companies break that assumption all the time, usually without
+noticing:
+
+- **Rahul mentions Priya in his own message**: "My friend Priya Sharma (+91 98765 43210)
+  recommended you." That message carries Rahul's passport. Nothing tags it as Priya's data.
+  The same is true of everything made from it: his vector chunk, his memory facts, his log lines.
+- **Marketing exports customers** into a new table, or a CSV file, for a campaign. Nobody tells
+  ForgetOps, so nobody registers a store.
+
+An erasure that only follows passports would say "done" while her phone number sits in Rahul's
+conversation and in a marketing spreadsheet. The Cartographer exists to find those copies.
+
+### 7.2 Three jobs: discover, hunt, adopt
+
+| Job | What it does | Uses the LLM? |
+|---|---|---|
+| **discover** | Looks at every table and data file that no registered store covers, and decides whether it holds personal data | yes, plus a regex guardrail |
+| **hunt** | For one person, scans every known store AND every personal place discover found, looking for her details in copies where she has no LIVE passport (a **shadow**) | no |
+| **adopt** | Gives each shadow a passport of a new kind, **DISCOVERED**. From then on the normal machinery (surgeon, recount) sees it | no |
+
+The erasure saga does hunt + adopt itself, as its very first step (**ADOPT_SHADOWS**, order 5).
+Discovery is slow (one LLM call per place), so it runs separately, in real life on a schedule.
+
+### 7.3 Discover: the LLM as a privacy auditor, with guardrails
+
+For each unknown table or file, the Cartographer reads the column names and 3 sample rows and asks
+the local LLM (Ollama, so nothing leaves the machine): *does this hold personal data about
+identifiable people? Which columns?* The answer must follow a JSON schema
+(`personal`, `personalColumns`, `reason`).
+
+Why an LLM at all? Because meaning matters. A regex can spot `9876543210`, but it can't tell
+that `full_name`, `city` and a free-text `notes` column describe a person while `sku`, `title` and
+`price_inr` describe a product.
+
+Why not trust the LLM alone? Because a 7B model can be wrong or return junk. So:
+
+1. **Regex can only add, never remove.** If a column holds phone numbers or e-mails, the place
+   is personal, whatever the model said. Fail towards caution.
+2. **No made-up columns.** If the model names a column that doesn't exist, it's dropped.
+3. **If the model fails**, the regex verdict stands alone ("regex (llm unavailable)").
+
+This is the pattern for using an LLM safely in a system like this: the model makes the judgment
+call that needs understanding, and plain code checks every edge of its answer.
+
+### 7.4 Hunt: strong evidence only
+
+The hunt looks for Priya's needles (Chapter 6) everywhere. But to decide that a copy nobody tagged
+**is her**, it needs better evidence than the surgeon does. Each needle has a weight:
+
+| Weight | Examples | Alone, it proves... |
+|---|---|---|
+| UNIQUE | phone, e-mail, customer id, the full text of one of her messages | that it's her |
+| QUASI | full name, address | not enough alone; two different ones together are |
+| WEAK | the single word "Priya" | nothing. There are many Priyas. Never used for hunting |
+
+A match is **CONFIRMED** (one UNIQUE, or two different QUASI) or **POSSIBLE** (one QUASI only).
+
+That's how the CRM table's two "Priya Sharma" rows are told apart: row 1 has her phone number,
+so it's CONFIRMED. Row 3 has the same name but a different phone in Bengaluru, so it's only
+POSSIBLE. It's probably someone else.
+
+### 7.5 Adopt: never delete on a guess
+
+| Shadow | Adopted? | Why |
+|---|---|---|
+| CONFIRMED, anywhere | yes | it's her |
+| POSSIBLE, in a shared copy of a store that only **redacts** shared copies (chat, memory, traces) | yes | worst case: one name cut out of a sentence that stays |
+| POSSIBLE anywhere else (e.g. a CRM row only "Priya Sharma" is in) | **no**, listed for a human | adopting could lead to deleting another person's row |
+
+And one more rule, straight from Day 2: **taint flows forward, even when discovered late.**
+When Rahul's message turns out to contain Priya's phone, everything **made from** that message
+(his vector chunk, his memory facts, his log lines) may contain her too. So adoption walks the
+lineage from Rahul's passport on that message and adopts her onto every descendant. The surgeon then
+cuts her out of each one. This catches the cases exact matching can't. For example, a memory fact
+the LLM wrote as "Friend Priya recommended the shop" contains only the WEAK word "Priya", but it's
+a descendant of Rahul's message, so it gets cleaned.
+
+### 7.6 Honest about what it can't reach
+
+The CRM table and the CSV file become **registered stores** (kind `discovered-table` /
+`discovered-file`) with her DISCOVERED passports. But ForgetOps has no connector for a table
+marketing never told it about, so nothing can erase them automatically. The saga's recount sees
+those LIVE passports and ends **COMPLETED_WITH_GAPS**, naming exactly those two places.
+
+That's the right answer. "We found her in two places we can't reach; here they are" is a
+compliance officer's to-do list. "Done" would be a false receipt.
+
+### 7.7 What this means for the vector chunk
+
+Rahul's vector chunk mentioned Priya, so after adoption PURGE_VECTORS removes the whole point:
+Rahul's message is no longer searchable. That's collateral, and it's temporary: Day 9 replaces
+"purge the shared chunk" with "re-embed a redacted copy of it".
+
+### Counter-questions
+
+<details><summary>1. Rahul's message already has a passport. Why does it count as a "shadow"?</summary>
+
+A shadow is defined per person: a copy that holds Priya's data but has no LIVE passport of
+**Priya's**. Rahul's message has Rahul's passport only, so as far as Priya's erasure is
+concerned, it's invisible until the Cartographer finds it.
+</details>
+
+<details><summary>2. Why ask an LLM whether a table is personal data, instead of just using regex?</summary>
+
+Regex only finds things with a fixed shape, like phone numbers and e-mails. Names, cities and
+free-text notes about a person have no fixed shape. The LLM judges meaning; the regex guarantees
+that obvious identifiers are never missed even if the LLM is wrong.
+</details>
+
+<details><summary>3. The LLM says a table is NOT personal, but a column contains phone numbers. What happens?</summary>
+
+It's marked personal, with decidedBy "regex (overruled the llm)". The regex can only add to the
+verdict, never remove from it, so the system errs on the side of protecting people.
+</details>
+
+<details><summary>4. Why isn't the single word "Priya" used for hunting, when the surgeon does use it?</summary>
+
+The surgeon only uses it inside copies already known to contain her, where the worst case is
+over-cutting one word. The hunt decides whether a copy belongs to her at all; a first name alone
+would mark every Priya in the database as her.
+</details>
+
+<details><summary>5. Why is CRM row 3 not adopted, even though it says "Priya Sharma"?</summary>
+
+A full name alone is only a POSSIBLE match: her phone and city are different. Adopting it would
+give her a passport on a row only that person is in, and since the row would count as hers alone,
+the erasure could delete another person's data. It's listed for a human to check instead.
+</details>
+
+<details><summary>6. What does "taint flows forward, even when discovered late" mean?</summary>
+
+When a copy turns out to contain her, everything made from that copy may contain her too, exactly
+like Day 2's rule for derived copies. So adopting Rahul's message also adopts his chunk, facts and
+log lines made from it, and the surgeon cleans them all.
+</details>
+
+<details><summary>7. Why does the erasure end COMPLETED_WITH_GAPS instead of COMPLETED?</summary>
+
+The CRM row and the CSV line are now tracked, but no connector can erase them. The recount finds
+her LIVE passports there and names both places. Reporting what you can't reach is what makes the
+receipt trustworthy.
+</details>
+
+<details><summary>8. Why does adoption run as the FIRST step of the saga?</summary>
+
+Every later step erases copies that have her LIVE passports. Adopting first turns invisible
+copies into tracked ones, so the surgeon, the vector purge and the recount all include them.
+</details>
+
+<details><summary>9. Discovery reads sample rows from every table. Isn't that itself a privacy risk?</summary>
+
+It reads only 3 rows per place, sends them to a local model (nothing leaves the machine) and never
+logs them. In production it would also use a read-only database role. Finding where personal data
+lives is impossible without looking.
+</details>

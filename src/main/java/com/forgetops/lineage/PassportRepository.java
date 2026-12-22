@@ -133,6 +133,12 @@ public class PassportRepository {
                 .param("ids", ids).update();
     }
 
+    /** The copy turned out to still exist (found again by the Cartographer): back to LIVE. */
+    public void markLive(UUID id) {
+        jdbc.sql("update data_passport set status = 'LIVE', status_changed_at = now() where id = :id and status <> 'LIVE'")
+                .param("id", id).update();
+    }
+
     /** Every passport (any person) for these copies of one store is now ERASED, e.g. a deleted backup file. */
     public int markErasedCopies(String store, Collection<String> locators) {
         if (locators.isEmpty()) {
