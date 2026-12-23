@@ -19,8 +19,16 @@ public final class TracerModel {
     public record Profile(List<String> facts, List<String> sentences, Set<String> anchors, Set<String> ownWords) {
     }
 
-    /** What the judge said, after the guardrails had their say. rejected = why a guardrail stepped in. */
-    public record Verdict(boolean refersToHer, List<String> spans, String reason, String rejected) {
+    /**
+     * What the judge said, after the guardrails had their say. rejected = why a guardrail stepped in.
+     * followUp = this was the second look at a copy made from a copy where she was already confirmed.
+     */
+    public record Verdict(boolean refersToHer, List<String> spans, String reason, String rejected,
+                          boolean followUp) {
+
+        public boolean confirmed() {
+            return refersToHer && rejected == null && !spans.isEmpty();
+        }
     }
 
     public enum Action {
@@ -36,9 +44,11 @@ public final class TracerModel {
                           String reason, Action action) {
     }
 
-    public record TraceResult(int judged, List<Finding> findings) {
+    /** judged = first looks (meaning search), followUps = second looks (copies made from a confirmed copy). */
+    public record TraceResult(int judged, int followUps, List<Finding> findings) {
     }
 
-    public record ApplyResult(int judged, int cutOut, int adopted, int needsHuman) {
+    /** evidenceKept = confirmed phrases newly stored (encrypted under her key) for the later steps. */
+    public record ApplyResult(int judged, int followUps, int cutOut, int adopted, int needsHuman, int evidenceKept) {
     }
 }

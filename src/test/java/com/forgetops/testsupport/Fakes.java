@@ -1,10 +1,15 @@
 package com.forgetops.testsupport;
 
+import com.forgetops.evidence.EvidenceRepository;
+import com.forgetops.evidence.EvidenceRepository.EvidenceRow;
 import com.forgetops.lineage.LineageModel.DataStore;
 import com.forgetops.lineage.LineageModel.ErasureMethod;
 import com.forgetops.lineage.LineageModel.Passport;
 import com.forgetops.lineage.LineageModel.PassportStatus;
 import com.forgetops.lineage.PassportRepository;
+import com.forgetops.regression.GoldenModel.Result;
+import com.forgetops.regression.GoldenModel.Stored;
+import com.forgetops.regression.GoldenRepository;
 import com.forgetops.lineage.StoreRepository;
 import com.forgetops.subject.PersonalRecordRow;
 import com.forgetops.subject.Subject;
@@ -90,10 +95,11 @@ public final class Fakes {
             add("chat.transcripts", "database", ErasureMethod.DELETE);
             add("qdrant.support_chunks", "vector-db", ErasureMethod.PURGE_VECTOR);
             add("agent.memory", "agent-memory", ErasureMethod.DELETE);
-            add("agent.summaries", "llm-output", ErasureMethod.REGENERATE);
+            add("agent.summaries", "llm-output", ErasureMethod.REDACT);
             add("cache.answers", "cache", ErasureMethod.DELETE);
             add("logs.llm_traces", "logs", ErasureMethod.REDACT);
             add("backups.qdrant", "backup", ErasureMethod.DELETE);
+            add("forgetops.evidence", "database", ErasureMethod.CRYPTO_SHRED);
         }
 
         private void add(String name, String kind, ErasureMethod method) {
@@ -235,6 +241,47 @@ public final class Fakes {
         @Override
         public int countLive(UUID subjectId) {
             return (int) passports.values().stream().filter(p -> p.subjectId().equals(subjectId) && p.isLive()).count();
+        }
+    }
+
+    /** tracer_evidence in a list. */
+    public static class FakeEvidenceRepository extends EvidenceRepository {
+
+        public final List<EvidenceRow> rows = new ArrayList<>();
+
+        public FakeEvidenceRepository() {
+            super(null);
+        }
+
+        @Override
+        public void insert(EvidenceRow row) {
+            rows.add(row);
+        }
+
+        @Override
+        public List<EvidenceRow> findBySubject(UUID subjectId) {
+            return rows.stream().filter(r -> r.subjectId().equals(subjectId)).toList();
+        }
+    }
+
+    /** golden_result in a map. */
+    public static class FakeGoldenRepository extends GoldenRepository {
+
+        private final Map<String, Map<String, Stored>> rows = new LinkedHashMap<>();
+
+        public FakeGoldenRepository() {
+            super(null);
+        }
+
+        @Override
+        public void save(String suite, String label, Result r) {
+            rows.computeIfAbsent(suite + "/" + label, k -> new LinkedHashMap<>())
+                    .put(r.id(), new Stored(r.evidenceSha256(), r.answerSha256(), r.repeatable(), r.missing()));
+        }
+
+        @Override
+        public Map<String, Stored> find(String suite, String label) {
+            return rows.getOrDefault(suite + "/" + label, Map.of());
         }
     }
 }

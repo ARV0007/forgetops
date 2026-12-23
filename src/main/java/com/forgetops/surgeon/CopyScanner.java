@@ -1,5 +1,6 @@
 package com.forgetops.surgeon;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
@@ -21,5 +22,23 @@ public interface CopyScanner {
      */
     default List<String> locations() {
         return List.of();
+    }
+
+    /**
+     * True when every copy here is text a machine wrote (memory notes, summary lines), so nobody's own
+     * words live here. The Tracer may then cut a confirmed phrase even if it is the whole copy.
+     * False (the safe default) for chat messages, vector chunks of messages, prompt logs, caches.
+     */
+    default boolean machineWritten() {
+        return false;
+    }
+
+    /**
+     * Whose copy each of these is (the customer whose conversation it belongs to), when the store knows.
+     * A copy in HER conversation is hers even if other people's data was mixed into it: the surgeon
+     * deletes it, so the Tracer doesn't need to judge it. Default: unknown (empty map).
+     */
+    default Map<String, String> owners(Collection<String> locators) {
+        return Map.of();
     }
 }

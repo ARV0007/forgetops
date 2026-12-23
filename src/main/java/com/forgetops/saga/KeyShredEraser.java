@@ -1,5 +1,6 @@
 package com.forgetops.saga;
 
+import com.forgetops.evidence.EvidenceLocker;
 import com.forgetops.saga.ErasureModel.EraseOutcome;
 import com.forgetops.subject.SubjectService;
 import com.forgetops.subject.SubjectViews.ShredResult;
@@ -33,7 +34,8 @@ public class KeyShredEraser implements StoreEraser {
 
     @Override
     public List<String> stores() {
-        return List.of(SubjectService.RECORD_STORE, "backups.postgres");
+        // Day 9: ForgetOps' own notes about her (the evidence locker) are encrypted under the same key.
+        return List.of(SubjectService.RECORD_STORE, "backups.postgres", EvidenceLocker.STORE);
     }
 
     @Override
@@ -43,7 +45,8 @@ public class KeyShredEraser implements StoreEraser {
 
     @Override
     public String what() {
-        return "Destroy the person's key in the key vault, making every encrypted record and backup unreadable";
+        return "Destroy the person's key in the key vault, making every encrypted record, backup and"
+                + " ForgetOps' own evidence notes unreadable";
     }
 
     /** The key itself must go even if no record is registered: an unknown backup may still hold her data. */

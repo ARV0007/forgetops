@@ -153,28 +153,41 @@ public class QdrantVectorStore implements VectorStore {
     // ---------------------------------------------------------------- the purge
 
     /**
-     * 1. normal delete (the points vanish from search immediately)
+     * 1. normal delete of the removed AND the repaired points (they vanish from search immediately)
      * 2. create the next physical version with the same vector settings
-     * 3. copy every remaining point, with its vector, page by page
-     * 4. check the counts match (otherwise abort and leave everything as it was)
-     * 5. delete the old version's snapshots (they can't even be listed once it's dropped)
-     * 6. swap the alias atomically
-     * 7. drop the old physical collection: its segment files and write-ahead log are deleted
-     * 8. take a fresh snapshot so the business still has a backup, a clean one
+     * 3. write the repaired points (cleaned text, fresh vector, same id) into the new version
+     * 4. copy every other remaining point, with its vector, page by page
+     * 5. check the counts match (otherwise abort and leave everything as it was)
+     * 6. delete the old version's snapshots (they can't even be listed once it's dropped)
+     * 7. swap the alias atomically
+     * 8. drop the old physical collection: its segment files and write-ahead log are deleted
+     * 9. take a fresh snapshot so the business still has a backup, a clean one
+     *
+     * If anything fails before step 7, the old collection is untouched and still serving: the rebuild
+     * is simply thrown away and the saga retries the whole step.
      */
     @Override
-    public PurgeReport purge(String collection, Collection<UUID> ids) {
+    public PurgeReport purge(String collection, Collection<UUID> ids, Map<UUID, Replacement> repair) {
         String oldPhysical = requirePhysical(collection);
         if (oldPhysical.equals(collection)) {
             throw new IllegalStateException("Collection '" + collection + "' is not behind an alias, so it cannot be rebuilt safely");
         }
         Set<String> removed = new HashSet<>();
         ids.forEach(id -> removed.add(id.toString()));
+        repair.keySet().forEach(id -> removed.add(id.toString()));
+        List<UUID> leaving = new ArrayList<>(ids);
+        leaving.addAll(repair.keySet());
 
-        delete(oldPhysical, ids);
+        delete(oldPhysical, leaving);
 
         String newPhysical = nextVersion(collection, oldPhysical);
         createPhysical(newPhysical, vectorsConfig(oldPhysical));
+        if (!repair.isEmpty()) {
+            List<Map<String, Object>> repaired = new ArrayList<>();
+            repair.forEach((id, r) -> repaired.add(Map.of("id", id.toString(), "vector", toList(r.vector()),
+                    "payload", r.payload())));
+            upsertPoints(newPhysical, repaired);
+        }
 
         long copied = 0;
         Object offset = null;
@@ -206,10 +219,10 @@ public class QdrantVectorStore implements VectorStore {
 
         long oldCount = count(oldPhysical);
         long newCount = count(newPhysical);
-        if (oldCount != newCount) {
+        if (oldCount + repair.size() != newCount) {
             dropPhysical(newPhysical);
-            throw new IllegalStateException("Purge aborted: copied " + newCount + " points but " + oldCount
-                    + " remain in " + oldPhysical + ". Nothing was changed.");
+            throw new IllegalStateException("Purge aborted: the new version has " + newCount + " points but "
+                    + oldCount + " remain in " + oldPhysical + " plus " + repair.size() + " repaired. Nothing was changed.");
         }
 
         List<String> deletedSnapshots = new ArrayList<>();
@@ -222,9 +235,10 @@ public class QdrantVectorStore implements VectorStore {
         dropPhysical(oldPhysical);
 
         String replacement = deletedSnapshots.isEmpty() ? null : snapshot(collection);
-        log.info("Purged {} point(s) from {}: {} -> {}, {} snapshot(s) replaced", ids.size(), collection,
-                oldPhysical, newPhysical, deletedSnapshots.size());
-        return new PurgeReport(collection, oldPhysical, newPhysical, ids.size(), copied, deletedSnapshots, replacement);
+        log.info("Purged {} and repaired {} point(s) in {}: {} -> {}, {} snapshot(s) replaced", ids.size(),
+                repair.size(), collection, oldPhysical, newPhysical, deletedSnapshots.size());
+        return new PurgeReport(collection, oldPhysical, newPhysical, leaving.size(), copied, repair.size(),
+                deletedSnapshots, replacement);
     }
 
     /** support_chunks + support_chunks__v3 -> support_chunks__v4 */

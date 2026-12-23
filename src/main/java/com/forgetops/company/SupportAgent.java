@@ -128,7 +128,7 @@ public class SupportAgent {
 
             List<Message> prompt = buildPrompt(text, hits, memory);
             answer = chat.chat(prompt);
-            String traceId = traces.write("support-answer", chat.modelName(), prompt, answer);
+            String traceId = traces.write("support-answer", chat.modelName(), customerRef, prompt, answer);
             forgetOps.derive(STORE_TRACES, "trace:" + traceId, PURPOSE, sources);
             List<UUID> cachePassports = forgetOps.derive(STORE_CACHE, "q:" + key, PURPOSE, sources);
             repo.putCache(new CachedAnswer(key, text, answer, cachePassports, null));
@@ -149,7 +149,7 @@ public class SupportAgent {
                 "passport_ids", chunkPassports.stream().map(UUID::toString).toList()));
 
         // 6. long-term memory
-        List<String> facts = extractFacts(text, messagePassport);
+        List<String> facts = extractFacts(customerRef, text, messagePassport);
         for (String fact : facts) {
             UUID factId = UUID.randomUUID();
             List<UUID> factPassports = forgetOps.derive(STORE_MEMORY, "fact:" + factId, PURPOSE, List.of(messagePassport));
@@ -172,7 +172,7 @@ public class SupportAgent {
         return List.of(Message.system(system.toString()), Message.user(text));
     }
 
-    private List<String> extractFacts(String text, UUID messagePassport) {
+    private List<String> extractFacts(String customerRef, String text, UUID messagePassport) {
         List<Message> prompt = List.of(
                 Message.system("""
                         You extract durable facts about the CUSTOMER from their support message, for the
@@ -181,7 +181,7 @@ public class SupportAgent {
                         or {"facts": []} if there are none."""),
                 Message.user(text));
         String raw = chat.chatJson(prompt, FACTS_SCHEMA);
-        String traceId = traces.write("memory-extraction", chat.modelName(), prompt, raw);
+        String traceId = traces.write("memory-extraction", chat.modelName(), customerRef, prompt, raw);
         forgetOps.derive(STORE_TRACES, "trace:" + traceId, PURPOSE, List.of(messagePassport));
         try {
             Map<?, ?> parsed = JSON.readValue(raw, Map.class);

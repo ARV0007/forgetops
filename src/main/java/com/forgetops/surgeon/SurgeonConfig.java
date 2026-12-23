@@ -16,7 +16,8 @@ import java.util.Set;
  *  30 DROP_CACHE
  *  40 FORGET_MEMORY
  *  50 ERASE_CHAT            her own messages go here, after everyone else used them as needles
- *  60 REGENERATE_SUMMARIES  after chat, so the rebuilt summary can't include her
+ *  60 EDIT_SUMMARIES        her lines out, her details cut from everyone else's lines (Day 9; before
+ *                           that, REGENERATE_SUMMARIES asked the LLM to rewrite the whole report)
  *  1000 SHRED_KEY           (Day 1/5) always last
  */
 @Configuration
@@ -26,13 +27,14 @@ public class SurgeonConfig {
     public static final String DROP_CACHE = "DROP_CACHE";
     public static final String FORGET_MEMORY = "FORGET_MEMORY";
     public static final String ERASE_CHAT = "ERASE_CHAT";
-    public static final String REGENERATE_SUMMARIES = "REGENERATE_SUMMARIES";
+    public static final String EDIT_SUMMARIES = "EDIT_SUMMARIES";
 
     /**
      * Stores where a copy shared with other people is only REDACTED, never deleted. The Cartographer
      * may adopt an uncertain match only here: the worst outcome is one name cut out of a sentence.
      */
-    public static final Set<String> REDACTS_SHARED_COPIES = Set.of("logs.llm_traces", "agent.memory", "chat.transcripts");
+    public static final Set<String> REDACTS_SHARED_COPIES =
+            Set.of("logs.llm_traces", "agent.memory", "chat.transcripts", "agent.summaries");
 
     @Bean
     public StoreEraser scrubTraces(List<CopyConnector> connectors, LineageService lineage, NeedleFinder needles) {
@@ -63,10 +65,10 @@ public class SurgeonConfig {
     }
 
     @Bean
-    public StoreEraser regenerateSummaries(List<CopyConnector> connectors, LineageService lineage, NeedleFinder needles) {
-        return new SurgeonEraser(REGENERATE_SUMMARIES, 60,
-                "Rebuild reports that mention her from what's left",
-                Surgery.REGENERATE, connector(connectors, "agent.summaries"), lineage, needles);
+    public StoreEraser editSummaries(List<CopyConnector> connectors, LineageService lineage, NeedleFinder needles) {
+        return new SurgeonEraser(EDIT_SUMMARIES, 60,
+                "Drop her lines from reports and cut her details out of everyone else's lines (which stay byte-for-byte)",
+                Surgery.DELETE_OR_REDACT, connector(connectors, "agent.summaries"), lineage, needles);
     }
 
     static CopyConnector connector(List<CopyConnector> connectors, String store) {

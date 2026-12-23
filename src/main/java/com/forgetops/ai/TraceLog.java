@@ -37,11 +37,23 @@ public class TraceLog {
 
     /** Appends one trace line and returns its id. */
     public synchronized String write(String kind, String model, List<Message> prompt, String response) {
+        return write(kind, model, null, prompt, response);
+    }
+
+    /**
+     * customer = whose conversation this call was part of (Day 9). A log line from Priya's conversation
+     * is HERS, even when other customers' chunks were retrieved into its prompt: erasing her deletes it.
+     * null for calls that mix customers on purpose, like the daily summary.
+     */
+    public synchronized String write(String kind, String model, String customer, List<Message> prompt, String response) {
         String traceId = UUID.randomUUID().toString();
         Map<String, Object> line = new LinkedHashMap<>();
         line.put("traceId", traceId);
         line.put("at", Instant.now().toString());
         line.put("kind", kind);
+        if (customer != null) {
+            line.put("customer", customer);
+        }
         line.put("model", model);
         line.put("prompt", prompt);
         line.put("response", response);
@@ -76,6 +88,19 @@ public class TraceLog {
                 StringBuilder text = new StringBuilder();
                 collectStrings(parsed, text);
                 out.put(id, text.toString());
+            }
+        }
+        return out;
+    }
+
+    /** Whose conversation each of these lines belongs to (lines without a customer are left out). */
+    public synchronized Map<String, String> customers(Collection<String> traceIds) {
+        Map<String, String> out = new LinkedHashMap<>();
+        for (String line : readLines()) {
+            Map<String, Object> parsed = parse(line);
+            String id = String.valueOf(parsed.get("traceId"));
+            if (traceIds.contains(id) && parsed.get("customer") != null) {
+                out.put(id, String.valueOf(parsed.get("customer")));
             }
         }
         return out;

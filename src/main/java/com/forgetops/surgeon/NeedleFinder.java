@@ -6,6 +6,7 @@ import com.forgetops.lineage.LineageService;
 import com.forgetops.subject.Subject;
 import com.forgetops.subject.SubjectService;
 import com.forgetops.subject.SubjectViews.RecordView;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -30,10 +31,12 @@ import java.util.stream.Collectors;
  *   - the full text of everything she gave us directly (her ORIGINAL copies, e.g. her messages)
  *   - phone numbers and e-mail addresses found in all of the above, in a few common spellings
  *   - the words of her name, so "Priya" alone is caught too
+ *   - (Day 9) phrases the Tracer's judge confirmed as hers, from the encrypted evidence locker
  *
  * Needles are personal data: they stay inside this JVM, are never logged and never returned
  * to the workflow (Temporal would store them in its history).
- * This is exact matching. Paraphrases ("the lady from Indore") are the Tracer agent's job (Day 8).
+ * This is exact matching. FINDING paraphrases ("the lady from Indore") is the Tracer agent's job (Day 8);
+ * once its judge confirms one, it becomes a needle like any other.
  */
 @Component
 public class NeedleFinder {
@@ -47,11 +50,20 @@ public class NeedleFinder {
     private final SubjectService subjects;
     private final LineageService lineage;
     private final Map<String, CopyConnector> connectors;
+    private final EvidenceStore evidence;
 
-    public NeedleFinder(SubjectService subjects, LineageService lineage, List<CopyConnector> connectors) {
+    @Autowired
+    public NeedleFinder(SubjectService subjects, LineageService lineage, List<CopyConnector> connectors,
+                        EvidenceStore evidence) {
         this.subjects = subjects;
         this.lineage = lineage;
         this.connectors = connectors.stream().collect(Collectors.toMap(CopyConnector::store, Function.identity()));
+        this.evidence = evidence;
+    }
+
+    /** Without an evidence locker (tests that don't involve the Tracer). */
+    public NeedleFinder(SubjectService subjects, LineageService lineage, List<CopyConnector> connectors) {
+        this(subjects, lineage, connectors, EvidenceStore.NONE);
     }
 
     /**
@@ -59,12 +71,18 @@ public class NeedleFinder {
      * every needle; deciding that an untracked copy IS her (the Cartographer) needs stronger proof.
      *   UNIQUE  points at one person on its own: phone, e-mail, customer id, a whole message of hers
      *   QUASI   identifies only together with something else: full name, address
-     *   WEAK    a single word of her name: fine for cutting, never proof on its own
+     *   WEAK    a single word of her name, or a phrase the judge confirmed: fine for cutting,
+     *           never proof on its own
      */
     public enum Weight { UNIQUE, QUASI, WEAK }
 
     /** One needle, with what it is (never logged, never sent to Temporal: the value is personal data). */
     public record Needle(String kind, String value, Weight weight) {
+    }
+
+    /** Who she is in the company's own systems (her customer id), e.g. to find the summary lines she owns. */
+    public String customerRef(UUID subjectId) {
+        return subjects.get(subjectId).externalRef();
     }
 
     /** All needle values, longest first. Never empty: there is always at least her customer id. */
@@ -98,6 +116,9 @@ public class NeedleFinder {
         for (String text : texts) {
             phones(text).forEach(p -> add(byValue, new Needle("phone", p, Weight.UNIQUE)));
             emails(text).forEach(e -> add(byValue, new Needle("email", e, Weight.UNIQUE)));
+        }
+        for (String phrase : evidence.phrases(subjectId)) {
+            add(byValue, new Needle("paraphrase", phrase.trim(), Weight.WEAK));
         }
         return byValue.values().stream()
                 .filter(n -> n.value() != null && n.value().length() >= MIN_LENGTH)

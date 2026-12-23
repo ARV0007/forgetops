@@ -1,6 +1,6 @@
 # ForgetOps architecture
 
-_Last updated: Day 4 (21 Dec 2026). Codename: Vismriti._
+_Last updated: Day 9 (23 Dec 2026). Codename: Vismriti._
 
 ## Big picture (target)
 
@@ -17,7 +17,7 @@ flowchart TD
 
 Agents only **propose**. Deterministic code **executes**, inside a Temporal saga.
 
-## What exists after Day 8
+## What exists after Day 9
 
 ```
 com.forgetops
@@ -42,47 +42,54 @@ com.forgetops
 │   ├── StoreRepository       the data_store registry
 │   └── LineageModel, LineageViews, LineageExceptions
 ├── common
-│   └── SqlArrays             uuid[] helpers for plain JDBC
+│   └── SqlArrays             uuid[] and text[] helpers for plain JDBC
 ├── ai                        (Day 3)
-│   ├── ChatModel, EmbeddingModel   interfaces (Ollama now, Gemini later)
+│   ├── ChatModel, EmbeddingModel   interfaces (Ollama now, Gemini later); chatRepeatable = temperature 0 + seed (Day 9)
 │   ├── OllamaClient          /api/chat (with JSON-schema output) + /api/embed
-│   ├── TraceLog              every LLM call, prompt and answer, as JSON lines
+│   ├── TraceLog              every LLM call, prompt and answer, as JSON lines (+ whose conversation, Day 9)
 │   └── AiConfig              forgetops.ai / forgetops.qdrant / forgetops.company properties
 ├── vector                    (Day 3–4)
-│   ├── VectorStore           interface incl. delete / purge / snapshot
+│   ├── VectorStore           interface incl. delete / purge(remove, repair) / snapshot
 │   └── QdrantVectorStore     REST; logical names are aliases (support_chunks -> support_chunks__vN);
-│                             purge = rebuild without the person + atomic alias swap + drop + snapshot cleanup
+│                             purge = rebuild without the person (+ repaired points written straight into
+│                             the new version, Day 9) + atomic alias swap + drop + snapshot cleanup
 ├── company                   (Day 3) the demo company ForgetOps protects: "Dukaan Express"
 │   ├── SupportAgent          cache → RAG + memory → LLM → trace → reply → embed → memory extraction
-│   ├── SummaryService        daily ops summary (purpose changes support → analytics)
+│   ├── SummaryService        daily ops summary, one line per customer + line_owners (Day 9)
+│   ├── CustomerHistoryAssistant (Day 9) answers golden questions: repeatable, read-only
 │   ├── CompanyController     /api/v1/company/chat, /summaries, /state
 │   ├── CompanyRepository     its own plain-text tables (each row keeps its passport ids)
 │   ├── CompanyBackupService  nightly Qdrant snapshot (Day 4), one passport per customer inside
 │   ├── CompanyConnectors     (Day 6) the company's CopyConnectors: chat, memory, cache, traces, summaries
+│   │                         (Day 9: excise = her own parts deleted, others' parts redacted: summary lines by
+│   │                         owner, chat messages and log lines by conversation; memory and summaries are
+│   │                         machine-written)
 │   ├── ForgetOpsClient       the narrow SDK boundary: ensureSubject / registerOriginal / derive
 │   └── InProcessForgetOpsClient
 ├── erasure                   (Day 4)
-│   ├── VectorErasureService  SOFT_DELETE (what most teams do; passports stay LIVE) vs PURGE (passports ERASED)
+│   ├── VectorErasureService  SOFT_DELETE (what most teams do; passports stay LIVE) vs PURGE (passports ERASED);
+│   │                         Day 9: shared chunks are repaired (cut + embedded again) inside the purge
 │   └── ErasureController     POST /api/v1/subjects/{id}/erase/vectors
 ├── saga                      (Day 5) the erasure saga on Temporal
 │   ├── ErasureWorkflow(Impl) forward-only: plan → wait for approval → steps in order → recount
 │   ├── ErasureActivities(Impl) plan / runStep / verify; heartbeats; chaos crash switch
 │   ├── ErasurePlanner        LIVE copies per store → steps + gaps; final recount
 │   ├── StoreEraser           one bean per erase step (must be idempotent)
-│   ├── VectorPurgeEraser     PURGE_VECTORS (order 20): Day 4's purge as a step
-│   ├── KeyShredEraser        SHRED_KEY (order 1000, always last): Day 1's crypto-shredding as a step
+│   ├── VectorPurgeEraser     PURGE_VECTORS (order 20): Day 4's purge as a step, with her needles for repairs
+│   ├── KeyShredEraser        SHRED_KEY (order 1000, always last): records, backups and the evidence locker
 │   ├── ErasureService        Temporal client: start / status / approve / reject / retry
 │   ├── ErasureRequestController /api/v1/subjects/{id}/erasure
 │   └── TemporalConfig, SagaProperties, SagaExceptions, ErasureModel
 ├── surgeon                   (Day 6) per-store surgery, through the company's connectors
 │   ├── CopyScanner           read-only half (Day 7): scanAll + locations, for the Cartographer
-│   ├── CopyConnector         SPI the company implements per store: read / delete / redact / regenerate
+│   ├── CopyConnector         SPI the company implements per store: read / delete / redact / excise / regenerate
+│   ├── EvidenceStore         (Day 9) where confirmed phrases wait for the later steps
 │   ├── SurgeonEraser         one saga step per store: exclusive copy → delete; shared → redact + re-check
 │   │                         (or delete if it's a cache, or rebuild if it's a summary)
 │   ├── NeedleFinder          what she looks like: decrypted records, customer id, her own messages,
 │   │                         phone/e-mail spellings, name words (never logged, never sent to Temporal)
 │   ├── Redaction             case-insensitive, longest-needle-first replacement with [forgotten]
-│   └── SurgeonConfig         SCRUB_TRACES 10, DROP_CACHE 30, FORGET_MEMORY 40, ERASE_CHAT 50, REGENERATE_SUMMARIES 60
+│   └── SurgeonConfig         SCRUB_TRACES 10, DROP_CACHE 30, FORGET_MEMORY 40, ERASE_CHAT 50, EDIT_SUMMARIES 60
 ├── cartographer              (Day 7) finds copies nobody registered
 │   ├── Cartographer          discover (LLM + regex) / hunt (strong needles only) / adopt (+ descendants)
 │   ├── Classifier            LLM verdict in a JSON schema; regex can only add; no made-up columns
@@ -91,10 +98,20 @@ com.forgetops
 │   ├── ShadowAdopter         saga step ADOPT_SHADOWS (order 5, first)
 │   ├── DiscoveredLocationRepository, CartographerController, CartographerModel
 ├── tracer                    (Day 8) finds rephrased mentions ("the lady in Indore with the blue kurta")
-│   ├── Tracer                meaning search (embeddings, cosine) → at most 12 judge calls → cut / adopt
-│   ├── ParaphraseJudge       LLM verdict in a JSON schema; quotes must be verbatim, contain her anchor, cover ≤ 60%
+│   ├── Tracer                meaning search → at most 12 first looks → (Day 9) at most 12 follow-ups on copies
+│   │                         made from a confirmed copy → cut / adopt → confirmed phrases into the evidence locker
+│   ├── ParaphraseJudge       LLM verdict in a JSON schema (repeatable); every quote verbatim and containing one of
+│   │                         her anchors; ≤ 60% of people's own words (machine-written text may be cut whole);
+│   │                         follow-ups also get a deterministic "words carried over" second opinion
 │   ├── TracerStep            saga step TRACE_PARAPHRASES (order 7, while her data still exists)
 │   └── TracerController, TracerModel
+├── evidence                  (Day 9) ForgetOps' own notes about the person
+│   ├── EvidenceLocker        confirmed phrases encrypted under HER key, one passport each (forgetops.evidence)
+│   └── EvidenceRepository    tracer_evidence
+├── regression                (Day 9) proof nobody else was damaged
+│   ├── GoldenRegression      baseline (asked twice) vs after; UNCHANGED / EDITED_FACTS_KEPT / CHANGED / FACTS_MISSING
+│   ├── GoldenAnswerer        SPI the company implements (CustomerHistoryAssistant)
+│   └── GoldenRepository, GoldenController, GoldenModel   (only hashes are stored)
 ├── forensics                 (Day 4) the attacker
 │   ├── GhostScanner          raw-disk scan: text needles + vector membership inference
 │   └── ForensicsController   POST /api/v1/forensics/ghost-scan
@@ -120,6 +137,12 @@ sequenceDiagram
     E->>L: chunk passports ERASED, old snapshot passports ERASED, new snapshot passports for the rest
 ```
 
+Day 9 adds one thing inside the same rebuild: a chunk she **shares** with someone else is not copied
+across and not dropped. Her details (needles + the Tracer's confirmed phrases) are cut out of its
+text, the cleaned text is embedded again, and the point is written straight into v(N+1) with the
+same id. The old text dies with v(N)'s files. A shared chunk where none of her details can be found
+is removed instead (when in doubt, take it out), and that is ERASED for everyone in it.
+
 ## The erasure saga (Day 5)
 
 ```mermaid
@@ -142,8 +165,8 @@ stateDiagram-v2
 - Steps run in `order`: PURGE_VECTORS (20) ... SHRED_KEY (1000, last, because later steps may need the key
   to recognise the person).
 - Workflow history holds only ids, store names and counts, never personal data.
-- Steps (Day 8): ADOPT_SHADOWS 5 → TRACE_PARAPHRASES 7 → SCRUB_TRACES 10 → PURGE_VECTORS 20 → DROP_CACHE 30 → FORGET_MEMORY 40 → ERASE_CHAT 50
-  → REGENERATE_SUMMARIES 60 → SHRED_KEY 1000.
+- Steps (Day 9): ADOPT_SHADOWS 5 → TRACE_PARAPHRASES 7 → SCRUB_TRACES 10 → PURGE_VECTORS 20 → DROP_CACHE 30 → FORGET_MEMORY 40 → ERASE_CHAT 50
+  → EDIT_SUMMARIES 60 → SHRED_KEY 1000.
 - Chaos switch: `FORGETOPS_CRASH_AFTER_STEP=PURGE_VECTORS` halts the JVM right after that step's work,
   before Temporal hears about it (attempt 1 only). Used by the Day 5 kill test.
 
@@ -151,14 +174,15 @@ stateDiagram-v2
 
 | Store | Erasure method | Only her in the copy | Shared with others |
 |---|---|---|---|
-| logs.llm_traces | REDACT | delete the line | redact her needles inside the JSON, re-check |
+| logs.llm_traces | REDACT | delete the line | a line from HER conversation is deleted (Day 9); others: redact her needles inside the JSON, re-check |
 | cache.answers | DELETE | delete | delete (caches refill on demand) |
 | agent.memory | DELETE | delete | redact, re-check |
-| chat.transcripts | DELETE | delete | redact, re-check (redact BEFORE deleting her own messages) |
-| agent.summaries | REGENERATE | rebuild from what's left | rebuild from what's left (one DB transaction) |
+| chat.transcripts | DELETE | delete | a message in HER conversation is deleted (Day 9); others: redact, re-check |
+| agent.summaries | REDACT (Day 9) | delete | drop her lines, cut her details out of the other lines (which stay byte-for-byte); an old summary without owners is rebuilt (one DB transaction) |
+| qdrant.support_chunks | PURGE_VECTOR | removed in the rebuild | repaired in the rebuild: cut + embedded again (Day 9) |
 
 Passports follow the physical truth: a deleted or rebuilt copy is ERASED for everyone in it; a
-redacted copy is ERASED only for her. The trace file is rewritten to a temp file and swapped in
+redacted (or repaired) copy is ERASED only for her. The trace file is rewritten to a temp file and swapped in
 with an atomic rename.
 
 ## The Cartographer (Day 7)
@@ -190,9 +214,37 @@ flowchart LR
     E2 --> M
     M --> J[LLM judge<br/>is this HER? quote the phrases]
     J --> G{guardrails<br/>verbatim · contains her anchor ·<br/>≤ 60% of every copy}
-    G -->|passes| A[CUT_OUT in chat/memory/traces<br/>ADOPT in vectors/cache/summaries]
+    G -->|passes| A[CUT_OUT in chat/memory/traces/summaries<br/>ADOPT in vectors/cache]
     G -->|stopped| H[NEEDS_HUMAN]
+    A --> F[follow-up: every copy MADE FROM<br/>a confirmed copy, with the phrase as a hint]
+    F --> J
+    A --> V[(evidence locker<br/>encrypted under her key)]
+    V --> N[later steps cut the phrases too<br/>vector repair, memory, summaries]
 ```
+
+## Surgical edits and golden questions (Day 9)
+
+```mermaid
+flowchart LR
+    B[golden questions BEFORE<br/>about Rahul and Anjali<br/>each asked twice] --> E[Priya's erasure]
+    E --> V[Rahul's chunk: cut + re-embedded<br/>inside the rebuild]
+    E --> S[summary: her line out,<br/>others byte-for-byte]
+    E --> T[Tracer follow-ups:<br/>Rahul's memory note cut]
+    V --> A[golden questions AFTER]
+    S --> A
+    T --> A
+    A --> C{same evidence?}
+    C -->|yes| U[answer must be identical<br/>UNCHANGED]
+    C -->|no, edited| K[facts must survive<br/>EDITED_FACTS_KEPT]
+```
+
+- Golden answers are built by the company's `CustomerHistoryAssistant` from that customer's memory
+  and conversation, at temperature 0 with seed 42, and with no side effects (no rows, no logs).
+- ForgetOps stores only SHA-256 hashes of the evidence and the answers.
+- A baseline asks every question twice; if the answers differ, the model is not repeatable on that
+  machine and only facts are compared. Unchanged evidence + a different answer is asked up to twice
+  more before it counts as CHANGED (a prompt-cache hiccup can flip one word; a real change never
+  reproduces the old answer byte for byte).
 
 ## The demo company's data flow (one customer message)
 
@@ -251,7 +303,9 @@ Every arrow that creates a copy also calls `ForgetOpsClient`, so the copy gets p
 | GET | /api/v1/cartographer/locations | the verdicts so far | 7 |
 | GET | /api/v1/subjects/{id}/shadows | copies of this person no passport tracks (read-only) | 7 |
 | POST | /api/v1/subjects/{id}/shadows/adopt | give them DISCOVERED passports (the saga does this too) | 7 |
-| GET | /api/v1/subjects/{id}/paraphrases | Tracer dry run: candidates, verdicts, phrases, actions (changes nothing) | 8 |
+| GET | /api/v1/subjects/{id}/paraphrases | Tracer dry run: candidates, verdicts, phrases, actions, follow-ups (changes nothing) | 8–9 |
+| GET | /api/v1/subjects/{id}/evidence | the evidence locker: phrases kept / still readable (counts only) | 9 |
+| POST | /api/v1/golden/{suite}/runs | golden questions: `{label, questions}` baseline, or `{label, compareTo, questions}` compare | 9 |
 | GET | /api/v1/subjects/{id}/erasure | saga status (a Temporal query): state, plan, steps, verification | 5 |
 | POST | /api/v1/subjects/{id}/erasure/approve | `{by}`; must be a different person from the requester | 5 |
 | POST | /api/v1/subjects/{id}/erasure/reject | `{by, reason}`; nothing is touched | 5 |
@@ -324,15 +378,27 @@ One physical summary, two passports. Each points only at its own person's parent
 | Tracer: embeddings filter, LLM judges | Similar ≠ about her (Anjali vs Priya); judge calls are slow, so only the top 12 |
 | Judge must quote verbatim phrases containing one of her anchors, ≤ 60% of every copy | A model mistake becomes "a human checks this", never "Anjali's sentence disappeared" |
 | Summary rebuild: LLM call outside, swap inside one transaction | Crash-safe without holding a DB transaction open for an LLM call |
+| Summaries written one line per customer, with line owners | Provenance at the granularity of erasure: her line can be dropped, everyone else's left byte-for-byte |
+| Repair shared vector chunks inside the rebuild, not with an upsert | An in-place upsert leaves the old text in old segments and the WAL; the rebuild drops those files |
+| Follow-up judging along lineage | Taint flows forward: a copy made from a confirmed copy deserves a second look with a hint |
+| A deterministic "words carried over" check for follow-ups | The 7B model read "cousin in Indore..." as being about Rahul's cousin; lineage plus visible word overlap with her detail is evidence enough |
+| Ownership: her conversation is hers | Other people's chunks retrieved into the reply to Priya don't make that reply theirs; it is deleted, not redacted |
+| Every quoted phrase must carry one of her anchors (Day 9) | One anchored phrase could otherwise carry an unanchored one (a piece of Anjali's line) along |
+| Machine-written text may be cut whole; people's words at most 60% | Nobody's words are lost when a memory note about her disappears |
+| Evidence locker encrypted under her key, with passports | ForgetOps holds itself to its own rules; SHRED_KEY makes its notes unreadable too |
+| Golden questions store only hashes | Comparing answers needs no copy of anyone's data |
+| Repeatable model calls for judging and golden questions | The same input gives the same verdict, so results can be reproduced and compared |
 
 ## Known limitations
 
 - OpenBao runs in **dev mode**: keys live in memory and vanish on container restart, which shreds everyone. Fixed on Day 20.
 - RAG retrieval has no similarity threshold yet (always top 3), which over-taints on purpose.
-- Redaction is exact matching. LLM paraphrases of a person survive until the Tracer (Day 8); summaries are rebuilt, not surgically edited, until Day 9.
-- The Tracer judges at most 12 texts per person and only rephrasings that contain one of her anchors; vaguer mentions are left for the Adversary (Day 11).
+- Redaction is exact matching; the Tracer adds rephrasings, but only ones a judge confirms with one of her anchors.
+- The Tracer makes at most 12 first looks and 12 follow-ups per person; vaguer mentions are left for the Adversary (Day 11).
+- A summary line an LLM rewrites about Rahul may carry a new rephrasing of her; the follow-up catches it only if the judge does.
+- Editing a Postgres row (redaction, summary edit) leaves the old row version on disk until VACUUM. Same class of problem as Qdrant's ghosts; to be handled with VACUUM after erasure plus encryption at rest.
+- Golden answers can only be compared byte for byte on the machine that produced the baseline.
 - Copies in discovered tables/files are found and tracked but not erased: there is no connector for them.
-- A shared vector chunk that mentions her is purged whole (Rahul loses that chunk) until Day 9 re-embeds a redacted copy.
 - Needle redaction can over-redact: a shared copy that mentions a different "Priya" would lose that word too. Conservative on purpose.
 - Temporal runs as a dev server (history in memory). Restarting the container loses in-flight erasures. The cloud setup uses a real database.
 - New data arriving for a person during their erasure isn't blocked yet; the final recount would catch it as LIVE.

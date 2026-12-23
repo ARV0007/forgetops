@@ -8,6 +8,7 @@ import com.forgetops.saga.StoreEraser;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -17,8 +18,11 @@ import java.util.UUID;
  *   EXCLUSIVE copy (only her)          -> delete it
  *   SHARED copy (her + someone else)   -> depends on the store's surgery:
  *       DELETE_ALL        delete it anyway (caches: they rebuild themselves on the next question)
- *       DELETE_OR_REDACT  keep it, cut her details out, then CHECK nothing of hers is left
- *       REGENERATE        rebuild it from what's left (summaries), for exclusive ones too
+ *       DELETE_OR_REDACT  keep it, remove her parts and cut her details out of the rest (the connector's
+ *                         excise: in a summary her own lines go, everyone else's stay byte-for-byte),
+ *                         then CHECK nothing of hers is left
+ *       REGENERATE        rebuild it from what's left, for exclusive ones too (for stores that keep
+ *                         no per-part owners; summaries used this until Day 9)
  *
  * Passports follow the physical truth: a deleted copy is ERASED for everyone in it; a redacted
  * copy is ERASED only for her (Rahul's reply is still Rahul's reply).
@@ -101,14 +105,17 @@ public class SurgeonEraser implements StoreEraser {
         if (!shared.isEmpty()) {
             List<String> needles = needleFinder.needlesFor(subjectId);
             List<String> sharedLocators = shared.stream().map(Passport::locator).distinct().toList();
-            redacted = connector.redact(sharedLocators, needles);
-            boolean leftovers = connector.read(sharedLocators).values().stream()
-                    .anyMatch(text -> Redaction.containsAny(text, needles));
+            redacted = connector.excise(sharedLocators, needleFinder.customerRef(subjectId), needles);
+            Map<String, String> after = connector.read(sharedLocators);
+            boolean leftovers = after.values().stream().anyMatch(text -> Redaction.containsAny(text, needles));
             if (leftovers) {
                 // Temporal retries this step; if it keeps happening, the saga goes BLOCKED.
                 throw new IllegalStateException("Her details are still inside a shared copy in " + store);
             }
             lineage.markErased(shared.stream().map(Passport::id).toList());
+            // A copy the connector had to replace (an old summary rebuilt) is gone for everyone in it.
+            List<String> vanished = sharedLocators.stream().filter(l -> !after.containsKey(l)).toList();
+            lineage.markErasedCopies(store, vanished);
         }
         int deleted = 0;
         if (!exclusive.isEmpty()) {

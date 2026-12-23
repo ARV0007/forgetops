@@ -37,11 +37,14 @@ class VectorErasureServiceTest {
 
     private static final String CHUNKS = "qdrant.support_chunks";
     private static final String COLLECTION = "support_chunks";
+    private static final String RAHUL_MSG = "Hello, this is Rahul from Pune. Where is my refund? My friend Priya (98765 43210) sent me.";
+    private static final List<String> HER_DETAILS = List.of("98765 43210", "Priya");
 
     @TempDir
     Path tmp;
 
     private FakeSubjectRepository subjects;
+    private FakePassportRepository passports;
     private LineageService lineage;
     private InMemoryVectorStore vectors;
     private VectorErasureService erasure;
@@ -52,18 +55,19 @@ class VectorErasureServiceTest {
     void setUp() {
         subjects = new FakeSubjectRepository();
         FakeStoreRepository stores = new FakeStoreRepository();
-        lineage = new LineageService(new FakePassportRepository(stores), stores, subjects);
+        passports = new FakePassportRepository(stores);
+        lineage = new LineageService(passports, stores, subjects);
         SubjectService subjectService = new SubjectService(subjects, new InMemoryKeyVault(), lineage);
         ForgetOpsClient client = new InProcessForgetOpsClient(subjects, subjectService, lineage);
         vectors = new InMemoryVectorStore();
         SupportAgent agent = new SupportAgent(new FakeChatModel(), new FakeEmbeddingModel(), vectors,
                 new FakeCompanyRepository(), new TraceLog(tmp.resolve("t.jsonl")), client,
                 new CompanyProperties("unused", 3));
-        erasure = new VectorErasureService(vectors, lineage);
+        erasure = new VectorErasureService(vectors, lineage, new FakeEmbeddingModel());
 
         agent.handle("cust-priya", null, "Hi, I am Priya. Call me on +91 98765 43210. I live at 12 MG Road, Indore.");
         agent.handle("cust-priya", null, "Also, what is your return policy?");
-        agent.handle("cust-rahul", null, "Hello, this is Rahul from Pune. Where is my refund?");
+        agent.handle("cust-rahul", null, RAHUL_MSG);
         firstSnapshot = new CompanyBackupService(vectors, client).backupVectors().snapshot();
         priya = subjects.findByExternalRef("cust-priya").orElseThrow().id();
     }
@@ -123,6 +127,67 @@ class VectorErasureServiceTest {
         assertThat(again.purge()).isNull();                       // no pointless rebuild
         assertThat(lineage.lineage(priya).copiesByStore().get(CHUNKS))
                 .extracting(Passport::status).containsOnly(PassportStatus.ERASED);
+    }
+
+    // ---------------------------------------------------------------- Day 9: surgical repair
+
+    /** Rahul's chunk mentions her. Day 4 would throw his chunk away; Day 9 cuts her out and embeds it again. */
+    @Test
+    void aChunkSheSharesWithRahulIsRepairedNotRemoved() {
+        UUID rahulPoint = rahulPoint();
+        lineage.adopt(priya, CHUNKS, "point:" + rahulPoint, "test");          // the Cartographer found her there
+        float[] vectorBefore = vectors.vectorOf(COLLECTION, rahulPoint).clone();
+
+        VectorErasureResult result = erasure.erase(priya, CHUNKS, Mode.PURGE, HER_DETAILS);
+
+        assertThat(result.pointsTargeted()).isEqualTo(3);                       // her 2 chunks + Rahul's
+        assertThat(result.pointsRepaired()).isEqualTo(1);
+        assertThat(result.purge().pointsRepaired()).isEqualTo(1);
+        String text = String.valueOf(vectors.retrieve(COLLECTION, List.of(rahulPoint)).getFirst().payload().get("text"));
+        assertThat(text).isEqualTo("Hello, this is Rahul from Pune. Where is my refund? My friend [forgotten] ([forgotten]) sent me.");
+        assertThat(vectors.vectorOf(COLLECTION, rahulPoint)).isNotEqualTo(vectorBefore);   // embedded again
+        assertThat(vectors.ghosts(COLLECTION)).isEmpty();                       // the old version left no ghost
+        assertThat(vectors.count(COLLECTION)).isEqualTo(1);
+        UUID rahul = subjects.findByExternalRef("cust-rahul").orElseThrow().id();
+        assertThat(lineage.liveCopies(rahul, CHUNKS)).hasSize(1);              // still Rahul's chunk
+        assertThat(lineage.liveCopies(priya, CHUNKS)).isEmpty();               // no longer hers
+    }
+
+    @Test
+    void whenNoneOfHerDetailsCanBeFoundInASharedChunkItIsRemovedForEveryone() {
+        UUID rahulPoint = rahulPoint();
+        lineage.adopt(priya, CHUNKS, "point:" + rahulPoint, "test");
+
+        VectorErasureResult result = erasure.erase(priya, CHUNKS, Mode.PURGE, List.of("Bengaluru"));
+
+        assertThat(result.pointsRepaired()).isZero();
+        assertThat(vectors.count(COLLECTION)).isZero();                        // when in doubt, take it out...
+        UUID rahul = subjects.findByExternalRef("cust-rahul").orElseThrow().id();
+        assertThat(lineage.liveCopies(rahul, CHUNKS)).isEmpty();               // ...and say so: it's gone for Rahul too
+    }
+
+    /** The step died after the rebuild but before the passports changed. The retry must not remove Rahul's chunk. */
+    @Test
+    void aRetryAfterARepairNoticesTheRepairAndDoesNotRebuildAgain() {
+        UUID rahulPoint = rahulPoint();
+        lineage.adopt(priya, CHUNKS, "point:" + rahulPoint, "test");
+        erasure.erase(priya, CHUNKS, Mode.PURGE, HER_DETAILS);
+        // Simulate the crash: her passport on Rahul's chunk never became ERASED.
+        lineage.lineage(priya).copiesByStore().get(CHUNKS).stream()
+                .filter(p -> p.locator().equals("point:" + rahulPoint))
+                .forEach(p -> passports.markLive(p.id()));
+        List<String> snapshots = vectors.listSnapshots(COLLECTION);
+
+        VectorErasureResult retry = erasure.erase(priya, CHUNKS, Mode.PURGE, HER_DETAILS);
+
+        assertThat(retry.purge()).isNull();                                     // no second rebuild
+        assertThat(vectors.count(COLLECTION)).isEqualTo(1);                     // Rahul's chunk is still there
+        assertThat(vectors.listSnapshots(COLLECTION)).isEqualTo(snapshots);
+        assertThat(lineage.liveCopies(priya, CHUNKS)).isEmpty();
+    }
+
+    private UUID rahulPoint() {
+        return vectors.findByPayload(COLLECTION, "customer_ref", "cust-rahul", 1).getFirst().id();
     }
 
     @Test

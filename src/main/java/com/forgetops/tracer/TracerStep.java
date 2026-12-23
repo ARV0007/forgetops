@@ -13,7 +13,8 @@ import java.util.UUID;
 /**
  * Saga step 7: after the Cartographer adopted the exact copies, before the surgeon starts.
  * It must run while her messages and records still exist: they are what the Tracer compares against.
- * Only counts go into the step result (Temporal history); the phrases themselves never do.
+ * Only counts go into the step result (Temporal history); the phrases themselves never do: they go
+ * into the evidence locker, encrypted under her key, for the steps that come after.
  */
 @Component
 public class TracerStep implements StoreEraser {
@@ -60,8 +61,8 @@ public class TracerStep implements StoreEraser {
         ApplyResult r = tracer.apply(subjectId);
         int handled = r.cutOut() + r.adopted();
         String human = r.needsHuman() == 0 ? "" : "; %d left for a human".formatted(r.needsHuman());
-        return new EraseOutcome(handled, handled == 0,
-                "Judged %d look-alike text(s): cut her out of %d, adopted %d%s".formatted(
-                        r.judged(), r.cutOut(), r.adopted(), human));
+        return new EraseOutcome(handled, handled == 0 && r.evidenceKept() == 0,
+                "Judged %d look-alike text(s) + %d follow-up(s): cut her out of %d, adopted %d, kept %d phrase(s) for later steps%s"
+                        .formatted(r.judged(), r.followUps(), r.cutOut(), r.adopted(), r.evidenceKept(), human));
     }
 }

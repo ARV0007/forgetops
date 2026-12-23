@@ -41,10 +41,24 @@ public final class AiFakes {
             return "Thanks for reaching out! We are on it (answer #" + prompts.size() + ").";
         }
 
-        /** "Extracts" facts with two simple rules so tests know exactly what to expect. */
+        /**
+         * "Extracts" facts with simple rules so tests know exactly what to expect. For the daily summary
+         * (a schema with "lines") it writes one line per "- [customer] message" line: "customer: message".
+         */
         @Override
         public String chatJson(List<Message> messages, Map<String, Object> jsonSchema) {
             String text = messages.getLast().content();
+            if (jsonSchema.get("properties") instanceof Map<?, ?> props && props.containsKey("lines")) {
+                prompts.add(messages);
+                List<Map<String, String>> lines = new ArrayList<>();
+                for (String line : text.split("\n")) {
+                    java.util.regex.Matcher m = java.util.regex.Pattern.compile("^- \\[([^\\]]+)\\] (.*)$").matcher(line);
+                    if (m.matches()) {
+                        lines.add(Map.of("customer", m.group(1), "text", m.group(1) + ": " + m.group(2)));
+                    }
+                }
+                return JSON.writeValueAsString(Map.of("lines", lines));
+            }
             List<String> facts = new ArrayList<>();
             if (text.contains("evening")) {
                 facts.add("Prefers calls in the evening");
@@ -56,6 +70,18 @@ public final class AiFakes {
                 facts.add("Lives in Pune");
             }
             return JSON.writeValueAsString(Map.of("facts", facts));
+        }
+
+        /**
+         * Repeatable, like temperature 0: the answer depends only on the prompt. It repeats the notes the
+         * customer-history assistant was given, so golden questions can check facts in it.
+         */
+        @Override
+        public String chatRepeatable(List<Message> messages) {
+            String system = messages.getFirst().content();
+            int notes = system.indexOf("Notes about the customer:");
+            String body = notes < 0 ? system : system.substring(notes + "Notes about the customer:".length());
+            return "From the notes: " + body.replaceAll("\\s*\\n-?\\s*", " ").trim();
         }
 
         @Override
@@ -176,17 +202,27 @@ public final class AiFakes {
             }
         }
 
+        /** Like Qdrant's rebuild: removed points AND the old versions of repaired points leave no ghost. */
         @Override
-        public PurgeReport purge(String collection, Collection<UUID> ids) {
+        public PurgeReport purge(String collection, Collection<UUID> ids, Map<UUID, Replacement> repair) {
             delete(collection, ids);
+            delete(collection, repair.keySet());
             ghosts.remove(collection);
+            long copied = count(collection);
+            repair.forEach((id, r) -> collections.get(collection).put(id, new Point(r.vector(), r.payload())));
             String old = collection + "__v" + version;
             version++;
             List<String> deleted = new ArrayList<>(listSnapshots(collection));
             snapshots.remove(collection);
             String replacement = deleted.isEmpty() ? null : snapshot(collection);
-            return new PurgeReport(collection, old, collection + "__v" + version, ids.size(),
-                    count(collection), deleted, replacement);
+            return new PurgeReport(collection, old, collection + "__v" + version, ids.size() + repair.size(),
+                    copied, repair.size(), deleted, replacement);
+        }
+
+        /** The vector stored for a point (tests check that a repaired point was embedded again). */
+        public float[] vectorOf(String collection, UUID id) {
+            Point p = collections.getOrDefault(collection, Map.of()).get(id);
+            return p == null ? null : p.vector();
         }
 
         @Override
@@ -264,6 +300,13 @@ public final class AiFakes {
         }
 
         // ---- Day 6: erasure connector support ----
+
+        @Override
+        public Map<UUID, String> messageCustomers(Collection<UUID> ids) {
+            Map<UUID, String> out = new LinkedHashMap<>();
+            messages.stream().filter(m -> ids.contains(m.id())).forEach(m -> out.put(m.id(), m.customerRef()));
+            return out;
+        }
 
         @Override
         public Map<UUID, String> messageContents(Collection<UUID> ids) {
@@ -362,6 +405,18 @@ public final class AiFakes {
         @Override
         public Optional<Summary> findSummary(UUID id) {
             return summaries.stream().filter(x -> x.id().equals(id)).findFirst();
+        }
+
+        @Override
+        public void updateSummary(UUID id, String content, List<String> lineOwners) {
+            summaries.replaceAll(x -> x.id().equals(id)
+                    ? new Summary(x.id(), x.period(), content, List.copyOf(lineOwners), x.passportIds(), x.createdAt())
+                    : x);
+        }
+
+        @Override
+        public List<ChatMessage> findConversation(String customerRef) {
+            return messages.stream().filter(m -> m.customerRef().equals(customerRef)).toList();
         }
 
         @Override

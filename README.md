@@ -47,7 +47,8 @@ in Docker, runs the tests, starts the app on http://localhost:8085 and proves cr
 | 6 | Surgeon v1: every store erased through company connectors (delete / redact shared copies / rebuild summaries) | done |
 | 7 | Cartographer: LLM + regex discovery, hunting untracked copies, adoption before erasure | done |
 | 8 | Tracer: rephrased mentions via embeddings + LLM judge with evidence guardrails | done |
-| 9+ | See [docs/PLAN.md](docs/PLAN.md) | next |
+| 9 | Surgical edits: vector chunks repaired inside the rebuild, summaries edited line by line, follow-up judging, encrypted evidence locker, golden-question regression | done |
+| 10+ | See [docs/PLAN.md](docs/PLAN.md) | next |
 
 ## Docs
 

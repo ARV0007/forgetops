@@ -51,6 +51,7 @@ forgetops:
   tracer:
     similarity-floor: 0.5   # cosine similarity a sentence needs before the LLM judge looks at it
     max-judged: 12          # at most this many judge calls per person (the slow part)
+    max-follow-ups: 12      # Day 9: second looks at copies MADE FROM a copy where she was confirmed
 
   # Day 5: the erasure saga runs as a Temporal workflow.
   saga:

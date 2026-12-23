@@ -112,6 +112,25 @@ public class CompanyConnectors {
             return repo.deleteMessages(ids(locators, PREFIX));
         }
 
+        /**
+         * Day 9: a message in HER conversation is hers (her words, or a reply written to her), even if other
+         * customers' chunks were retrieved into it: it is deleted. Messages in other conversations only
+         * lose her details.
+         */
+        @Override
+        public Map<String, String> owners(Collection<String> locators) {
+            return byLocator(repo.messageCustomers(ids(locators, PREFIX)), PREFIX);
+        }
+
+        @Override
+        public int excise(Collection<String> locators, String subjectRef, Collection<String> needles) {
+            List<String> hers = new java.util.ArrayList<>();
+            List<String> others = new java.util.ArrayList<>();
+            repo.messageCustomers(ids(locators, PREFIX)).forEach((id, owner) ->
+                    (owner.equals(subjectRef) ? hers : others).add(PREFIX + id));
+            return delete(hers) + redact(others, needles);
+        }
+
         @Override
         public int redact(Collection<String> locators, Collection<String> needles) {
             int changed = 0;
@@ -149,6 +168,12 @@ public class CompanyConnectors {
         @Override
         public List<String> locations() {
             return List.of("table:company_agent_memory");
+        }
+
+        /** Every fact here was written by the LLM, never typed by a customer. */
+        @Override
+        public boolean machineWritten() {
+            return true;
         }
 
         @Override
@@ -266,6 +291,21 @@ public class CompanyConnectors {
             return traces.redact(traceIds(locators), text -> Redaction.redact(text, needles));
         }
 
+        @Override
+        public Map<String, String> owners(Collection<String> locators) {
+            return byLocator(traces.customers(traceIds(locators)), PREFIX);
+        }
+
+        /** Day 9: a log line from HER conversation is hers and is deleted; other lines only lose her details. */
+        @Override
+        public int excise(Collection<String> locators, String subjectRef, Collection<String> needles) {
+            List<String> ids = traceIds(locators);
+            Map<String, String> owners = traces.customers(ids);
+            List<String> hers = ids.stream().filter(id -> subjectRef != null && subjectRef.equals(owners.get(id))).toList();
+            List<String> others = ids.stream().filter(id -> !hers.contains(id)).toList();
+            return traces.delete(hers) + traces.redact(others, text -> Redaction.redact(text, needles));
+        }
+
         private static List<String> traceIds(Collection<String> locators) {
             return ids(locators, PREFIX).stream().map(UUID::toString).toList();
         }
@@ -274,9 +314,12 @@ public class CompanyConnectors {
     // ------------------------------------------------------------------ agent.summaries
 
     /**
-     * Summaries mix many customers, so they are REBUILT from the messages that are still there.
-     * The new summary and the removal of the old one happen in ONE database transaction:
-     * a crash leaves either the old summary or the new one, never both and never neither.
+     * Summaries mix many customers. Day 9: they are EDITED, not rewritten. Each line has an owner, so
+     * erasing Priya drops her lines and cuts her details out of the others; Rahul's and Anjali's lines
+     * keep every byte (and the summary keeps its id and its passports for them).
+     * An old summary without owners can only be REBUILT from the messages that are still there: the new
+     * summary and the removal of the old one happen in ONE database transaction, so a crash leaves
+     * either the old summary or the new one, never both and never neither.
      */
     public static class SummaryConnector implements CopyConnector {
         private static final String PREFIX = "summary:";
@@ -308,6 +351,12 @@ public class CompanyConnectors {
             return List.of("table:company_summary");
         }
 
+        /** Every line here was written by the LLM. */
+        @Override
+        public boolean machineWritten() {
+            return true;
+        }
+
         @Override
         public Map<String, String> read(Collection<String> locators) {
             Map<String, String> out = new LinkedHashMap<>();
@@ -326,9 +375,52 @@ public class CompanyConnectors {
             return deleted;
         }
 
+        /** Cut these strings out of every line; lines without them are not touched. */
         @Override
         public int redact(Collection<String> locators, Collection<String> needles) {
-            throw new UnsupportedOperationException("Summaries are regenerated, not redacted (surgical edits: Day 9)");
+            return excise(locators, null, needles);
+        }
+
+        /** Drop the lines she owns, cut her details out of the rest. An unowned summary is rebuilt instead. */
+        @Override
+        public int excise(Collection<String> locators, String subjectRef, Collection<String> needles) {
+            int changed = 0;
+            for (UUID id : ids(locators, PREFIX)) {
+                Optional<Summary> found = repo.findSummary(id);
+                if (found.isEmpty()) {
+                    continue;
+                }
+                Summary summary = found.get();
+                if (!summary.editable()) {
+                    changed += regenerate(List.of(PREFIX + id));
+                    continue;
+                }
+                Edit edit = edit(summary, subjectRef, needles);
+                if (!edit.content().equals(summary.content())) {
+                    repo.updateSummary(id, edit.content(), edit.owners());
+                    changed++;
+                }
+            }
+            return changed;
+        }
+
+        record Edit(String content, List<String> owners) {
+        }
+
+        /** Pure function, so it can be tested on its own: which lines stay, and what they say. */
+        static Edit edit(Summary summary, String subjectRef, Collection<String> needles) {
+            List<String> lines = summary.lines();
+            List<String> keptLines = new java.util.ArrayList<>();
+            List<String> keptOwners = new java.util.ArrayList<>();
+            for (int i = 0; i < lines.size(); i++) {
+                String owner = summary.lineOwners().get(i);
+                if (subjectRef != null && subjectRef.equals(owner)) {
+                    continue;                                     // her own line: gone
+                }
+                keptLines.add(Redaction.redact(lines.get(i), needles));   // unchanged unless it mentions her
+                keptOwners.add(owner);
+            }
+            return new Edit(String.join("\n", keptLines), keptOwners);
         }
 
         @Override
@@ -346,7 +438,8 @@ public class CompanyConnectors {
                         UUID newId = UUID.randomUUID();
                         List<UUID> passports = forgetOps.derive(STORE_SUMMARIES, PREFIX + newId, "analytics",
                                 draft.sources());
-                        repo.insertSummary(new Summary(newId, old.get().period(), draft.content(), passports, null));
+                        repo.insertSummary(new Summary(newId, old.get().period(), draft.content(), draft.lineOwners(),
+                                passports, null));
                     }
                     repo.deleteSummary(oldId);
                 });

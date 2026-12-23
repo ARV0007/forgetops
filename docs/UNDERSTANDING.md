@@ -1300,9 +1300,9 @@ instead of being cut.
 
 <details><summary>6. Why is Rahul's message edited but his vector chunk adopted (and purged)?</summary>
 
-The chat store can redact shared copies; the vector store can't yet. A vector holds numbers made
-from the text, and you can't cut a phrase out of numbers. Day 9 will re-embed a cleaned copy instead
-of purging it.
+The chat store can redact shared copies; the vector store couldn't, on Day 8. A vector holds numbers
+made from the text, and you can't cut a phrase out of numbers. Since Day 9 the chunk is repaired
+instead: cleaned text, embedded again, written into the rebuilt collection (Chapter 9.4).
 </details>
 
 <details><summary>7. Why does the Tracer run before the surgeon, not after?</summary>
@@ -1322,4 +1322,332 @@ her, so they're personal data. The operator can see them in the dry run; the his
 "Quite good" isn't enough for deleting other people's words. A guardrail turns a model mistake
 into "a human checks this" instead of "Anjali's message lost a sentence". The model makes the
 judgment call; plain code checks every edge of it.
+</details>
+
+## Chapter 9: Surgical edits (Day 9)
+
+Day 8 erased Priya completely, but it was a bit heavy-handed with everyone else:
+- Rahul's vector chunk mentioned her, so the whole chunk was thrown away. Rahul lost it.
+- The daily summary was thrown away and the LLM wrote a new one. Rahul's and Anjali's lines came out
+  in different words, even though nothing about them had changed.
+- And one rephrasing of her survived in the support agent's memory.
+
+Day 9 is about doing it like a surgeon: remove her, and **prove** nobody else was touched.
+
+### 9.1 Last night's leftover
+
+The support agent writes notes about every customer. From Rahul's message it wrote:
+
+> "reference: **cousin in Indore had wrong size blue kurta**"
+
+That's a rephrasing of a rephrasing. The Day 8 judge did look at it, and said no. Seen on its own,
+a note that short could be about anyone in Indore.
+
+But ForgetOps knows something the judge didn't: **where this note came from**. The passports
+(Day 2) say it was made from Rahul's message, and in Rahul's message the judge had already found
+"the lady in Indore who got the wrong size of the blue kurta".
+
+### 9.2 Follow-ups: taint flows forward, again
+
+So the Tracer now works in two rounds:
+
+| Round | Which texts | What the judge is asked |
+|---|---|---|
+| 1. First look | the most similar texts (meaning search), at most 12 | "Is this about her? Quote the phrases." |
+| 2. Follow-up | every copy **made from** a copy where she was confirmed, at most 12 more | "This was made from a text that described her as '...'. Does it still carry that? Quote it." |
+
+The follow-up is a much easier question: instead of "who is this about?", it's "is this the same
+description, reworded?". The guardrails don't change (every quote real, every quote carrying one of
+her anchors), so a follow-up can't get Rahul's note "city: Pune" cut: "Pune" is no detail of hers.
+
+One more rule: a "no" in the follow-up never overrides what the first look found, but a "yes" does.
+
+**What the first real run taught us.** On the Mac, the follow-up looked at the note and the model
+STILL said no. Most likely it read "cousin in Indore..." as "this is about Rahul's cousin, not about
+the customer". Two fixes:
+- The prompt now says plainly that she can appear inside a note about someone else, as their cousin,
+  friend or neighbour.
+- A follow-up gets a **deterministic second opinion**: if the text contains one of her details from
+  the confirmed phrase plus most (60%) of its other words, close together, that stretch is cut even if
+  the model says no.
+
+```
+confirmed:  the lady in Indore who got the wrong size of the blue kurta
+            content words: Indore*, wrong, size, blue, kurta        (* = her detail)
+note:       reference: cousin in Indore with wrong size blue kurta
+            found: Indore*, wrong, size, blue, kurta  = 5 of 5      -> cut "Indore with wrong size blue kurta"
+```
+
+Two independent signals agree: the passports say the note was made from a copy where she was
+confirmed, and the words say the description is still in it.
+
+**And what the second run taught us.** The judge quoted the same description twice, once with "My
+cousin, " in front. The 60% rule added the two lengths together, as if they covered different words,
+so Rahul's message looked 63% covered and went to a human. Coverage now counts each character once,
+and a quote that sits inside a longer one is dropped. Small arithmetic, big effect: always ask
+whether two measurements can overlap before adding them. "Lives in Indore" alone (1 of 5 words)
+or "wrong size blue kurta" without her detail is not enough.
+
+**Machine-written text may be cut whole.** On Day 8 a confirmed phrase could cover at most 60% of a
+text, to protect people's own words. A memory note isn't anybody's words: the LLM wrote it. If the
+whole note is about her, cutting it all loses nothing of Rahul's. So stores declare
+`machineWritten()` (memory and summaries do), and only there may a phrase cover the whole copy.
+
+### 9.3 The evidence locker: ForgetOps follows its own rules
+
+The Tracer runs at step 7. The vector repair runs at step 20, the memory step at 40, the summary
+edit at 60. They all need the phrases the judge confirmed. How do the phrases get there?
+
+- Not through Temporal: the workflow history must never hold personal data (Chapter 5).
+- Not by asking the judge again: slow, and maybe a different answer.
+
+So they wait in a small table, `tracer_evidence`, and the way they're stored is the point:
+- **encrypted under Priya's own key**, exactly like her personal records (Chapter 1), and
+- **with a passport each**, in a store called `forgetops.evidence`, method CRYPTO_SHRED.
+
+`NeedleFinder` reads them as extra needles, so every later step cuts them automatically. Then
+SHRED_KEY destroys her key, and ForgetOps' own notes about her become unreadable with everything
+else, and their passports turn NEUTRALIZED. A tool that erases people should keep its own notes the
+way it asks everyone else to.
+
+### 9.4 Repairing a vector chunk
+
+A vector chunk is two things: the text, and a list of 768 numbers made from that text (Chapter 3).
+You can't cut "Indore" out of the numbers. But you can cut it out of the text and **make new numbers**
+from the cleaned text. That's re-embedding.
+
+Where to write the repaired point matters. Qdrant has an "update this point" call, but Chapter 4
+showed what an update leaves behind: the old version stays in the old segment files and the
+write-ahead log. So the repair happens **inside the purge's rebuild**:
+
+```
+1. delete her chunks AND the chunks to repair (search stops finding them)
+2. create support_chunks__v2
+3. write the repaired points straight into v2 (cleaned text, new numbers, same id)
+4. copy everyone else across, untouched
+5. check the counts, swap the alias, drop v1  ← the old text dies with v1's files
+```
+
+Rahul keeps a searchable chunk that says "My cousin, [forgotten], said you were quick", and no file
+anywhere still holds the old sentence.
+
+Two safety rules:
+- **When in doubt, take it out.** If she's in a shared chunk but none of her details can be found
+  in its text, the chunk is removed (and its passports say so, for Rahul too). Better Rahul loses a
+  search entry than Priya stays inside it.
+- **Retries.** If the step crashes after the rebuild but before the passports change, the retry
+  sees a chunk that's already clean. A payload flag `forgetops_repaired` tells it "this was repaired,
+  not missed", so it updates the passports instead of removing Rahul's chunk.
+
+### 9.5 Editing a summary instead of rewriting it
+
+Think of a restaurant bill for a group of friends. If Priya leaves, you can either:
+- throw the bill away and write a new one from memory (Day 6: the LLM rewrites the summary; prices
+  and wording come out a little different), or
+- strike out Priya's items and leave every other line as it was.
+
+The second only works if every line says **whose** it is. So the company now writes the summary as
+one line per customer, and stores who owns each line:
+
+```
+content:      - Priya Sharma (Indore): blue kurta in the wrong size, call her on 98765 43210
+              - Anjali (Bhopal): kurta in the wrong size, wants an exchange
+              - Rahul Verma (Pune): refund for order 4521 is late
+line_owners:  {cust-priya, cust-anjali, cust-rahul}
+```
+
+Erasing Priya: drop the lines she owns, cut her details out of the others. Anjali's line keeps
+every byte. The row even keeps its id.
+
+The lesson is bigger than summaries: **keep provenance at the same granularity you'll one day need
+to erase at.** It costs nothing when writing, and it's impossible to add afterwards.
+
+Two details:
+- LLMs don't always copy ids exactly. "cust-rahul" is matched to the one customer id containing it.
+  If two could match (Priya and Priyanka), the line stays unowned: it can be redacted, but never
+  dropped as somebody's own.
+- An old summary without owners can only be rebuilt, as before.
+
+### 9.5b Whose copy is it? Ownership
+
+The first run also showed something unplanned: the support bot told **Anjali** "Please give us a call
+at +91 98765 43210", which is Priya's number, copied out of Priya's message through RAG. ForgetOps
+caught it and cut it out of Anjali's chat. That's the system working, and it means Anjali's chat
+legitimately changes.
+
+It also raised a question in the other direction. Suppose Meena chats before Priya. Then Meena's chunk
+is retrieved into Priya's prompt, so the reply to Priya carries Meena's passport too. Is that reply
+"shared"? On paper, yes, and shared copies were only redacted, so Priya's order number would have
+stayed in her own conversation.
+
+The fix is to ask **whose** copy it is, not only who's inside it:
+- a message in Priya's conversation (her words, or a reply written to her) is hers: **deleted**
+- a log line from Priya's conversation is hers: **deleted** (log lines now record whose conversation they were)
+- a summary line she owns is hers: **dropped** (9.5)
+- copies other people own (Anjali's chat, Rahul's message) only lose her details
+
+This affects everyone who isn't the very first customer, because everyone after them gets other
+people's chunks retrieved into their prompts.
+
+### 9.6 Golden questions: proving nobody else was hurt
+
+How do you show the erasure didn't damage Rahul or Anjali? Ask questions about them before and
+after, and compare.
+
+The company's internal assistant answers questions about one customer from that customer's memory
+notes and conversation. ForgetOps asks it, for example:
+
+| Question | About | Fact that must survive |
+|---|---|---|
+| Which order is this customer asking about? | Meena | 6610 |
+| Which city is this customer from? | Anjali | Bhopal |
+| What is this customer's order number? | Rahul | 4521 |
+
+Meena is the **control**: she chatted before Priya, so nothing of Priya can be in her data, and her
+answers must come back byte for byte. Anjali's may change only where the bot had leaked Priya's number
+to her; Rahul's where he described Priya.
+
+Three ideas make this trustworthy:
+
+1. **Repeatable answers.** LLMs normally pick words with a little randomness (temperature 0.2).
+   For golden questions the model runs at temperature 0 with a fixed seed: always the most likely
+   word, so the same input gives the same answer.
+2. **Check the ruler first.** The baseline asks every question twice. If the two answers differ,
+   the model isn't repeatable on this machine, and only the facts are compared for that question.
+3. **Hashes only.** ForgetOps stores a fingerprint (SHA-256) of the evidence and of each answer,
+   never the text. Comparing two answers doesn't need a copy of Rahul's data.
+
+The verdicts:
+
+| Evidence (what the answer was built from) | Answer | Verdict |
+|---|---|---|
+| unchanged | identical | **UNCHANGED**, byte for byte |
+| edited (her details were cut out) | still has every required fact | **EDITED_FACTS_KEPT** |
+| unchanged | different, from a repeatable model | **CHANGED**: something else broke (fail) |
+| anything | a required fact is gone | **FACTS_MISSING**: collateral damage (fail) |
+
+One subtlety: even at temperature 0, a local model can occasionally pick a different word when its
+prompt cache is in a different state (the same sums, added up in a different order). So when the
+evidence is unchanged but the answer differs, it's asked up to twice more. If the exact old answer
+comes back, nothing that matters changed. A real change, such as another model, never reproduces the
+old answer byte for byte.
+
+And the assistant must have **no side effects**: no chat rows, no log lines, no memory. An observer
+that writes copies of what it looks at would become a new place to erase from.
+
+### 9.7 Two holes found while building this
+
+- **Every quote must carry her detail.** On Day 8, ONE anchored phrase was enough, and it could
+  carry an unanchored phrase along: "Priya Sharma (Indore)..." plus "came in the wrong size", which
+  is also in Anjali's message. Now every phrase must contain one of her anchors; the rest are dropped.
+- **Removed means removed for everyone.** When Day 4's purge removed a chunk Priya shared with Rahul,
+  only her passport became ERASED; Rahul's stayed LIVE, pointing at a chunk that no longer existed.
+  Now a removed chunk is ERASED for everyone in it.
+
+### 9.8 Honest limits
+
+- Follow-ups only follow passports. A rephrasing in a copy nobody tracked from Rahul's message is
+  left for the Adversary (Day 11).
+- If the summary's LLM writes a new rewording of her into Rahul's line, it's caught only if the
+  judge catches it.
+- Editing a Postgres row leaves the old row version on disk until VACUUM: the same kind of ghost as
+  Qdrant's. Handled later with VACUUM after erasure and encryption at rest.
+- Byte-for-byte golden comparisons only work on the machine that made the baseline.
+
+### Counter-questions
+
+<details><summary>1. The Day 8 judge saw the note "cousin in Indore had wrong size blue kurta" and said no. Why does the follow-up say yes?</summary>
+
+It's asked a different, easier question. The first look sees a short note with no context. The
+follow-up is told "this was made from a text that described her as 'the lady in Indore who got the
+wrong size of the blue kurta'" and only has to say whether the note carries that forward.
+</details>
+
+<details><summary>2. How does the Tracer know which copies were made from Rahul's message?</summary>
+
+The passports. Every copy the support agent made from Rahul's message has a passport whose
+derived_from points back at his message's passport (Chapter 2). Walking those links gives every
+descendant: his chunk, his memory notes, the log lines, the cached answer.
+</details>
+
+<details><summary>3. A careless follow-up says yes to Rahul's note "city: Pune" and quotes "Pune". What happens?</summary>
+
+Nothing is cut. "Pune" isn't one of her anchors, and every quoted phrase must contain one. The
+verdict becomes a NO by guardrail.
+</details>
+
+<details><summary>4. Why may a memory note be cut completely, when Rahul's message may lose at most 60%?</summary>
+
+The note was written by the LLM; Rahul's message is his own words. If a whole note is about Priya,
+removing it takes nothing from Rahul. Removing most of his message would.
+</details>
+
+<details><summary>5. Why not pass the confirmed phrases to the later steps through Temporal?</summary>
+
+Temporal keeps the workflow history for a long time. The phrases describe Priya, so they're personal
+data, and the erasure itself would create a new copy of her. They wait in the evidence locker,
+encrypted under her key, instead.
+</details>
+
+<details><summary>6. What happens to the evidence locker when her key is destroyed?</summary>
+
+The phrases become unreadable (their data keys can't be unwrapped any more) and their passports in
+forgetops.evidence become NEUTRALIZED, exactly like her personal records. ForgetOps' notes about her
+die with everything else.
+</details>
+
+<details><summary>7. Why not simply update Rahul's point in Qdrant with the cleaned text and new vector?</summary>
+
+An update leaves the old version in the old segment files and the write-ahead log (Chapter 4). The
+repaired point is written into the NEW collection during the rebuild, and the old collection's files
+are dropped, so the old text is physically gone.
+</details>
+
+<details><summary>8. She's in a shared chunk, but none of her details can be found in its text. What does the repair do?</summary>
+
+It removes the chunk: when in doubt, take it out. Rahul's passport for it becomes ERASED too, so the
+records stay honest about what he lost.
+</details>
+
+<details><summary>9. Why does the summary need line owners? Couldn't we just cut her details out of it?</summary>
+
+Cutting her details leaves the rest of her line: "[forgotten]: blue kurta in the wrong size, call in
+the evening". That's still her. With owners, her whole line goes, and everyone else's lines are left
+exactly as they were.
+</details>
+
+<details><summary>10. Why are golden answers compared by hash instead of storing them?</summary>
+
+Comparing two answers only needs to know whether they're identical. A SHA-256 fingerprint tells you
+that without keeping a copy of Rahul's or Anjali's data in ForgetOps.
+</details>
+
+<details><summary>11. Why does the baseline ask every question twice?</summary>
+
+To check the ruler before measuring with it. If the model gives two different answers to the same
+question with the same evidence, a difference after the erasure would prove nothing. For such a
+question only the facts are compared.
+</details>
+
+<details><summary>12. Anjali's evidence didn't change, but her answer after the erasure differs by one word. Is that a failure?</summary>
+
+Not yet. The question is asked up to twice more. If the exact baseline answer comes back, the
+difference was the model's prompt cache, not a change: UNCHANGED. If it never comes back from the
+same evidence, something else changed (a different model, a different prompt): CHANGED, and the
+check fails.
+</details>
+
+<details><summary>13. The reply to Priya carries Meena's passport (Meena's chunk was retrieved into the prompt). Why is it deleted instead of redacted?</summary>
+
+Because it's Priya's conversation: a reply written to her, about her order. Meena's data was only an
+ingredient. Deleting it takes nothing that belongs to Meena; her own message and chunk are untouched.
+Redacting it would leave Priya's order details behind, now filed under Meena.
+</details>
+
+<details><summary>14. The model said no, but the note was cut anyway. Isn't that the code overruling the AI?</summary>
+
+Yes, on purpose, and only for follow-ups. The note was made from a copy where she was already
+confirmed (the passports prove it), and it visibly contains her detail plus nearly all the words of the
+confirmed description. That's evidence anyone can check by eye. The rule that the model can never cut
+without evidence still holds; this is the other direction: evidence can cut without the model.
 </details>

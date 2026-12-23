@@ -133,12 +133,12 @@ class CartographerTest {
         erasers = List.of(
                 new ShadowAdopter(cartographer),
                 new KeyShredEraser(subjectService),
-                new VectorPurgeEraser(new VectorErasureService(vectors, lineage)),
+                new VectorPurgeEraser(new VectorErasureService(vectors, lineage, new FakeEmbeddingModel()), needles),
                 surgeon.scrubTraces(connectors, lineage, needles),
                 surgeon.dropCache(connectors, lineage, needles),
                 surgeon.forgetMemory(connectors, lineage, needles),
                 surgeon.eraseChat(connectors, lineage, needles),
-                surgeon.regenerateSummaries(connectors, lineage, needles));
+                surgeon.editSummaries(connectors, lineage, needles));
         planner = new ErasurePlanner(lineage, stores, subjectService, keyVault, erasers, cartographer);
     }
 

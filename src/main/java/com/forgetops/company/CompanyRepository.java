@@ -34,7 +34,8 @@ public class CompanyRepository {
 
     private static final RowMapper<Summary> SUMMARY = (rs, n) -> new Summary(
             rs.getObject("id", UUID.class), rs.getString("period"), rs.getString("content"),
-            SqlArrays.uuids(rs.getArray("passport_ids")), rs.getTimestamp("created_at").toInstant());
+            SqlArrays.texts(rs.getArray("line_owners")), SqlArrays.uuids(rs.getArray("passport_ids")),
+            rs.getTimestamp("created_at").toInstant());
 
     private final JdbcClient jdbc;
 
@@ -69,18 +70,32 @@ public class CompanyRepository {
     }
 
     public List<MemoryFact> findMemory(String customerRef) {
-        return jdbc.sql("select * from company_agent_memory where customer_ref = :ref order by created_at")
+        return jdbc.sql("select * from company_agent_memory where customer_ref = :ref order by created_at, id")
                 .param("ref", customerRef).query(MEMORY).list();
     }
 
     public void insertSummary(Summary s) {
         jdbc.sql("""
-                        insert into company_summary (id, period, content, passport_ids)
-                        values (:id, :period, :content, cast(:pids as uuid[]))
+                        insert into company_summary (id, period, content, line_owners, passport_ids)
+                        values (:id, :period, :content, cast(:owners as text[]), cast(:pids as uuid[]))
                         """)
                 .param("id", s.id()).param("period", s.period()).param("content", s.content())
+                .param("owners", SqlArrays.textLiteral(s.lineOwners()))
                 .param("pids", SqlArrays.uuidLiteralOrEmpty(s.passportIds()))
                 .update();
+    }
+
+    /** Day 9: a surgical edit keeps the row (same id, same passports for everyone else). */
+    public void updateSummary(UUID id, String content, List<String> lineOwners) {
+        jdbc.sql("update company_summary set content = :c, line_owners = cast(:owners as text[]) where id = :id")
+                .param("c", content).param("owners", SqlArrays.textLiteral(lineOwners)).param("id", id)
+                .update();
+    }
+
+    /** Day 9: one customer's whole conversation (their messages and the agent's replies), oldest first. */
+    public List<ChatMessage> findConversation(String customerRef) {
+        return jdbc.sql("select * from company_chat_message where customer_ref = :ref order by created_at, id")
+                .param("ref", customerRef).query(MESSAGE).list();
     }
 
     public Optional<CachedAnswer> findCache(String questionKey) {
@@ -100,6 +115,16 @@ public class CompanyRepository {
     }
 
     // ---- Day 6: what the erasure connectors need (read / delete / rewrite single rows) ----
+
+    /** Whose conversation each message is in (Day 9: her own conversation is hers, whatever was retrieved into it). */
+    public Map<UUID, String> messageCustomers(Collection<UUID> ids) {
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        return toMap(jdbc.sql("select id, customer_ref from company_chat_message where id in (:ids)")
+                .param("ids", ids)
+                .query((rs, n) -> Map.entry(rs.getObject("id", UUID.class), rs.getString("customer_ref"))).list());
+    }
 
     public Map<UUID, String> messageContents(Collection<UUID> ids) {
         if (ids.isEmpty()) {

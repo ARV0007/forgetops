@@ -22,6 +22,15 @@ public interface CopyConnector extends CopyScanner {
     /** Cut these exact strings out of these copies, keeping everything else. Returns copies changed. */
     int redact(Collection<String> locators, Collection<String> needles);
 
+    /**
+     * Day 9: remove this person's OWN parts of mixed copies (her line in a summary) and cut her details
+     * out of everyone else's parts, which otherwise stay exactly as they were. Stores whose copies have
+     * no per-part owners simply redact. Returns copies changed.
+     */
+    default int excise(Collection<String> locators, String subjectRef, Collection<String> needles) {
+        return redact(locators, needles);
+    }
+
     /** Rebuild these derived copies from what is left (e.g. a summary). Returns copies rebuilt. */
     default int regenerate(Collection<String> locators) {
         throw new UnsupportedOperationException(store() + " cannot regenerate copies");

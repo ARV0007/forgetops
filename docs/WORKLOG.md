@@ -63,3 +63,16 @@
 - Tests: +5 (TracerTest).
 - Verify script: scripts/day08-verify.command.
 - Next (Day 9): surgical edits of shared chunks and summaries + golden-question regression.
+
+## 2026-12-23 (Day 9)
+- Day 8 verified (commit 1635008, 85 tests). The real run showed one leftover: the agent's memory note "cousin in Indore had wrong size blue kurta", judged and missed.
+- Built surgical edits: shared vector chunks repaired (cut + embedded again) inside the Qdrant rebuild; summaries written one line per customer with owners and edited line by line (EDIT_SUMMARIES); Tracer follow-ups along lineage; machine-written copies may be cut whole; confirmed phrases kept in an encrypted evidence locker that dies with her key.
+- Built the golden-question regression: before/after answers about Rahul and Anjali, repeatable model calls, only hashes stored.
+- Tightened the judge (every quoted phrase needs one of her anchors) and fixed a Day 4 lineage bug (a removed shared chunk is ERASED for everyone).
+- Tests: 85 → 111, all compiled and run in the workspace first.
+- First Mac run failed at step 8: the follow-up judge still said no to Rahul's Indore note. Added a clearer follow-up prompt and a deterministic "words carried over" check. The run also caught the bot giving Anjali Priya's phone number via RAG.
+- Added ownership: a message or log line from her own conversation is deleted, even when others' chunks were retrieved into it. Added Meena (chats first) as a clean control customer. Tests 114.
+- Second Mac run failed at step 8: overlapping quotes of one description were added up (63% "coverage" of Rahul's message, 140% of the note). Coverage now counts each character once; a quote inside a longer one is dropped. The Tracer skips copies she owns. Tests 117.
+- Verify script: scripts/day09-verify.command.
+- Next (Day 10): the Counsel agent. Purpose-level withdrawal ("stop marketing, keep billing"), legal holds, policy as code, human approval.
+

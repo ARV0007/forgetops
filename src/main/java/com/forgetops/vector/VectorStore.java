@@ -18,13 +18,24 @@ public interface VectorStore {
     /**
      * What a purge did.
      *
-     * @param softDeleted       points removed through the normal delete API first
-     * @param pointsCopied      points that survived and were copied into the new physical collection
+     * @param softDeleted       points removed through the normal delete API first (removed AND repaired ones)
+     * @param pointsCopied      points that survived untouched and were copied into the new physical collection
+     * @param pointsRepaired    points written into the new collection with a cleaned text and a fresh vector
      * @param snapshotsDeleted  backups that held the removed points and had to go
      * @param replacementSnapshot a fresh, clean backup taken afterwards (null if none were deleted)
      */
     record PurgeReport(String collection, String oldPhysical, String newPhysical, int softDeleted,
-                       long pointsCopied, List<String> snapshotsDeleted, String replacementSnapshot) {
+                       long pointsCopied, int pointsRepaired, List<String> snapshotsDeleted,
+                       String replacementSnapshot) {
+    }
+
+    /**
+     * Day 9: a point that must stay, but with a cleaned text. It gets a fresh vector (embedded from the
+     * cleaned text) and a new payload, and is written straight into the NEW physical collection during
+     * the rebuild. An in-place upsert would leave the old text behind in the old segments and the
+     * write-ahead log; the rebuild drops those files, so the old text really is gone.
+     */
+    record Replacement(float[] vector, Map<String, Object> payload) {
     }
 
     /** Create the collection if it does not exist yet. */
@@ -50,7 +61,15 @@ public interface VectorStore {
     void delete(String collection, Collection<UUID> ids);
 
     /** Remove the points so that no file on disk, and no backup, still holds them. */
-    PurgeReport purge(String collection, Collection<UUID> ids);
+    default PurgeReport purge(String collection, Collection<UUID> ids) {
+        return purge(collection, ids, Map.of());
+    }
+
+    /**
+     * One rebuild that removes some points and replaces others with cleaned versions (same id).
+     * Afterwards no file and no backup holds the removed points or the old versions of the repaired ones.
+     */
+    PurgeReport purge(String collection, Collection<UUID> remove, Map<UUID, Replacement> repair);
 
     /** Take a backup (snapshot). Returns its name. */
     String snapshot(String collection);

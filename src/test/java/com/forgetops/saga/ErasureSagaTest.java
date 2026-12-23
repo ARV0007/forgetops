@@ -19,6 +19,7 @@ import com.forgetops.company.SupportAgent;
 import com.forgetops.erasure.VectorErasureService;
 import com.forgetops.keyvault.InMemoryKeyVault;
 import com.forgetops.lineage.LineageModel.Passport;
+import com.forgetops.lineage.LineageModel.PassportStatus;
 import com.forgetops.lineage.LineageService;
 import com.forgetops.lineage.LineageViews.Occupant;
 import com.forgetops.saga.ErasureModel.ErasurePlan;
@@ -132,12 +133,12 @@ class ErasureSagaTest {
         SurgeonConfig surgeon = new SurgeonConfig();
         erasers = List.of(
                 new KeyShredEraser(subjectService),                                    // listed first on purpose:
-                new VectorPurgeEraser(new VectorErasureService(vectors, lineage)),     // the planner sorts by order
-                surgeon.eraseChat(connectors, lineage, needles),
+                new VectorPurgeEraser(new VectorErasureService(vectors, lineage, new FakeEmbeddingModel()), needles),
+                surgeon.eraseChat(connectors, lineage, needles),                       // the planner sorts by order
                 surgeon.scrubTraces(connectors, lineage, needles),
                 surgeon.dropCache(connectors, lineage, needles),
                 surgeon.forgetMemory(connectors, lineage, needles),
-                surgeon.regenerateSummaries(connectors, lineage, needles));
+                surgeon.editSummaries(connectors, lineage, needles));
         List<CopyScanner> scanners = new ArrayList<>(connectors);
         scanners.add(new VectorScanner(vectors));
         Cartographer cartographer = new Cartographer(needles, scanners, new InMemoryLocationSource(),
@@ -160,7 +161,7 @@ class ErasureSagaTest {
 
         assertThat(plan.steps()).extracting(PlannedStep::step).containsExactly(
                 "SCRUB_TRACES", "PURGE_VECTORS", "DROP_CACHE", "FORGET_MEMORY", "ERASE_CHAT",
-                "REGENERATE_SUMMARIES", "SHRED_KEY");
+                "EDIT_SUMMARIES", "SHRED_KEY");
         assertThat(plan.gaps()).isEmpty();
         // A dry run really is dry: her data is all still there.
         assertThat(lineage.liveCopies(priya, CHUNKS)).hasSize(1);
@@ -176,6 +177,8 @@ class ErasureSagaTest {
         // Rahul is in 3 chat copies: his message, the reply to him, AND the reply to Anjali
         // (her question pulled his message in as context). None of them may change status.
         List<Passport> rahulChatBefore = lineage.liveCopies(rahul, "chat.transcripts");
+        UUID summaryId = repo.summaries.get(0).id();
+        List<String> summaryLinesBefore = repo.summaries.get(0).lines();
 
         workflow.approve("dpo-meera");
         ErasureStatus result = WorkflowStub.fromTyped(workflow).getResult(ErasureStatus.class);
@@ -197,9 +200,14 @@ class ErasureSagaTest {
         assertThat(repo.findMemory("cust-rahul")).extracting(MemoryFact::fact).contains("Lives in Pune");
         assertThat(vectors.findByPayload(COLLECTION, "customer_ref", "cust-rahul", 10)).hasSize(1);
         assertThat(keyVault.keyExists(subjectService.get(rahul).keyName())).isTrue();
-        // ...and the daily summary was rebuilt with only them inside.
+        // ...and the daily summary was EDITED, not rewritten: same row, her line gone, their lines byte-for-byte.
         assertThat(repo.summaries).hasSize(1);
-        assertThat(lineage.occupants("agent.summaries", "summary:" + repo.summaries.get(0).id()).subjects())
+        assertThat(repo.summaries.get(0).id()).isEqualTo(summaryId);
+        assertThat(repo.summaries.get(0).lines()).containsExactlyElementsOf(
+                summaryLinesBefore.stream().filter(line -> !line.startsWith("- cust-priya:")).toList());
+        assertThat(repo.summaries.get(0).lineOwners()).containsExactly("cust-rahul", "cust-anjali");
+        assertThat(lineage.occupants("agent.summaries", "summary:" + summaryId).subjects())
+                .filteredOn(o -> o.status() == PassportStatus.LIVE)
                 .extracting(Occupant::subjectId).containsExactlyInAnyOrder(rahul, anjali);
         // Every cached answer her data shaped is gone (they refill on the next question).
         assertThat(repo.cacheSize()).isZero();

@@ -22,5 +22,19 @@ public interface ChatModel {
     /** Answer that must match the given JSON schema (structured output). Returns the raw JSON text. */
     String chatJson(List<Message> messages, Map<String, Object> jsonSchema);
 
+    /**
+     * Like {@link #chat}, but repeatable: temperature 0 and a fixed seed, so the same prompt gives the
+     * same answer on the same machine. Golden questions and the Tracer's judge use this, so a result
+     * can be reproduced later ("why did it cut this?"). Test fakes are repeatable already.
+     */
+    default String chatRepeatable(List<Message> messages) {
+        return chat(messages);
+    }
+
+    /** Like {@link #chatJson}, but repeatable (see {@link #chatRepeatable}). */
+    default String chatJsonRepeatable(List<Message> messages, Map<String, Object> jsonSchema) {
+        return chatJson(messages, jsonSchema);
+    }
+
     String modelName();
 }

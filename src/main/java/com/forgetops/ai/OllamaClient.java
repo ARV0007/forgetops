@@ -31,14 +31,29 @@ public class OllamaClient implements ChatModel, EmbeddingModel {
         this.embedModel = embedModel;
     }
 
+    /** A little randomness for the company's everyday answers... */
+    private static final Map<String, Object> EVERYDAY = Map.of("temperature", 0.2, "num_predict", 400);
+    /** ...and none at all when a result must be reproducible: always pick the likeliest word. */
+    private static final Map<String, Object> REPEATABLE = Map.of("temperature", 0, "seed", 42, "num_predict", 400);
+
     @Override
     public String chat(List<Message> messages) {
-        return call(messages, null);
+        return call(messages, null, EVERYDAY);
     }
 
     @Override
     public String chatJson(List<Message> messages, Map<String, Object> jsonSchema) {
-        return call(messages, jsonSchema);
+        return call(messages, jsonSchema, EVERYDAY);
+    }
+
+    @Override
+    public String chatRepeatable(List<Message> messages) {
+        return call(messages, null, REPEATABLE);
+    }
+
+    @Override
+    public String chatJsonRepeatable(List<Message> messages, Map<String, Object> jsonSchema) {
+        return call(messages, jsonSchema, REPEATABLE);
     }
 
     @Override
@@ -47,14 +62,14 @@ public class OllamaClient implements ChatModel, EmbeddingModel {
     }
 
     @SuppressWarnings("unchecked")
-    private String call(List<Message> messages, Map<String, Object> format) {
+    private String call(List<Message> messages, Map<String, Object> format, Map<String, Object> options) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("model", chatModel);
         body.put("stream", false);
         body.put("messages", messages.stream()
                 .map(m -> Map.of("role", m.role(), "content", m.content()))
                 .toList());
-        body.put("options", Map.of("temperature", 0.2, "num_predict", 400));
+        body.put("options", options);
         if (format != null) {
             body.put("format", format);
         }
