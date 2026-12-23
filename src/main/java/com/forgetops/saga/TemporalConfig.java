@@ -41,7 +41,7 @@ public class TemporalConfig {
     WorkerFactory workerFactory(WorkflowClient client, ErasureActivitiesImpl activities, SagaProperties props) {
         WorkerFactory factory = WorkerFactory.newInstance(client);
         Worker worker = factory.newWorker(props.taskQueue());
-        worker.registerWorkflowImplementationTypes(ErasureWorkflowImpl.class);
+        worker.registerWorkflowImplementationTypes(ErasureWorkflowImpl.class, RetentionWorkflowImpl.class);
         worker.registerActivitiesImplementations(activities);
         return factory;
     }

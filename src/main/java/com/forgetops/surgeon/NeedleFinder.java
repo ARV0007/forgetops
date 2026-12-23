@@ -85,6 +85,14 @@ public class NeedleFinder {
         return subjects.get(subjectId).externalRef();
     }
 
+    /** Sentences of at least 20 characters ("Hi, I am Priya Sharma." yes, "Thanks!" no). */
+    public static List<String> sentences(String text) {
+        return java.util.Arrays.stream(text.split("(?<=[.!?])\\s+|\\R+"))
+                .map(String::trim)
+                .filter(s -> s.length() >= 20)
+                .toList();
+    }
+
     /** All needle values, longest first. Never empty: there is always at least her customer id. */
     public List<String> needlesFor(UUID subjectId) {
         return find(subjectId).stream().map(Needle::value).toList();
@@ -111,6 +119,9 @@ public class NeedleFinder {
         }
         for (String message : originalTexts(subjectId)) {
             add(byValue, new Needle("message", message.trim(), Weight.UNIQUE));
+            // Day 9: each sentence too. If an earlier step already cut one sentence out of a copy of her
+            // message, the whole message no longer matches, but every remaining sentence still does.
+            sentences(message).forEach(s -> add(byValue, new Needle("sentence", s, Weight.WEAK)));
             texts.add(message);
         }
         for (String text : texts) {

@@ -56,6 +56,21 @@ public class KeyShredEraser implements StoreEraser {
     }
 
     /** Idempotent: destroying a key that is already gone is fine (OpenBao answers 404, we treat it as done). */
+    /** One key covers ALL her encrypted fields: it can't be shredded "for marketing only". */
+    @Override
+    public boolean fullErasureOnly() {
+        return true;
+    }
+
+    /**
+     * Every later step finds her by her decrypted details. While any hold is active, some step is still
+     * waiting to run, so the key must stay until the last hold is released.
+     */
+    @Override
+    public boolean waitsForEveryHold() {
+        return true;
+    }
+
     @Override
     public EraseOutcome erase(UUID subjectId) {
         boolean wasAlreadyShredded = subjects.get(subjectId).hasBeenShredded();

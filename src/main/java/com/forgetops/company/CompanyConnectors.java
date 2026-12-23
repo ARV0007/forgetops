@@ -2,6 +2,7 @@ package com.forgetops.company;
 
 import com.forgetops.ai.TraceLog;
 import com.forgetops.company.CompanyModel.ChatMessage;
+import com.forgetops.company.CompanyModel.MarketingContact;
 import com.forgetops.company.CompanyModel.Summary;
 import com.forgetops.company.SummaryService.Draft;
 import com.forgetops.surgeon.CopyConnector;
@@ -21,6 +22,8 @@ import java.util.UUID;
 
 import static com.forgetops.company.CompanyModel.STORE_CACHE;
 import static com.forgetops.company.CompanyModel.STORE_CHAT;
+import static com.forgetops.company.CompanyModel.STORE_INVOICES;
+import static com.forgetops.company.CompanyModel.STORE_MARKETING;
 import static com.forgetops.company.CompanyModel.STORE_MEMORY;
 import static com.forgetops.company.CompanyModel.STORE_SUMMARIES;
 import static com.forgetops.company.CompanyModel.STORE_TRACES;
@@ -57,6 +60,16 @@ public class CompanyConnectors {
     CopyConnector summaryConnector(CompanyRepository repo, SummaryService summaries, ForgetOpsClient forgetOps,
                                    PlatformTransactionManager transactions) {
         return new SummaryConnector(repo, summaries, forgetOps, new TransactionTemplate(transactions));
+    }
+
+    @Bean
+    CopyConnector invoiceConnector(CompanyRepository repo) {
+        return new InvoiceConnector(repo);
+    }
+
+    @Bean
+    CopyConnector marketingConnector(CompanyRepository repo, MarketingService marketing) {
+        return new MarketingConnector(repo, marketing);
     }
 
     /** "msg:{uuid}" -> the uuid. A malformed locator is a bug, so it is not retried. */
@@ -446,6 +459,147 @@ public class CompanyConnectors {
                 rebuilt++;
             }
             return rebuilt;
+        }
+    }
+
+    // ------------------------------------------------------------------ billing.invoices (Day 10)
+
+    /**
+     * An invoice belongs wholly to one customer, so there is nothing to cut out of it: it is kept whole
+     * (while the law requires it) or deleted whole. Counsel decides which, never this connector.
+     */
+    public static class InvoiceConnector implements CopyConnector {
+        private static final String PREFIX = "invoice:";
+        private final CompanyRepository repo;
+
+        public InvoiceConnector(CompanyRepository repo) {
+            this.repo = repo;
+        }
+
+        @Override
+        public String store() {
+            return STORE_INVOICES;
+        }
+
+        @Override
+        public Map<String, String> scanAll() {
+            Map<String, String> out = new LinkedHashMap<>();
+            repo.allInvoices().forEach(i -> out.put(PREFIX + i.id(), i.text()));
+            return out;
+        }
+
+        @Override
+        public List<String> locations() {
+            return List.of("table:company_invoice");
+        }
+
+        @Override
+        public Map<String, String> read(Collection<String> locators) {
+            Map<String, String> out = new LinkedHashMap<>();
+            repo.findInvoices(ids(locators, PREFIX)).forEach(i -> out.put(PREFIX + i.id(), i.text()));
+            return out;
+        }
+
+        @Override
+        public Map<String, String> owners(Collection<String> locators) {
+            Map<String, String> out = new LinkedHashMap<>();
+            repo.findInvoices(ids(locators, PREFIX)).forEach(i -> out.put(PREFIX + i.id(), i.customerRef()));
+            return out;
+        }
+
+        @Override
+        public int delete(Collection<String> locators) {
+            return repo.deleteInvoices(ids(locators, PREFIX));
+        }
+
+        @Override
+        public boolean editable() {
+            return false;
+        }
+
+        /** A tax record must not be edited: redacting one would falsify it. */
+        @Override
+        public int redact(Collection<String> locators, Collection<String> needles) {
+            throw new UnsupportedOperationException("Invoices are kept whole or deleted whole, never edited");
+        }
+    }
+
+    // ------------------------------------------------------------------ marketing.audience (Day 10)
+
+    /**
+     * Deleting a marketing contact first puts a keyed fingerprint of it on the suppression list,
+     * so the next import of an old contact list can't bring her back.
+     */
+    public static class MarketingConnector implements CopyConnector {
+        private static final String PREFIX = "contact:";
+        private final CompanyRepository repo;
+        private final MarketingService marketing;
+
+        public MarketingConnector(CompanyRepository repo, MarketingService marketing) {
+            this.repo = repo;
+            this.marketing = marketing;
+        }
+
+        @Override
+        public String store() {
+            return STORE_MARKETING;
+        }
+
+        @Override
+        public Map<String, String> scanAll() {
+            Map<String, String> out = new LinkedHashMap<>();
+            repo.allMarketingContacts().forEach(c -> out.put(PREFIX + c.id(), c.text()));
+            return out;
+        }
+
+        /** The suppression list only holds keyed fingerprints; it is part of this store on purpose. */
+        @Override
+        public List<String> locations() {
+            return List.of("table:company_marketing_contact", "table:company_marketing_suppression");
+        }
+
+        @Override
+        public Map<String, String> read(Collection<String> locators) {
+            Map<String, String> out = new LinkedHashMap<>();
+            repo.findMarketingContacts(ids(locators, PREFIX)).forEach(c -> out.put(PREFIX + c.id(), c.text()));
+            return out;
+        }
+
+        @Override
+        public Map<String, String> owners(Collection<String> locators) {
+            Map<String, String> out = new LinkedHashMap<>();
+            repo.findMarketingContacts(ids(locators, PREFIX)).forEach(c -> out.put(PREFIX + c.id(), c.customerRef()));
+            return out;
+        }
+
+        /** Suppress first, then delete: if the delete is interrupted, she is at worst suppressed twice. */
+        @Override
+        public int delete(Collection<String> locators) {
+            List<MarketingContact> contacts = repo.findMarketingContacts(ids(locators, PREFIX));
+            contacts.forEach(marketing::suppress);
+            return repo.deleteMarketingContacts(contacts.stream().map(MarketingContact::id).toList());
+        }
+
+        /**
+         * Restriction: her contacts go on the suppression list, so no campaign reaches her, while the rows
+         * themselves stay exactly as they are (a legal hold may require that).
+         */
+        @Override
+        public int restrict(Collection<String> locators) {
+            int added = 0;
+            for (MarketingContact c : repo.findMarketingContacts(ids(locators, PREFIX))) {
+                if (!marketing.isSuppressed(c)) {
+                    marketing.suppress(c);
+                    added++;
+                }
+            }
+            return added;
+        }
+
+        /** A contact row is all hers: "redacting" it means removing it. */
+        @Override
+        public int redact(Collection<String> locators, Collection<String> needles) {
+            return delete(locators);
         }
     }
 }

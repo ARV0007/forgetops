@@ -1,6 +1,7 @@
 package com.forgetops.saga;
 
 import com.forgetops.saga.ErasureModel.EraseOutcome;
+import com.forgetops.saga.ErasureModel.StepScope;
 
 import java.util.List;
 import java.util.Map;
@@ -35,4 +36,44 @@ public interface StoreEraser {
 
     /** Do the erasure. Must be safe to run more than once. */
     EraseOutcome erase(UUID subjectId);
+
+    /**
+     * Day 10: do the erasure within a scope (only some purposes, and never inside a frozen store).
+     * Steps that can't narrow themselves keep the Day 5 behaviour; the planner only gives them a scope
+     * of "everything", or doesn't run them.
+     */
+    default EraseOutcome erase(UUID subjectId, StepScope scope) {
+        return erase(subjectId);
+    }
+
+    /** Day 10: can this step erase only the copies with certain purposes in its stores? */
+    default boolean scopedByPurpose() {
+        return false;
+    }
+
+    /**
+     * Day 10: steps that only make sense for "forget me" (finding untracked copies, rephrasings,
+     * shredding the one key that covers everything). A purpose withdrawal never runs them.
+     */
+    default boolean fullErasureOnly() {
+        return false;
+    }
+
+    /** Day 10: the stores whose Counsel decisions say whether this step runs (default: its own stores). */
+    default List<String> decidedBy() {
+        return stores();
+    }
+
+    /**
+     * Day 10: the stores whose legal holds freeze this step (default: its own stores). A step that only
+     * STOPS USING her data, without changing or deleting any of it, may run under a hold: empty list.
+     */
+    default List<String> frozenBy() {
+        return stores();
+    }
+
+    /** Day 10: must this step wait while ANY legal hold on her is active (not just one on its own stores)? */
+    default boolean waitsForEveryHold() {
+        return false;
+    }
 }

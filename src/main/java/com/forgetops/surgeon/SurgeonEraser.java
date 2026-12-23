@@ -4,6 +4,7 @@ import com.forgetops.lineage.LineageModel.Passport;
 import com.forgetops.lineage.LineageModel.PassportStatus;
 import com.forgetops.lineage.LineageService;
 import com.forgetops.saga.ErasureModel.EraseOutcome;
+import com.forgetops.saga.ErasureModel.StepScope;
 import com.forgetops.saga.StoreEraser;
 
 import java.util.ArrayList;
@@ -72,8 +73,24 @@ public class SurgeonEraser implements StoreEraser {
 
     @Override
     public EraseOutcome erase(UUID subjectId) {
+        return erase(subjectId, StepScope.everything());
+    }
+
+    /** Day 10: a surgeon works passport by passport, so it can leave the purposes she didn't withdraw alone. */
+    @Override
+    public boolean scopedByPurpose() {
+        return true;
+    }
+
+    @Override
+    public EraseOutcome erase(UUID subjectId, StepScope scope) {
         String store = connector.store();
-        List<Passport> mine = lineage.liveCopies(subjectId, store);
+        if (scope.frozen(store)) {
+            throw new IllegalStateException(store + " is under a legal hold; " + step + " must not run");
+        }
+        List<Passport> mine = lineage.liveCopies(subjectId, store).stream()
+                .filter(p -> scope.allPurposes() || scope.purposes().contains(p.purpose()))
+                .toList();
         if (mine.isEmpty()) {
             return new EraseOutcome(0, true, "Nothing of hers left in " + store + ": an earlier attempt already did it");
         }

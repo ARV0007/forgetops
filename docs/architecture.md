@@ -17,7 +17,7 @@ flowchart TD
 
 Agents only **propose**. Deterministic code **executes**, inside a Temporal saga.
 
-## What exists after Day 9
+## What exists after Day 10
 
 ```
 com.forgetops
@@ -60,7 +60,10 @@ com.forgetops
 │   ├── CompanyController     /api/v1/company/chat, /summaries, /state
 │   ├── CompanyRepository     its own plain-text tables (each row keeps its passport ids)
 │   ├── CompanyBackupService  nightly Qdrant snapshot (Day 4), one passport per customer inside
-│   ├── CompanyConnectors     (Day 6) the company's CopyConnectors: chat, memory, cache, traces, summaries
+│   ├── CompanyConnectors     (Day 6) the company's CopyConnectors: chat, memory, cache, traces, summaries,
+│   │                         invoices (never edited), marketing (suppress before delete; restrict) (Day 10)
+│   ├── BillingService        (Day 10) invoices, purpose "billing"
+│   ├── MarketingService      (Day 10) campaign contacts, purpose "marketing"; HMAC suppression list
 │   │                         (Day 9: excise = her own parts deleted, others' parts redacted: summary lines by
 │   │                         owner, chat messages and log lines by conversation; memory and summaries are
 │   │                         machine-written)
@@ -71,15 +74,25 @@ com.forgetops
 │   │                         Day 9: shared chunks are repaired (cut + embedded again) inside the purge
 │   └── ErasureController     POST /api/v1/subjects/{id}/erase/vectors
 ├── saga                      (Day 5) the erasure saga on Temporal
-│   ├── ErasureWorkflow(Impl) forward-only: plan → wait for approval → steps in order → recount
-│   ├── ErasureActivities(Impl) plan / runStep / verify; heartbeats; chaos crash switch
-│   ├── ErasurePlanner        LIVE copies per store → steps + gaps; final recount
+│   ├── ErasureWorkflow(Impl) forward-only: plan → wait for approval → steps in order → (wait for holds,
+│   │                         re-plan, run only approved steps) → recount → start the retention timer
+│   ├── RetentionWorkflow(Impl) (Day 10) durable timer per person: sleep until retention ends, ask Counsel again, erase
+│   ├── ErasureActivities(Impl) plan / runStep (re-checks holds) / verify / recheckRetention; heartbeats; chaos switch
+│   ├── ErasurePlanner        Counsel's decisions → steps now, deferred steps, retained, kept, gaps; final recount
 │   ├── StoreEraser           one bean per erase step (must be idempotent)
 │   ├── VectorPurgeEraser     PURGE_VECTORS (order 20): Day 4's purge as a step, with her needles for repairs
 │   ├── KeyShredEraser        SHRED_KEY (order 1000, always last): records, backups and the evidence locker
 │   ├── ErasureService        Temporal client: start / status / approve / reject / retry
 │   ├── ErasureRequestController /api/v1/subjects/{id}/erasure
 │   └── TemporalConfig, SagaProperties, SagaExceptions, ErasureModel
+├── counsel                   (Day 10) what may be erased, when, and why
+│   ├── PolicyLoader          reads policy/erasure-policy.yml, validates strictly, records its sha256
+│   ├── PolicyEngine          deterministic: HOLD > KEEP (not withdrawn) > first matching rule > ERASE; retention dates
+│   ├── Counsel               groups her LIVE copies by (store, purpose) and decides each
+│   ├── RequestInterpreter    LLM reads a plain-words request; guardrails decide whether to believe it
+│   ├── LegalHoldService/Repository  holds placed/released by people; publishes HoldsChanged
+│   ├── CounselController     /api/v1/counsel/interpret, /policy, /subjects/{id}/counsel, holds
+│   └── CounselModel
 ├── surgeon                   (Day 6) per-store surgery, through the company's connectors
 │   ├── CopyScanner           read-only half (Day 7): scanAll + locations, for the Cartographer
 │   ├── CopyConnector         SPI the company implements per store: read / delete / redact / excise / regenerate
@@ -246,6 +259,36 @@ flowchart LR
   more before it counts as CHANGED (a prompt-cache hiccup can flip one word; a real change never
   reproduces the old answer byte for byte).
 
+## The Counsel agent (Day 10)
+
+```mermaid
+flowchart TD
+    R["request in plain words"] --> I["RequestInterpreter<br/>LLM + guardrails"]
+    I -->|OK / NEEDS_HUMAN| H1["a person starts the request<br/>kind + purposes"]
+    H1 --> C["Counsel: her LIVE copies<br/>grouped by store + purpose"]
+    P["policy file<br/>(sha256 in every plan)"] --> E
+    L["legal holds"] --> E
+    C --> E["PolicyEngine<br/>HOLD > KEEP > rule > ERASE"]
+    E --> PL["plan: steps now · deferred · retained · kept"]
+    PL --> A["four-eyes approval"]
+    A --> N["steps now"]
+    N --> W{"anything deferred?"}
+    W -->|yes| WH["WAITING_FOR_HOLDS<br/>(signal or daily re-check → re-plan)"]
+    WH --> N
+    W -->|no| V["recount"]
+    V --> T["retention-{id}<br/>child workflow, ABANDON<br/>sleeps until the law allows"]
+```
+
+- Decisions per (store, purpose): **ERASE** now, **RETAIN** until a date (then erased by the timer),
+  **KEEP** (not part of the request), **HOLD** (frozen by a legal hold; `whenReleased` says what follows).
+- A step runs now if Counsel says ERASE for the stores it's decided by, and no hold freezes the stores
+  it changes. `SHRED_KEY` waits for every hold (later steps still need her decrypted details).
+- Steps that can erase part of a store (by purpose) do so; steps that can't, and would have to erase
+  copies that must stay, become gaps (`CANNOT_SCOPE`), never silent over-erasure.
+- `RESTRICT_MARKETING` stops campaigns (suppression list) without touching the contacts, so it may run
+  under a hold; `DELETE_MARKETING` deletes them when allowed.
+- The recount only counts copies Counsel wanted gone; KEEP and RETAIN copies are reported as kept.
+
 ## The demo company's data flow (one customer message)
 
 ```mermaid
@@ -298,7 +341,17 @@ Every arrow that creates a copy also calls `ForgetOpsClient`, so the copy gets p
 | POST | /api/v1/company/backups | demo company: nightly Qdrant snapshot | 4 |
 | POST | /api/v1/subjects/{id}/erase/vectors | erase a person from a vector store: SOFT_DELETE or PURGE | 4 |
 | POST | /api/v1/forensics/ghost-scan | attack a raw disk copy: text needles + embedding membership | 4 |
-| POST | /api/v1/subjects/{id}/erasure | start the saga `{requestedBy, reason}`; returns the dry-run plan (202) | 5 |
+| POST | /api/v1/subjects/{id}/erasure | start the saga `{requestedBy, reason, kind?, purposes?}`; returns the dry-run plan (202) | 5, 10 |
+| GET | /api/v1/subjects/{id}/erasure/retention | her retention timer: what is kept, until when, its state | 10 |
+| POST | /api/v1/counsel/interpret | `{text}` → kind, purposes withdrawn/kept, quote, OK or NEEDS_HUMAN | 10 |
+| GET | /api/v1/counsel/policy | the policy in force: version, sha256, purposes, rules | 10 |
+| GET | /api/v1/subjects/{id}/counsel?kind=&purposes= | Counsel's decisions per store and purpose (dry run) | 10 |
+| POST | /api/v1/subjects/{id}/holds | place a legal hold `{stores, caseRef, reason, placedBy}` (stores empty = all) | 10 |
+| GET | /api/v1/subjects/{id}/holds | her holds, active and released | 10 |
+| POST | /api/v1/holds/{holdId}/release | `{by}`; a second release changes nothing | 10 |
+| POST | /api/v1/company/invoices | demo company: issue an invoice (purpose billing) | 10 |
+| POST | /api/v1/company/marketing/contacts | demo company: add a campaign contact (409 if suppressed) | 10 |
+| GET | /api/v1/company/marketing/recipients?segment= | demo company: who a campaign reaches today | 10 |
 | POST | /api/v1/cartographer/discover | look at every unregistered table/file (LLM + regex) | 7 |
 | GET | /api/v1/cartographer/locations | the verdicts so far | 7 |
 | GET | /api/v1/subjects/{id}/shadows | copies of this person no passport tracks (read-only) | 7 |
@@ -330,6 +383,9 @@ One physical summary, two passports. Each points only at its own person's parent
 - `data_store`: registry of every store and how it forgets (CRYPTO_SHRED, DELETE, PURGE_VECTOR, REDACT, REGENERATE).
 - `company_chat_message`, `company_agent_memory`, `company_summary`, `company_answer_cache` (Day 3): the demo company's plain-text tables, each with a `passport_ids uuid[]` column.
 - `data_store` gains `backups.qdrant` (Day 4).
+- `company_invoice`, `company_marketing_contact`, `company_marketing_suppression` (fingerprint only) and stores
+  `billing.invoices`, `marketing.audience` (Day 10, V7).
+- `legal_hold` (Day 10): subject, stores (empty = all), case reference, reason, placed/released by and when.
 - `data_passport`: one row per (person, copy).
   - Unique on (subject, store, locator).
   - Indexed on (store, locator) for reverse lookup.
@@ -388,14 +444,22 @@ One physical summary, two passports. Each points only at its own person's parent
 | Evidence locker encrypted under her key, with passports | ForgetOps holds itself to its own rules; SHRED_KEY makes its notes unreadable too |
 | Golden questions store only hashes | Comparing answers needs no copy of anyone's data |
 | Repeatable model calls for judging and golden questions | The same input gives the same verdict, so results can be reproduced and compared |
+| Policy as a YAML file, strictly validated, sha256 in every plan (Day 10) | Lawyers can review it, changes have history, every decision can be traced to the exact text |
+| The LLM interprets requests; code decides; a human approves (Day 10) | Decisions must be repeatable and explainable; the model is good at reading, not at law |
+| Legal holds are data, not policy rules (Day 10) | A hold is placed by a person for a case, and must be released by a person |
+| Retention as a Temporal child workflow (ABANDON) that decides again at wake-up (Day 10) | Survives years of restarts; uses the policy and holds of the day it erases, not of the day it was planned |
+| HMAC (with a pepper) for the suppression list (Day 10) | A plain hash of a 10-digit number can be reversed by brute force |
+| Restriction separate from deletion (Day 10) | A hold preserves data; it doesn't make processing lawful after consent was withdrawn |
+| Only approved steps run after a re-plan (Day 10) | Four-eyes approval stays meaningful even months later |
 
 ## Known limitations
 
 - OpenBao runs in **dev mode**: keys live in memory and vanish on container restart, which shreds everyone. Fixed on Day 20.
 - RAG retrieval has no similarity threshold yet (always top 3), which over-taints on purpose.
 - Redaction is exact matching; the Tracer adds rephrasings, but only ones a judge confirms with one of her anchors.
-- The Tracer makes at most 12 first looks and 12 follow-ups per person; vaguer mentions are left for the Adversary (Day 11).
+- The Tracer makes at most 12 first looks and 12 follow-ups per person; vaguer mentions are left for the Adversary (Day 12).
 - A summary line an LLM rewrites about Rahul may carry a new rephrasing of her; the follow-up catches it only if the judge does.
+- A confirmed phrase may be longer than needed (up to 60% of someone's words): Rahul lost "said you were quick" along with the description of her.
 - Editing a Postgres row (redaction, summary edit) leaves the old row version on disk until VACUUM. Same class of problem as Qdrant's ghosts; to be handled with VACUUM after erasure plus encryption at rest.
 - Golden answers can only be compared byte for byte on the machine that produced the baseline.
 - Copies in discovered tables/files are found and tracked but not erased: there is no connector for them.
@@ -404,3 +468,7 @@ One physical summary, two passports. Each points only at its own person's parent
 - New data arriving for a person during their erasure isn't blocked yet; the final recount would catch it as LIVE.
 - The purge doesn't yet guard against writes that land on the old collection during the copy (pause writes or double-write in production).
 - Freed disk blocks aren't overwritten; the answer is encryption at rest with a destroyable key.
+- A purpose withdrawal only covers tracked copies; untracked copies and rephrasings have no known purpose (Day 10).
+- One key covers all of her encrypted fields, so withdrawing one field's purpose can't shred it: reported as a gap (Day 10).
+- A hold lasting years adds a daily re-plan to the workflow history; "continue as new" isn't built yet (Day 10).
+- The policy's legal references are illustrative, for a demo shop (Day 10).

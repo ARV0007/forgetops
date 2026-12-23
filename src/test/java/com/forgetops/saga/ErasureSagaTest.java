@@ -22,7 +22,10 @@ import com.forgetops.lineage.LineageModel.Passport;
 import com.forgetops.lineage.LineageModel.PassportStatus;
 import com.forgetops.lineage.LineageService;
 import com.forgetops.lineage.LineageViews.Occupant;
+import com.forgetops.counsel.CounselModel.RequestKind;
 import com.forgetops.saga.ErasureModel.ErasurePlan;
+import com.forgetops.saga.ErasureModel.RetentionCheck;
+import com.forgetops.testsupport.Fakes;
 import com.forgetops.saga.ErasureModel.ErasureRequest;
 import com.forgetops.saga.ErasureModel.ErasureState;
 import com.forgetops.saga.ErasureModel.ErasureStatus;
@@ -143,7 +146,8 @@ class ErasureSagaTest {
         scanners.add(new VectorScanner(vectors));
         Cartographer cartographer = new Cartographer(needles, scanners, new InMemoryLocationSource(),
                 new Classifier(chat), new InMemoryDiscoveredLocations(), lineage, stores);
-        ErasurePlanner planner = new ErasurePlanner(lineage, stores, subjectService, keyVault, erasers, cartographer);
+        ErasurePlanner planner = new ErasurePlanner(lineage, stores, subjectService, keyVault, erasers, cartographer,
+                Fakes.counsel(lineage, subjectService, stores));
         realActivities = new ErasureActivitiesImpl(planner, erasers, "");
     }
 
@@ -316,13 +320,13 @@ class ErasureSagaTest {
         }
 
         @Override
-        public ErasurePlan plan(UUID subjectId) {
-            return real.plan(subjectId);
+        public ErasurePlan plan(UUID subjectId, RequestKind kind, List<String> purposes) {
+            return real.plan(subjectId, kind, purposes);
         }
 
         @Override
-        public StepResult runStep(UUID subjectId, String step) {
-            StepResult result = real.runStep(subjectId, step);
+        public StepResult runStep(UUID subjectId, String step, List<String> purposes) {
+            StepResult result = real.runStep(subjectId, step, purposes);
             if (step.equals(this.step) && Activity.getExecutionContext().getInfo().getAttempt() == 1) {
                 throw new IllegalStateException("Connection lost before Temporal heard back");
             }
@@ -330,8 +334,14 @@ class ErasureSagaTest {
         }
 
         @Override
-        public VerifyResult verify(UUID subjectId) {
-            return real.verify(subjectId);
+        public VerifyResult verify(UUID subjectId, RequestKind kind, List<String> purposes, boolean keyRequired) {
+            return real.verify(subjectId, kind, purposes, keyRequired);
+        }
+
+        @Override
+        public RetentionCheck recheckRetention(UUID subjectId, String store, String purpose, RequestKind kind,
+                                               List<String> purposes) {
+            return real.recheckRetention(subjectId, store, purpose, kind, purposes);
         }
     }
 }

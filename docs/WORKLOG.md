@@ -75,4 +75,13 @@
 - Second Mac run failed at step 8: overlapping quotes of one description were added up (63% "coverage" of Rahul's message, 140% of the note). Coverage now counts each character once; a quote inside a longer one is dropped. The Tracer skips copies she owns. Tests 117.
 - Verify script: scripts/day09-verify.command.
 - Next (Day 10): the Counsel agent. Purpose-level withdrawal ("stop marketing, keep billing"), legal holds, policy as code, human approval.
+- Third Mac run: VERIFIED (commit 167d3b5). Log review found "7731"/"blue kurta" left in three prompt logs (an earlier partial cut broke the whole-message needle). Fixed with sentence needles (tests 118); to be proven by Day 10's check.
 
+## 2026-12-23 (Day 10)
+- Built the Counsel agent: policy as code (YAML, strict loader, sha256 in every plan), a deterministic policy engine (ERASE / RETAIN / KEEP / HOLD), an LLM request interpreter with guardrails, and legal holds.
+- The saga now handles purpose withdrawal ("stop marketing, keep billing"), defers steps frozen by a hold (WAITING_FOR_HOLDS, woken by a signal or a daily re-check), runs only approved steps, and leaves legally retained copies to a durable retention timer (child workflow).
+- Demo company: invoices and campaign contacts; marketing suppression list with HMAC fingerprints; restriction that stops campaigns even under a hold.
+- Caught on the way: YAML turning `on:` into `true` (a rule applied to every request kind), and campaigns still reaching her while her contacts were frozen. On the Mac: an injected request knocked the model out of JSON and the injection flag was skipped; checks on the request now run regardless.
+- Tests: 118 → 152, plus migration, boot and live checks in the workspace.
+- Verify script: scripts/day10-verify.command.
+- Next: the security day (the 30-item audit from the "Vibe Coding Security Audit" doc), then Day 11 (CAG rulebook + MCP server).

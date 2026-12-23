@@ -1,0 +1,60 @@
+# ForgetOps erasure policy: what may be erased, what must be kept, and why.
+#
+# Policy as code: this file is reviewed like code, versioned in git, and its SHA-256 is recorded
+# in every erasure plan, so anyone can later see exactly which rules decided an erasure.
+#
+# ILLUSTRATIVE ONLY. The legal references are examples for a demo shop in India that may also
+# serve customers in the EU. A real policy is written and signed off by the company's counsel.
+#   - CGST Act 2017, s.36: accounts and records are kept until 72 months after the due date of the
+#     annual return for the year (longer while an appeal, revision or investigation is pending).
+#   - DPDP Act 2023: s.6(4) consent can be withdrawn at any time; s.8(7) erase on withdrawal
+#     "unless retention is necessary for compliance with any law"; s.12 right to erasure.
+#     (s.8 and s.12 come into force on 13 May 2027 under the DPDP Rules 2025.)
+#   - GDPR: Art. 17(1) right to erasure, Art. 17(3)(b) legal-obligation exception,
+#     Art. 21(2)-(3) the objection to direct marketing is absolute.
+#
+# How decisions are made (PolicyEngine):
+#   1. An active legal hold on the store always wins: HOLD.
+#   2. A purpose the person did NOT withdraw is not part of the request: KEEP.
+#   3. Otherwise the FIRST rule below that matches (purpose, store, request kind) decides.
+#      A rule's "requests" lists the kinds it applies to (ERASE_ALL, WITHDRAW_PURPOSES); none = both.
+#      (Not "on:": YAML reads a bare "on" as the boolean true. The loader rejects unknown keys.)
+#   4. Nothing matched: ERASE.
+
+version: "2026-12-23.1"
+
+purposes:
+  support: Answering the customer's questions (chat, the support agent's memory, caches, logs)
+  delivery: Delivering orders (name, phone, address)
+  billing: Invoices and payments
+  marketing: Offers and campaigns (WhatsApp, email)
+  analytics: Internal reports (daily summaries)
+  backup: Disaster-recovery copies
+  erasure-evidence: ForgetOps' own notes while an erasure runs
+
+rules:
+  - id: TAX-INVOICES
+    purpose: billing
+    requests: [ERASE_ALL, WITHDRAW_PURPOSES]
+    decide: RETAIN
+    retain: { months: 72, clock: INDIAN_FY_ANNUAL_RETURN }
+    basis: >-
+      Tax records must be kept: CGST Act 2017 s.36 (72 months from the due date of the annual
+      return for the year; longer while an appeal or investigation is pending). Erasure yields to
+      this: DPDP Act 2023 s.8(7) (unless retention is necessary for compliance with any law),
+      GDPR Art. 17(3)(b).
+
+  - id: MARKETING-OBJECTION
+    purpose: marketing
+    requests: [ERASE_ALL, WITHDRAW_PURPOSES]
+    decide: ERASE
+    basis: >-
+      Consent can be withdrawn at any time and processing must then stop (DPDP Act 2023 s.6(4));
+      the objection to direct marketing is absolute (GDPR Art. 21(2)-(3)). A salted fingerprint
+      of the contact stays on a suppression list so she is never added again.
+
+  - id: ERASE-ON-REQUEST
+    purpose: "*"
+    requests: [ERASE_ALL]
+    decide: ERASE
+    basis: Right to erasure (DPDP Act 2023 s.12 and s.8(7); GDPR Art. 17(1)).

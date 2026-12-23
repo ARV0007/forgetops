@@ -4,6 +4,7 @@ import com.forgetops.keyvault.InMemoryKeyVault;
 import com.forgetops.lineage.LineageModel.Passport;
 import com.forgetops.lineage.LineageService;
 import com.forgetops.saga.ErasureModel.EraseOutcome;
+import com.forgetops.saga.ErasureModel.StepScope;
 import com.forgetops.subject.SubjectService;
 import com.forgetops.surgeon.SurgeonEraser.Surgery;
 import com.forgetops.testsupport.Fakes.FakePassportRepository;
@@ -98,6 +99,24 @@ class SurgeonEraserTest {
 
         assertThat(again.alreadyDone()).isTrue();
         assertThat(chat.copies).isEqualTo(after);
+    }
+
+    /** Day 10: "stop using it for X" erases only the copies made for X, and never touches a frozen store. */
+    @Test
+    void aScopedRunErasesOnlyTheWithdrawnPurposeAndRefusesAFrozenStore() {
+        lineage.recordOriginal(priya, CHAT, "msg:p2", "marketing");
+        chat.copies.put("msg:p2", "Priya replied STOP to the Diwali offer");
+        SurgeonEraser eraser = eraser(Surgery.DELETE_OR_REDACT, chat);
+
+        EraseOutcome outcome = eraser.erase(priya, new StepScope(List.of("marketing"), List.of()));
+
+        assertThat(outcome.copiesErased()).isEqualTo(1);
+        assertThat(chat.copies).containsKeys("msg:p1", "msg:r1", "msg:r2").doesNotContainKey("msg:p2");
+        assertThat(lineage.liveCopies(priya, CHAT)).extracting(Passport::purpose).containsOnly("support");
+        assertThat(eraser.erase(priya, new StepScope(List.of("marketing"), List.of())).alreadyDone()).isTrue();
+        assertThatThrownBy(() -> eraser.erase(priya, new StepScope(null, List.of(CHAT))))
+                .hasMessageContaining("legal hold");
+        assertThat(chat.copies).containsKey("msg:p1");
     }
 
     private SurgeonEraser eraser(Surgery surgery, CopyConnector connector) {

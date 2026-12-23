@@ -1,5 +1,14 @@
 package com.forgetops.testsupport;
 
+import com.forgetops.counsel.Counsel;
+import com.forgetops.counsel.CounselModel.LegalHold;
+import com.forgetops.counsel.CounselModel.Policy;
+import com.forgetops.counsel.LegalHoldRepository;
+import com.forgetops.counsel.LegalHoldService;
+import com.forgetops.counsel.PolicyLoader;
+import com.forgetops.lineage.LineageService;
+import com.forgetops.subject.SubjectService;
+
 import com.forgetops.evidence.EvidenceRepository;
 import com.forgetops.evidence.EvidenceRepository.EvidenceRow;
 import com.forgetops.lineage.LineageModel.DataStore;
@@ -100,6 +109,8 @@ public final class Fakes {
             add("logs.llm_traces", "logs", ErasureMethod.REDACT);
             add("backups.qdrant", "backup", ErasureMethod.DELETE);
             add("forgetops.evidence", "database", ErasureMethod.CRYPTO_SHRED);
+            add("billing.invoices", "database", ErasureMethod.DELETE);
+            add("marketing.audience", "database", ErasureMethod.DELETE);
         }
 
         private void add(String name, String kind, ErasureMethod method) {
@@ -120,6 +131,63 @@ public final class Fakes {
         public Optional<DataStore> find(String name) {
             return Optional.ofNullable(stores.get(name));
         }
+    }
+
+    /** Day 10: legal holds in memory. */
+    public static class FakeLegalHoldRepository extends LegalHoldRepository {
+
+        private final Map<UUID, LegalHold> holds = new LinkedHashMap<>();
+
+        public FakeLegalHoldRepository() {
+            super(null);
+        }
+
+        @Override
+        public void insert(LegalHold h) {
+            holds.put(h.id(), h);
+        }
+
+        @Override
+        public Optional<LegalHold> find(UUID id) {
+            return Optional.ofNullable(holds.get(id));
+        }
+
+        @Override
+        public List<LegalHold> findBySubject(UUID subjectId) {
+            return holds.values().stream().filter(h -> h.subjectId().equals(subjectId)).toList();
+        }
+
+        @Override
+        public int release(UUID id, String by, Instant at) {
+            LegalHold h = holds.get(id);
+            if (h == null || !h.active()) {
+                return 0;
+            }
+            holds.put(id, new LegalHold(h.id(), h.subjectId(), h.stores(), h.caseRef(), h.reason(), h.placedBy(),
+                    h.placedAt(), by, at));
+            return 1;
+        }
+    }
+
+    /** The real policy file from src/main/resources, parsed and validated like at startup. */
+    public static Policy policy() {
+        try (var in = Fakes.class.getClassLoader().getResourceAsStream("policy/erasure-policy.yml")) {
+            return PolicyLoader.parse(new String(java.util.Objects.requireNonNull(in).readAllBytes(),
+                    java.nio.charset.StandardCharsets.UTF_8));
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** Counsel with the real policy and in-memory holds; events (HoldsChanged) are collected in the list. */
+    public static Counsel counsel(LineageService lineage, SubjectService subjects, StoreRepository stores,
+                                  FakeLegalHoldRepository holds, List<Object> events) {
+        return new Counsel(policy(), lineage, new LegalHoldService(holds, subjects, stores, events::add));
+    }
+
+    /** Counsel with no holds, for tests that don't care about them. */
+    public static Counsel counsel(LineageService lineage, SubjectService subjects, StoreRepository stores) {
+        return counsel(lineage, subjects, stores, new FakeLegalHoldRepository(), new ArrayList<>());
     }
 
     public static class FakePassportRepository extends PassportRepository {

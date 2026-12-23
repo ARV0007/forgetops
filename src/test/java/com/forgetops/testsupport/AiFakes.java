@@ -4,6 +4,8 @@ import com.forgetops.ai.ChatModel;
 import com.forgetops.ai.EmbeddingModel;
 import com.forgetops.company.CompanyModel.CachedAnswer;
 import com.forgetops.company.CompanyModel.ChatMessage;
+import com.forgetops.company.CompanyModel.Invoice;
+import com.forgetops.company.CompanyModel.MarketingContact;
 import com.forgetops.company.CompanyModel.MemoryFact;
 import com.forgetops.company.CompanyModel.Summary;
 import com.forgetops.company.CompanyRepository;
@@ -429,7 +431,76 @@ public final class AiFakes {
         @Override
         public Map<String, Long> counts() {
             return Map.of("chatMessages", (long) messages.size(), "memoryFacts", (long) memory.size(),
-                    "summaries", (long) summaries.size(), "cachedAnswers", (long) cache.size());
+                    "summaries", (long) summaries.size(), "cachedAnswers", (long) cache.size(),
+                    "invoices", (long) invoices.size(), "marketingContacts", (long) contacts.size(),
+                    "suppressions", (long) suppressed.size());
+        }
+
+        // ---- Day 10: billing and marketing
+
+        public final List<Invoice> invoices = new ArrayList<>();
+        public final List<MarketingContact> contacts = new ArrayList<>();
+        public final Map<String, String> suppressed = new LinkedHashMap<>();
+
+        @Override
+        public void insertInvoice(Invoice i) {
+            invoices.add(new Invoice(i.id(), i.customerRef(), i.orderRef(), i.billingName(), i.amountPaise(),
+                    i.issuedOn(), i.passportIds(), Instant.now()));
+        }
+
+        @Override
+        public List<Invoice> findInvoices(Collection<UUID> ids) {
+            return invoices.stream().filter(i -> ids.contains(i.id())).toList();
+        }
+
+        @Override
+        public List<Invoice> allInvoices() {
+            return List.copyOf(invoices);
+        }
+
+        @Override
+        public int deleteInvoices(Collection<UUID> ids) {
+            int before = invoices.size();
+            invoices.removeIf(i -> ids.contains(i.id()));
+            return before - invoices.size();
+        }
+
+        @Override
+        public void insertMarketingContact(MarketingContact c) {
+            contacts.add(new MarketingContact(c.id(), c.customerRef(), c.channel(), c.contact(), c.segment(),
+                    c.passportIds(), Instant.now()));
+        }
+
+        @Override
+        public List<MarketingContact> findMarketingContacts(Collection<UUID> ids) {
+            return contacts.stream().filter(c -> ids.contains(c.id())).toList();
+        }
+
+        @Override
+        public List<MarketingContact> allMarketingContacts() {
+            return List.copyOf(contacts);
+        }
+
+        @Override
+        public List<MarketingContact> contactsInSegment(String segment) {
+            return contacts.stream().filter(c -> c.segment().equals(segment)).toList();
+        }
+
+        @Override
+        public int deleteMarketingContacts(Collection<UUID> ids) {
+            int before = contacts.size();
+            contacts.removeIf(c -> ids.contains(c.id()));
+            return before - contacts.size();
+        }
+
+        @Override
+        public void addSuppression(String fingerprint, String channel) {
+            suppressed.putIfAbsent(fingerprint, channel);
+        }
+
+        @Override
+        public boolean isSuppressed(String fingerprint) {
+            return suppressed.containsKey(fingerprint);
         }
     }
 }

@@ -15,7 +15,10 @@ import java.util.Set;
  *  20 PURGE_VECTORS         (Day 4, defined in the saga package)
  *  30 DROP_CACHE
  *  40 FORGET_MEMORY
+ *  44 RESTRICT_MARKETING    Day 10: stop all campaigns to her now, even if a hold freezes the deletion
+ *  45 DELETE_MARKETING      Day 10: campaign contacts (suppressed first, so she is never re-added)
  *  50 ERASE_CHAT            her own messages go here, after everyone else used them as needles
+ *  55 DELETE_INVOICES       Day 10: usually RETAINED by Counsel; runs when the retention timer ends
  *  60 EDIT_SUMMARIES        her lines out, her details cut from everyone else's lines (Day 9; before
  *                           that, REGENERATE_SUMMARIES asked the LLM to rewrite the whole report)
  *  1000 SHRED_KEY           (Day 1/5) always last
@@ -28,6 +31,9 @@ public class SurgeonConfig {
     public static final String FORGET_MEMORY = "FORGET_MEMORY";
     public static final String ERASE_CHAT = "ERASE_CHAT";
     public static final String EDIT_SUMMARIES = "EDIT_SUMMARIES";
+    public static final String RESTRICT_MARKETING = "RESTRICT_MARKETING";
+    public static final String DELETE_MARKETING = "DELETE_MARKETING";
+    public static final String DELETE_INVOICES = "DELETE_INVOICES";
 
     /**
      * Stores where a copy shared with other people is only REDACTED, never deleted. The Cartographer
@@ -69,6 +75,27 @@ public class SurgeonConfig {
         return new SurgeonEraser(EDIT_SUMMARIES, 60,
                 "Drop her lines from reports and cut her details out of everyone else's lines (which stay byte-for-byte)",
                 Surgery.DELETE_OR_REDACT, connector(connectors, "agent.summaries"), lineage, needles);
+    }
+
+    @Bean
+    public StoreEraser restrictMarketing(List<CopyConnector> connectors, LineageService lineage) {
+        return new RestrictEraser(RESTRICT_MARKETING, 44,
+                "Stop every campaign to her now (suppression list); allowed even while a hold preserves the contacts",
+                connector(connectors, "marketing.audience"), lineage);
+    }
+
+    @Bean
+    public StoreEraser deleteMarketing(List<CopyConnector> connectors, LineageService lineage, NeedleFinder needles) {
+        return new SurgeonEraser(DELETE_MARKETING, 45,
+                "Put her contacts on the suppression list (a keyed fingerprint), then delete them from every campaign",
+                Surgery.DELETE_ALL, connector(connectors, "marketing.audience"), lineage, needles);
+    }
+
+    @Bean
+    public StoreEraser deleteInvoices(List<CopyConnector> connectors, LineageService lineage, NeedleFinder needles) {
+        return new SurgeonEraser(DELETE_INVOICES, 55,
+                "Delete her invoices (only once no law requires keeping them)",
+                Surgery.DELETE_ALL, connector(connectors, "billing.invoices"), lineage, needles);
     }
 
     static CopyConnector connector(List<CopyConnector> connectors, String store) {

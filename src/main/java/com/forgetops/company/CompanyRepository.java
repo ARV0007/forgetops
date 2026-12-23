@@ -3,6 +3,8 @@ package com.forgetops.company;
 import com.forgetops.common.SqlArrays;
 import com.forgetops.company.CompanyModel.CachedAnswer;
 import com.forgetops.company.CompanyModel.ChatMessage;
+import com.forgetops.company.CompanyModel.Invoice;
+import com.forgetops.company.CompanyModel.MarketingContact;
 import com.forgetops.company.CompanyModel.MemoryFact;
 import com.forgetops.company.CompanyModel.Summary;
 import org.springframework.jdbc.core.RowMapper;
@@ -224,7 +226,101 @@ public class CompanyRepository {
         out.put("memoryFacts", count("company_agent_memory"));
         out.put("summaries", count("company_summary"));
         out.put("cachedAnswers", count("company_answer_cache"));
+        out.put("invoices", count("company_invoice"));
+        out.put("marketingContacts", count("company_marketing_contact"));
+        out.put("suppressions", count("company_marketing_suppression"));
         return out;
+    }
+
+    // ---- Day 10: billing ----
+
+    private static final RowMapper<Invoice> INVOICE = (rs, n) -> new Invoice(
+            rs.getObject("id", UUID.class), rs.getString("customer_ref"), rs.getString("order_ref"),
+            rs.getString("billing_name"), rs.getLong("amount_paise"), rs.getDate("issued_on").toLocalDate(),
+            SqlArrays.uuids(rs.getArray("passport_ids")), rs.getTimestamp("created_at").toInstant());
+
+    public void insertInvoice(Invoice i) {
+        jdbc.sql("""
+                        insert into company_invoice (id, customer_ref, order_ref, billing_name, amount_paise, issued_on, passport_ids)
+                        values (:id, :ref, :order, :name, :amount, :issued, cast(:pids as uuid[]))
+                        """)
+                .param("id", i.id()).param("ref", i.customerRef()).param("order", i.orderRef())
+                .param("name", i.billingName()).param("amount", i.amountPaise())
+                .param("issued", java.sql.Date.valueOf(i.issuedOn()))
+                .param("pids", SqlArrays.uuidLiteralOrEmpty(i.passportIds()))
+                .update();
+    }
+
+    public List<Invoice> findInvoices(Collection<UUID> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("select * from company_invoice where id in (:ids) order by created_at, id")
+                .param("ids", ids).query(INVOICE).list();
+    }
+
+    public List<Invoice> allInvoices() {
+        return jdbc.sql("select * from company_invoice order by created_at, id").query(INVOICE).list();
+    }
+
+    public int deleteInvoices(Collection<UUID> ids) {
+        if (ids.isEmpty()) {
+            return 0;
+        }
+        return jdbc.sql("delete from company_invoice where id in (:ids)").param("ids", ids).update();
+    }
+
+    // ---- Day 10: marketing ----
+
+    private static final RowMapper<MarketingContact> CONTACT = (rs, n) -> new MarketingContact(
+            rs.getObject("id", UUID.class), rs.getString("customer_ref"), rs.getString("channel"),
+            rs.getString("contact"), rs.getString("segment"), SqlArrays.uuids(rs.getArray("passport_ids")),
+            rs.getTimestamp("created_at").toInstant());
+
+    public void insertMarketingContact(MarketingContact c) {
+        jdbc.sql("""
+                        insert into company_marketing_contact (id, customer_ref, channel, contact, segment, passport_ids)
+                        values (:id, :ref, :channel, :contact, :segment, cast(:pids as uuid[]))
+                        """)
+                .param("id", c.id()).param("ref", c.customerRef()).param("channel", c.channel())
+                .param("contact", c.contact()).param("segment", c.segment())
+                .param("pids", SqlArrays.uuidLiteralOrEmpty(c.passportIds()))
+                .update();
+    }
+
+    public List<MarketingContact> findMarketingContacts(Collection<UUID> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("select * from company_marketing_contact where id in (:ids) order by created_at, id")
+                .param("ids", ids).query(CONTACT).list();
+    }
+
+    public List<MarketingContact> allMarketingContacts() {
+        return jdbc.sql("select * from company_marketing_contact order by created_at, id").query(CONTACT).list();
+    }
+
+    public List<MarketingContact> contactsInSegment(String segment) {
+        return jdbc.sql("select * from company_marketing_contact where segment = :s order by created_at, id")
+                .param("s", segment).query(CONTACT).list();
+    }
+
+    public int deleteMarketingContacts(Collection<UUID> ids) {
+        if (ids.isEmpty()) {
+            return 0;
+        }
+        return jdbc.sql("delete from company_marketing_contact where id in (:ids)").param("ids", ids).update();
+    }
+
+    /** Idempotent: suppressing twice is the same as once. */
+    public void addSuppression(String fingerprint, String channel) {
+        jdbc.sql("insert into company_marketing_suppression (fingerprint, channel) values (:f, :c) on conflict do nothing")
+                .param("f", fingerprint).param("c", channel).update();
+    }
+
+    public boolean isSuppressed(String fingerprint) {
+        return jdbc.sql("select count(*) from company_marketing_suppression where fingerprint = :f")
+                .param("f", fingerprint).query(Long.class).single() > 0;
     }
 
     private long count(String table) {

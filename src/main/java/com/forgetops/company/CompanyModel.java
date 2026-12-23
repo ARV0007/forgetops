@@ -1,6 +1,7 @@
 package com.forgetops.company;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -17,6 +18,8 @@ public final class CompanyModel {
     public static final String STORE_SUMMARIES = "agent.summaries";
     public static final String STORE_CACHE = "cache.answers";
     public static final String STORE_TRACES = "logs.llm_traces";
+    public static final String STORE_INVOICES = "billing.invoices";
+    public static final String STORE_MARKETING = "marketing.audience";
 
     /** The Qdrant collection holding embedded support messages. */
     public static final String COLLECTION = "support_chunks";
@@ -26,6 +29,26 @@ public final class CompanyModel {
     }
 
     public record MemoryFact(UUID id, String customerRef, String fact, List<UUID> passportIds, Instant createdAt) {
+    }
+
+    /** Day 10: an invoice. Purpose "billing": kept as long as tax law requires. */
+    public record Invoice(UUID id, String customerRef, String orderRef, String billingName, long amountPaise,
+                          LocalDate issuedOn, List<UUID> passportIds, Instant createdAt) {
+
+        /** How it reads to a scanner (the Cartographer, the Tracer). */
+        public String text() {
+            return "Invoice for order " + orderRef + " to " + billingName + ", Rs " + (amountPaise / 100) + "."
+                    + String.format("%02d", amountPaise % 100) + ", issued " + issuedOn;
+        }
+    }
+
+    /** Day 10: who gets which campaign, on which channel. Purpose "marketing". */
+    public record MarketingContact(UUID id, String customerRef, String channel, String contact, String segment,
+                                   List<UUID> passportIds, Instant createdAt) {
+
+        public String text() {
+            return segment + " campaign via " + channel + " to " + contact;
+        }
     }
 
     /**

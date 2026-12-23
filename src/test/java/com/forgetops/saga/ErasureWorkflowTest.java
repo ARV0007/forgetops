@@ -1,6 +1,8 @@
 package com.forgetops.saga;
 
+import com.forgetops.counsel.CounselModel.RequestKind;
 import com.forgetops.saga.ErasureModel.ErasurePlan;
+import com.forgetops.saga.ErasureModel.RetentionCheck;
 import com.forgetops.saga.ErasureModel.ErasureRequest;
 import com.forgetops.saga.ErasureModel.ErasureState;
 import com.forgetops.saga.ErasureModel.ErasureStatus;
@@ -176,6 +178,57 @@ class ErasureWorkflowTest {
         assertThat(result.verification().liveCopies()).isEqualTo(6);
     }
 
+    @Test
+    void aHoldPlacedAfterApprovalStopsThatStepUntilItIsReleased() {
+        activities.heldOnce.add("SHRED_KEY");             // the hold arrives between approval and the step
+        ErasureWorkflow workflow = start(3);
+        waitFor(workflow, ErasureState.AWAITING_APPROVAL);
+        workflow.approve("dpo-meera");
+
+        ErasureStatus waiting = waitFor(workflow, ErasureState.WAITING_FOR_HOLDS);
+        assertThat(waiting.waitingFor()).containsExactly("SHRED_KEY");
+
+        workflow.holdsChanged();                          // released
+        ErasureStatus result = result(workflow);
+
+        assertThat(result.state()).isEqualTo(ErasureState.COMPLETED);
+        // PURGE_VECTORS is NOT run again after the re-plan: only what was still waiting.
+        assertThat(activities.calls).containsExactly("plan", "PURGE_VECTORS", "SHRED_KEY", "plan", "SHRED_KEY", "verify");
+        assertThat(result.steps()).extracting(StepResult::waitingForHold).containsExactly(false, true, false);
+    }
+
+    @Test
+    void ifTheReleaseSignalIsLostTheSagaStillLooksAgainTheNextDay() {
+        activities.heldOnce.add("SHRED_KEY");
+        ErasureWorkflow workflow = start(3);
+        waitFor(workflow, ErasureState.AWAITING_APPROVAL);
+        workflow.approve("dpo-meera");
+        waitFor(workflow, ErasureState.WAITING_FOR_HOLDS);
+
+        ErasureStatus result = result(workflow);          // no signal: the daily re-check finds the hold gone
+
+        assertThat(result.state()).isEqualTo(ErasureState.COMPLETED);
+        assertThat(activities.plans.get()).isEqualTo(2);
+        assertThat(Duration.between(Instant.parse(result.startedAt()), Instant.parse(result.finishedAt())))
+                .isGreaterThanOrEqualTo(ErasureWorkflowImpl.RECHECK_HOLDS_EVERY);
+    }
+
+    @Test
+    void aStepNobodyApprovedNeverRunsEvenIfTheReplanSuggestsIt() {
+        activities.heldOnce.add("SHRED_KEY");
+        activities.replanExtra = "DROP_EVERYTHING";       // the re-plan suddenly includes a new step
+        ErasureWorkflow workflow = start(3);
+        waitFor(workflow, ErasureState.AWAITING_APPROVAL);
+        workflow.approve("dpo-meera");
+        waitFor(workflow, ErasureState.WAITING_FOR_HOLDS);
+        workflow.holdsChanged();
+
+        ErasureStatus result = result(workflow);
+
+        assertThat(result.state()).isEqualTo(ErasureState.COMPLETED);
+        assertThat(activities.calls).doesNotContain("DROP_EVERYTHING");
+    }
+
     // ---------------------------------------------------------------- helpers
 
     private ErasureWorkflow start(int maxAttempts) {
@@ -221,24 +274,35 @@ class ErasureWorkflowTest {
         final Set<String> down = ConcurrentHashMap.newKeySet();
         final Map<String, AtomicInteger> failuresLeft = new ConcurrentHashMap<>();
         volatile int liveAfter = 0;
+        /** Steps that report "frozen by a legal hold" the first time they are run (a hold placed after approval). */
+        final Set<String> heldOnce = ConcurrentHashMap.newKeySet();
+        final AtomicInteger plans = new AtomicInteger();
+        volatile String replanExtra;
 
         void failNextAttempts(String step, int times) {
             failuresLeft.put(step, new AtomicInteger(times));
         }
 
         @Override
-        public ErasurePlan plan(UUID subjectId) {
+        public ErasurePlan plan(UUID subjectId, RequestKind kind, List<String> purposes) {
             calls.add("plan");
-            return new ErasurePlan(subjectId, 5, List.of(
+            plans.incrementAndGet();
+            List<PlannedStep> steps = new ArrayList<>(List.of(
                     new PlannedStep(1, "PURGE_VECTORS", List.of("qdrant.support_chunks", "backups.qdrant"), 3, "purge"),
-                    new PlannedStep(2, "SHRED_KEY", List.of("postgres.personal_record"), 2, "shred")),
-                    List.of());
+                    new PlannedStep(2, "SHRED_KEY", List.of("postgres.personal_record"), 2, "shred")));
+            if (plans.get() > 1 && replanExtra != null) {
+                steps.add(new PlannedStep(3, replanExtra, List.of("everything"), 9, "not approved"));
+            }
+            return new ErasurePlan(subjectId, 5, steps, List.of());
         }
 
         @Override
-        public StepResult runStep(UUID subjectId, String step) {
+        public StepResult runStep(UUID subjectId, String step, List<String> purposes) {
             calls.add(step);
             int attempt = Activity.getExecutionContext().getInfo().getAttempt();
+            if (heldOnce.remove(step)) {
+                return new StepResult(step, attempt, 0, false, "Not run: legal hold CC-1 freezes it", "t0", "t0", true);
+            }
             if (down.contains(step)) {
                 throw new IllegalStateException(step + ": key vault unavailable");
             }
@@ -250,9 +314,16 @@ class ErasureWorkflowTest {
         }
 
         @Override
-        public VerifyResult verify(UUID subjectId) {
+        public VerifyResult verify(UUID subjectId, RequestKind kind, List<String> purposes, boolean keyRequired) {
             calls.add("verify");
             return new VerifyResult(liveAfter, liveAfter == 0 ? Map.of() : Map.of("agent.memory", liveAfter), true);
+        }
+
+        @Override
+        public RetentionCheck recheckRetention(UUID subjectId, String store, String purpose, RequestKind kind,
+                                               List<String> purposes) {
+            calls.add("recheck");
+            return new RetentionCheck(null, null, 0, "nothing");
         }
     }
 }

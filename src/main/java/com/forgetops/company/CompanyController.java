@@ -6,15 +6,18 @@ import com.forgetops.company.SupportAgent.ChatTurn;
 import com.forgetops.vector.VectorStore;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Positive;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /** The demo company's own API: what its website and ops dashboard would call. */
@@ -28,9 +31,14 @@ public class CompanyController {
     private final CompanyRepository repo;
     private final VectorStore vectors;
     private final TraceLog traces;
+    private final BillingService billing;
+    private final MarketingService marketing;
 
     public CompanyController(SupportAgent agent, SummaryService summaries, CompanyBackupService backups,
-                             CompanyRepository repo, VectorStore vectors, TraceLog traces) {
+                             CompanyRepository repo, VectorStore vectors, TraceLog traces,
+                             BillingService billing, MarketingService marketing) {
+        this.billing = billing;
+        this.marketing = marketing;
         this.agent = agent;
         this.summaries = summaries;
         this.backups = backups;
@@ -56,6 +64,32 @@ public class CompanyController {
     @PostMapping("/backups")
     public ResponseEntity<CompanyBackupService.BackupResult> backup() {
         return ResponseEntity.status(201).body(backups.backupVectors());
+    }
+
+    public record InvoiceRequest(@NotBlank String customerRef, @NotBlank String orderRef,
+                                 @NotBlank String billingName, @Positive long amountPaise) {
+    }
+
+    public record ContactRequest(@NotBlank String customerRef, @NotBlank String channel,
+                                 @NotBlank String contact, @NotBlank String segment) {
+    }
+
+    /** Day 10: the shop issues an invoice (purpose "billing"). */
+    @PostMapping("/invoices")
+    public ResponseEntity<CompanyModel.Invoice> invoice(@Valid @RequestBody InvoiceRequest r) {
+        return ResponseEntity.status(201).body(billing.issue(r.customerRef(), r.orderRef(), r.billingName(), r.amountPaise()));
+    }
+
+    /** Day 10: add someone to a campaign (purpose "marketing"). 409 if they opted out. */
+    @PostMapping("/marketing/contacts")
+    public ResponseEntity<CompanyModel.MarketingContact> enrol(@Valid @RequestBody ContactRequest r) {
+        return ResponseEntity.status(201).body(marketing.enrol(r.customerRef(), r.channel(), r.contact(), r.segment()));
+    }
+
+    /** Day 10: who a campaign would reach today. */
+    @GetMapping("/marketing/recipients")
+    public List<CompanyModel.MarketingContact> recipients(@RequestParam("segment") String segment) {
+        return marketing.recipients(segment);
     }
 
     /** How much data the company holds in each of its stores right now. */

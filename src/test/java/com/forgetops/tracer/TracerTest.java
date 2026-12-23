@@ -199,6 +199,24 @@ class TracerTest {
     }
 
     /**
+     * Day 10: chat is under a legal hold. The rephrasing in Rahul's message is NOT cut: it is adopted
+     * (passport + phrase in the locker), so ERASE_CHAT cuts it once the hold is released. His log lines,
+     * which are not held, are cut now.
+     */
+    @Test
+    void insideAHeldStoreARephrasingIsAdoptedForLaterNotCut() throws Exception {
+        Tracer tracer = tracer(sensibleJudge());
+
+        ApplyResult applied = tracer.apply(priya, List.of("chat.transcripts"));
+
+        assertThat(repo.messageContents(List.of(rahulMessage)).get(rahulMessage)).isEqualTo(RAHUL_MSG);
+        assertThat(lineage.liveCopies(priya, "chat.transcripts")).extracting(Passport::locator)
+                .contains("msg:" + rahulMessage);
+        assertThat(applied.adopted()).isPositive();
+        assertThat(Files.readString(traces.file())).doesNotContain(PARAPHRASE);
+    }
+
+    /**
      * The support agent's memory note about Rahul, "Lives in Indore", was MADE FROM his message.
      * The first look says no (a note like that could be about anyone in Indore). The follow-up knows
      * what was found in the message it came from, and cuts it. Rahul's other note is left alone.

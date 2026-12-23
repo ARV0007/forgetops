@@ -1,6 +1,7 @@
 package com.forgetops.tracer;
 
 import com.forgetops.saga.ErasureModel.EraseOutcome;
+import com.forgetops.saga.ErasureModel.StepScope;
 import com.forgetops.saga.StoreEraser;
 import com.forgetops.subject.SubjectService;
 import com.forgetops.tracer.TracerModel.ApplyResult;
@@ -56,9 +57,24 @@ public class TracerStep implements StoreEraser {
         return !subjects.get(subjectId).hasBeenShredded();
     }
 
+    /** A rephrasing has no purpose of its own: only "forget me" looks for them. */
+    @Override
+    public boolean fullErasureOnly() {
+        return true;
+    }
+
     @Override
     public EraseOutcome erase(UUID subjectId) {
-        ApplyResult r = tracer.apply(subjectId);
+        return erase(subjectId, StepScope.everything());
+    }
+
+    /**
+     * Day 10: inside a store under a legal hold nothing is cut. The rephrasing is adopted instead
+     * (passport + phrases kept in the locker), so that store's own step cuts it once the hold is released.
+     */
+    @Override
+    public EraseOutcome erase(UUID subjectId, StepScope scope) {
+        ApplyResult r = tracer.apply(subjectId, scope.frozenStores());
         int handled = r.cutOut() + r.adopted();
         String human = r.needsHuman() == 0 ? "" : "; %d left for a human".formatted(r.needsHuman());
         return new EraseOutcome(handled, handled == 0 && r.evidenceKept() == 0,

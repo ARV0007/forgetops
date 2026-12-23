@@ -27,6 +27,12 @@ public class ShadowAdopter implements StoreEraser {
         this.cartographer = cartographer;
     }
 
+    /** An untracked copy has no known purpose, so a purpose withdrawal can't claim it. */
+    @Override
+    public boolean fullErasureOnly() {
+        return true;
+    }
+
     @Override
     public String step() {
         return STEP;

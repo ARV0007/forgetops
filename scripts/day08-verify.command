@@ -121,7 +121,7 @@ same "OpenBao has Priya's key" 404 "$(bao_key "$PID")"
 echo "  Exact details (must be zero everywhere):"
 leak_report "98765 43210" "12 MG Road" "Priya" "$P"
 same "Times her exact details appear in the company's stores" 0 "$LEAK_TOTAL"
-echo "  Descriptive words (anything left here is a rephrasing the judge didn't flag; Day 11's Adversary hunts for those):"
+echo "  Descriptive words (anything left here is a rephrasing the judge didn't flag; Day 12's Adversary hunts for those):"
 leak_report "Indore" "blue kurta"
 stop_app
 commit "Day 8: Tracer (meaning search + LLM judge with evidence guardrails) for rephrased mentions"

@@ -38,6 +38,9 @@ forgetops:
   company:
     traces-file: data/traces/llm-traces.jsonl
     retrieval-k: 3
+    # Day 10: the secret key for the marketing suppression list (HMAC of opted-out contacts).
+    # The dev default is fine on a laptop; a real deployment must set its own.
+    suppression-pepper: ${FORGETOPS_SUPPRESSION_PEPPER:dev-only-suppression-pepper-change-me}
 
   # Day 4: raw disk copies the ghost scanner may read (one sub-folder per piece of evidence).
   forensics:
@@ -52,6 +55,10 @@ forgetops:
     similarity-floor: 0.5   # cosine similarity a sentence needs before the LLM judge looks at it
     max-judged: 12          # at most this many judge calls per person (the slow part)
     max-follow-ups: 12      # Day 9: second looks at copies MADE FROM a copy where she was confirmed
+
+  # Day 10: Counsel reads the erasure policy (policy as code) from here. Its sha256 goes into every plan.
+  counsel:
+    policy: ${FORGETOPS_POLICY:classpath:policy/erasure-policy.yml}
 
   # Day 5: the erasure saga runs as a Temporal workflow.
   saga:

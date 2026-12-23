@@ -1,17 +1,25 @@
 package com.forgetops.saga;
 
+import com.forgetops.counsel.Counsel;
+import com.forgetops.counsel.CounselModel.RequestKind;
+import com.forgetops.counsel.LegalHoldService;
 import com.forgetops.saga.ErasureModel.ErasureRequest;
 import com.forgetops.saga.ErasureModel.ErasureState;
 import com.forgetops.saga.ErasureModel.ErasureStatus;
+import com.forgetops.saga.ErasureModel.RetentionStatus;
 import com.forgetops.subject.SubjectService;
 import io.temporal.client.WorkflowClient;
 import io.temporal.client.WorkflowException;
 import io.temporal.client.WorkflowExecutionAlreadyStarted;
 import io.temporal.client.WorkflowNotFoundException;
 import io.temporal.client.WorkflowOptions;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.Predicate;
 
@@ -24,14 +32,18 @@ public class ErasureService {
 
     private static final Duration POLL_EVERY = Duration.ofMillis(200);
 
+    private static final Logger log = LoggerFactory.getLogger(ErasureService.class);
+
     private final WorkflowClient client;
     private final SubjectService subjects;
     private final SagaProperties props;
+    private final Counsel counsel;
 
-    public ErasureService(WorkflowClient client, SubjectService subjects, SagaProperties props) {
+    public ErasureService(WorkflowClient client, SubjectService subjects, SagaProperties props, Counsel counsel) {
         this.client = client;
         this.subjects = subjects;
         this.props = props;
+        this.counsel = counsel;
     }
 
     /** One erasure per person at a time: the workflow id is derived from the subject id. */
@@ -39,14 +51,22 @@ public class ErasureService {
         return "erasure-" + subjectId;
     }
 
-    /** Starts the saga and returns once the dry-run plan is ready (or after 20 seconds). */
+    /** Starts a full erasure ("forget me"). */
     public ErasureStatus start(UUID subjectId, String requestedBy, String reason) {
+        return start(subjectId, requestedBy, reason, RequestKind.ERASE_ALL, List.of());
+    }
+
+    /** Starts the saga and returns once the dry-run plan is ready (or after 20 seconds). */
+    public ErasureStatus start(UUID subjectId, String requestedBy, String reason, RequestKind kind,
+                               List<String> purposes) {
         subjects.get(subjectId); // 404 for an unknown person, before anything is started
+        RequestKind k = kind == null ? RequestKind.ERASE_ALL : kind;
+        List<String> checked = counsel.validate(k, purposes);    // 400 for an unknown purpose
         ErasureWorkflow workflow = client.newWorkflowStub(ErasureWorkflow.class, WorkflowOptions.newBuilder()
                 .setWorkflowId(workflowId(subjectId))
                 .setTaskQueue(props.taskQueue())
                 .build());
-        ErasureRequest request = new ErasureRequest(subjectId, requestedBy, reason,
+        ErasureRequest request = new ErasureRequest(subjectId, requestedBy, reason, k, checked,
                 props.approvalTimeout().toSeconds(), props.stepTimeout().toSeconds(),
                 props.heartbeatTimeout().toSeconds(), props.maxAttempts());
         try {
@@ -78,6 +98,35 @@ public class ErasureService {
         requireState(subjectId, ErasureState.AWAITING_APPROVAL, "reject");
         stub(subjectId).reject(by, reason);
         return waitUntil(subjectId, s -> s.state() != ErasureState.AWAITING_APPROVAL, Duration.ofSeconds(10));
+    }
+
+    /** Day 10: her retention timer (keeps invoices until the law allows erasing them). */
+    public RetentionStatus retention(UUID subjectId) {
+        try {
+            return client.newWorkflowStub(RetentionWorkflow.class, RetentionWorkflowImpl.workflowId(subjectId)).status();
+        } catch (WorkflowNotFoundException e) {
+            throw new SagaExceptions.NoErasure(subjectId);
+        }
+    }
+
+    /**
+     * Day 10: a hold was placed or released. Tell her running erasure and her retention timer,
+     * so whichever is waiting looks again now (they also look again every day on their own).
+     */
+    @EventListener
+    public void onHoldsChanged(LegalHoldService.HoldsChanged event) {
+        signal(workflowId(event.subjectId()));
+        signal(RetentionWorkflowImpl.workflowId(event.subjectId()));
+    }
+
+    private void signal(String id) {
+        try {
+            client.newUntypedWorkflowStub(id).signal("holdsChanged");
+        } catch (WorkflowNotFoundException notRunning) {
+            // nothing is waiting: fine
+        } catch (RuntimeException e) {
+            log.warn("Could not tell {} that holds changed (it will look again within a day): {}", id, e.getMessage());
+        }
     }
 
     public ErasureStatus retry(UUID subjectId, String by) {

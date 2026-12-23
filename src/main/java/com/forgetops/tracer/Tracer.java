@@ -299,13 +299,25 @@ public class Tracer {
     // ------------------------------------------------------------------ apply (the saga step)
 
     public ApplyResult apply(UUID subjectId) {
+        return apply(subjectId, List.of());
+    }
+
+    /** frozenStores: under a legal hold. A rephrasing found there is adopted, never cut (Day 10). */
+    public ApplyResult apply(UUID subjectId, Collection<String> frozenStores) {
         TraceResult result = analyse(subjectId);
         int cut = 0;
         int adopted = 0;
         int human = 0;
         int kept = 0;
         for (Finding f : result.findings()) {
-            switch (f.action()) {
+            Action action = f.action();
+            CopyConnector target = connectors.get(f.store());
+            if (action == Action.CUT_OUT && target != null && !target.editable()) {
+                action = Action.NEEDS_HUMAN;        // e.g. an invoice: never edited, so a person decides
+            } else if (action == Action.CUT_OUT && frozenStores.contains(f.store())) {
+                action = Action.ADOPT;              // a legal hold: cut later, by that store's own step
+            }
+            switch (action) {
                 case CUT_OUT -> {
                     kept += evidence.keep(subjectId, f.spans(), f.store() + " " + f.locator());
                     CopyConnector connector = connectors.get(f.store());
@@ -321,7 +333,7 @@ public class Tracer {
                 case ADOPT, ALREADY_TRACKED -> {
                     // Its own step (e.g. the vector repair) cuts the phrases, reading them from the locker.
                     kept += evidence.keep(subjectId, f.spans(), f.store() + " " + f.locator());
-                    if (f.action() == Action.ADOPT) {
+                    if (action == Action.ADOPT) {
                         adoptIfUntracked(subjectId, f);
                         adopted++;
                     }

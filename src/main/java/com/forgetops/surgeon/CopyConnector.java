@@ -31,6 +31,22 @@ public interface CopyConnector extends CopyScanner {
         return redact(locators, needles);
     }
 
+    /**
+     * Day 10: may text inside this store's copies be edited at all? An invoice may not: changing a tax
+     * record falsifies it. Copies in such a store are kept whole or deleted whole, never redacted.
+     */
+    default boolean editable() {
+        return true;
+    }
+
+    /**
+     * Day 10: STOP USING these copies without changing or deleting them (restriction of processing).
+     * Allowed under a legal hold. Returns how many were newly restricted by this call.
+     */
+    default int restrict(Collection<String> locators) {
+        throw new UnsupportedOperationException(store() + " cannot restrict copies");
+    }
+
     /** Rebuild these derived copies from what is left (e.g. a summary). Returns copies rebuilt. */
     default int regenerate(Collection<String> locators) {
         throw new UnsupportedOperationException(store() + " cannot regenerate copies");

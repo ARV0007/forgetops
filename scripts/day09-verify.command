@@ -268,7 +268,7 @@ read -r IC IM IK IS IT IV <<< "$(leaks "Indore")"
 same "'Indore' left in chat, memory and vectors (last night's leftover was in memory)" "0 0 0" "$IC $IM $IV"
 if [ "$IS" != "0" ] || [ "$IT" != "0" ]; then
   echo "  NOTE: 'Indore' is still in the summary ($IS) / traces ($IT): an LLM rewording the judge did not flag."
-  echo "        That is exactly what Day 11's Adversary is built to hunt."
+  echo "        That is exactly what Day 12's Adversary is built to hunt."
 fi
 stop_app
 commit "Day 9: surgical edits (vector repair, line-level summary edits), follow-up judging, encrypted evidence locker, golden-question regression"

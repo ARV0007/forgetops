@@ -25,6 +25,7 @@ import com.forgetops.saga.ErasureModel.Gap;
 import com.forgetops.saga.ErasureModel.PlannedStep;
 import com.forgetops.saga.ErasureModel.VerifyResult;
 import com.forgetops.saga.ErasurePlanner;
+import com.forgetops.testsupport.Fakes;
 import com.forgetops.saga.KeyShredEraser;
 import com.forgetops.saga.StoreEraser;
 import com.forgetops.saga.VectorPurgeEraser;
@@ -139,7 +140,8 @@ class CartographerTest {
                 surgeon.forgetMemory(connectors, lineage, needles),
                 surgeon.eraseChat(connectors, lineage, needles),
                 surgeon.editSummaries(connectors, lineage, needles));
-        planner = new ErasurePlanner(lineage, stores, subjectService, keyVault, erasers, cartographer);
+        planner = new ErasurePlanner(lineage, stores, subjectService, keyVault, erasers, cartographer,
+                Fakes.counsel(lineage, subjectService, stores));
     }
 
     @Test

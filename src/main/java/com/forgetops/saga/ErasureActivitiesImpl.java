@@ -1,6 +1,9 @@
 package com.forgetops.saga;
 
+import com.forgetops.counsel.CounselModel.RequestKind;
 import com.forgetops.saga.ErasureModel.EraseOutcome;
+import com.forgetops.saga.ErasureModel.RetentionCheck;
+import com.forgetops.saga.ErasureModel.StepScope;
 import com.forgetops.saga.ErasureModel.ErasurePlan;
 import com.forgetops.saga.ErasureModel.StepResult;
 import com.forgetops.saga.ErasureModel.VerifyResult;
@@ -18,6 +21,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -57,17 +61,17 @@ public class ErasureActivitiesImpl implements ErasureActivities {
     }
 
     @Override
-    public ErasurePlan plan(UUID subjectId) {
+    public ErasurePlan plan(UUID subjectId, RequestKind kind, List<String> purposes) {
         try {
-            return planner.plan(subjectId);
-        } catch (SubjectExceptions.NotFound e) {
-            // Retrying won't make an unknown person appear.
-            throw ApplicationFailure.newNonRetryableFailure(e.getMessage(), "SubjectNotFound");
+            return planner.plan(subjectId, kind == null ? RequestKind.ERASE_ALL : kind, purposes == null ? List.of() : purposes);
+        } catch (SubjectExceptions.NotFound | IllegalArgumentException e) {
+            // Retrying won't make an unknown person appear, or an unknown purpose valid.
+            throw ApplicationFailure.newNonRetryableFailure(e.getMessage(), "BadRequest");
         }
     }
 
     @Override
-    public StepResult runStep(UUID subjectId, String step) {
+    public StepResult runStep(UUID subjectId, String step, List<String> purposes) {
         StoreEraser eraser = erasers.get(step);
         if (eraser == null) {
             throw ApplicationFailure.newNonRetryableFailure("No eraser registered for step " + step, "UnknownStep");
@@ -75,9 +79,19 @@ public class ErasureActivitiesImpl implements ErasureActivities {
         ActivityExecutionContext context = Activity.getExecutionContext();
         int attempt = context.getInfo().getAttempt();
         String startedAt = Instant.now().toString();
-        log.info("Erase step {} for subject {}: attempt {}", step, subjectId, attempt);
 
-        Future<EraseOutcome> work = workers.submit(() -> eraser.erase(subjectId));
+        // Day 10: a hold placed after the plan was approved still wins. Check right before touching anything.
+        Optional<String> hold = planner.heldNow(subjectId, eraser);
+        if (hold.isPresent()) {
+            log.info("Erase step {} for subject {} not run: legal hold {}", step, subjectId, hold.get());
+            return new StepResult(step, attempt, 0, false, "Not run: legal hold " + hold.get() + " freezes it",
+                    startedAt, Instant.now().toString(), true);
+        }
+        StepScope scope = new StepScope(purposes == null ? null : List.copyOf(purposes), planner.frozenStores(subjectId));
+        log.info("Erase step {} for subject {}: attempt {}{}", step, subjectId, attempt,
+                scope.allPurposes() ? "" : " (purposes " + scope.purposes() + ")");
+
+        Future<EraseOutcome> work = workers.submit(() -> eraser.erase(subjectId, scope));
         EraseOutcome outcome = waitWithHeartbeats(context, work, step);
         log.info("Erase step {} for subject {} done: {}", step, subjectId, outcome.detail());
 
@@ -93,8 +107,16 @@ public class ErasureActivitiesImpl implements ErasureActivities {
     }
 
     @Override
-    public VerifyResult verify(UUID subjectId) {
-        return planner.verify(subjectId);
+    public VerifyResult verify(UUID subjectId, RequestKind kind, List<String> purposes, boolean keyRequired) {
+        return planner.verify(subjectId, kind == null ? RequestKind.ERASE_ALL : kind,
+                purposes == null ? List.of() : purposes, keyRequired);
+    }
+
+    @Override
+    public RetentionCheck recheckRetention(UUID subjectId, String store, String purpose, RequestKind kind,
+                                           List<String> purposes) {
+        return planner.recheckRetention(subjectId, store, purpose, kind == null ? RequestKind.ERASE_ALL : kind,
+                purposes == null ? List.of() : purposes);
     }
 
     @PreDestroy
