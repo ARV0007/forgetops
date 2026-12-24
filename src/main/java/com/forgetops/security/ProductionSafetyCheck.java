@@ -1,0 +1,74 @@
+package com.forgetops.security;
+
+import org.springframework.boot.context.event.ApplicationEnvironmentPreparedEvent;
+import org.springframework.context.ApplicationListener;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * With the "prod" profile, the app refuses to start on any development shortcut: the dev root token, the
+ * dev database password, the dev suppression pepper, the in-memory key vault, no API keys, or the chaos
+ * switch. It lists every problem at once, and never prints a value: only which setting is wrong.
+ *
+ * It runs on the very first startup event, as soon as the configuration is known and before any bean
+ * exists: nothing has connected to the database, the vault or Temporal yet when it refuses.
+ */
+public class ProductionSafetyCheck {
+
+    /** Registered in ForgetOpsApplication.main. */
+    public static class OnStartup implements ApplicationListener<ApplicationEnvironmentPreparedEvent> {
+        @Override
+        public void onApplicationEvent(ApplicationEnvironmentPreparedEvent event) {
+            new ProductionSafetyCheck(event.getEnvironment()).check();
+        }
+    }
+
+    static final String DEV_BAO_TOKEN = "forgetops-dev-root";
+    static final String DEV_DB_PASSWORD = "forgetops";
+    static final String DEV_PEPPER = "dev-only-suppression-pepper-change-me";
+
+    private final Environment env;
+
+    public ProductionSafetyCheck(Environment env) {
+        this.env = env;
+    }
+
+    void check() {
+        if (!env.acceptsProfiles(Profiles.of("prod"))) {
+            return;
+        }
+        List<String> problems = problems(env);
+        if (!problems.isEmpty()) {
+            throw new IllegalStateException("Refusing to start with the prod profile:\n  - " + String.join("\n  - ", problems));
+        }
+    }
+
+    static List<String> problems(Environment env) {
+        List<String> problems = new ArrayList<>();
+        if (!"openbao".equals(env.getProperty("forgetops.keyvault.provider"))) {
+            problems.add("forgetops.keyvault.provider must be openbao (the in-memory vault loses every key on restart)");
+        }
+        if (DEV_BAO_TOKEN.equals(env.getProperty("forgetops.keyvault.openbao-token"))) {
+            problems.add("OPENBAO_TOKEN is the public dev root token; use a scoped token for the Transit engine");
+        }
+        if (DEV_DB_PASSWORD.equals(env.getProperty("spring.datasource.password"))) {
+            problems.add("spring.datasource.password is the dev password");
+        }
+        String pepper = env.getProperty("forgetops.company.suppression-pepper", "");
+        if (DEV_PEPPER.equals(pepper) || pepper.length() < 32) {
+            problems.add("FORGETOPS_SUPPRESSION_PEPPER must be a secret of at least 32 characters (not the dev default)");
+        }
+        String keys = env.getProperty("forgetops.security.api-keys", "");
+        if (keys.isBlank()) {
+            problems.add("FORGETOPS_API_KEYS is empty");
+        }
+        String chaos = env.getProperty("forgetops.saga.crash-after-step", "");
+        if (!chaos.isBlank()) {
+            problems.add("the chaos switch FORGETOPS_CRASH_AFTER_STEP must be off");
+        }
+        return problems;
+    }
+}

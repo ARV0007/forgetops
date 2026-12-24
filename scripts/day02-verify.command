@@ -46,7 +46,7 @@ LIN=$(json GET "/api/v1/subjects/$P/lineage")
 same "Priya's copies" 10 "$(echo "$LIN" | pj "d['totalCopies']")"
 same "Stores holding Priya" 8 "$(echo "$LIN" | pj "len(d['copiesByStore'])")"
 echo "$LIN" | pj "'\n'.join('    %-26s %d copy(ies)' % (k, len(v)) for k, v in d['copiesByStore'].items())"
-curl -s "$APP/api/v1/subjects/$P/lineage.mmd" > logs/priya-lineage.mmd
+json GET "/api/v1/subjects/$P/lineage.mmd" > logs/priya-lineage.mmd
 expect "Mermaid map saved to logs/priya-lineage.mmd" "flowchart LR" "$(cat logs/priya-lineage.mmd)"
 
 OCC=$(json GET "/api/v1/copies?store=agent.summaries&locator=weekly-$RUN")
@@ -74,7 +74,7 @@ FIRST_REC=$(echo "$P_RECS" | cut -d'"' -f1)
 BODY=$(printf '{"store":"cache.answers","locator":"late-%s","purpose":"support","sourcePassportIds":["%s"]}' "$RUN" "$FIRST_REC")
 C=$(code POST /api/v1/passports/derive "$BODY"); same "Nothing new can be derived from shredded data" 409 "$C"
 same "Rahul's copies are all still LIVE" 5 "$(json GET "/api/v1/subjects/$R/lineage" | pj "d['copiesByStatus']['LIVE']")"
-curl -s "$APP/api/v1/subjects/$P/lineage.mmd" > logs/priya-lineage-after-shred.mmd
+json GET "/api/v1/subjects/$P/lineage.mmd" > logs/priya-lineage-after-shred.mmd
 ok "After-shred map saved to logs/priya-lineage-after-shred.mmd"
 
 step "8/8 Saving the commit"

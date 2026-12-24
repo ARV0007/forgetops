@@ -85,6 +85,22 @@ class GhostScannerTest {
         assertThatThrownBy(() -> scanner.scan("missing", List.of("x"), null)).isInstanceOf(IllegalArgumentException.class);
     }
 
+    /** Day S: a symlink planted inside the evidence folder is not followed, and errors carry no server path. */
+    @Test
+    void aSymlinkInTheEvidenceFolderIsNotFollowed(@TempDir Path elsewhere) throws Exception {
+        Path secret = elsewhere.resolve("secret.txt");
+        Files.writeString(secret, "root password: hunter2");
+        Files.createDirectories(evidence.resolve("disk-d"));
+        Files.createSymbolicLink(evidence.resolve("disk-d/innocent.log"), secret);
+
+        ScanReport report = scanner.scan("disk-d", List.of("hunter2"), null);
+
+        assertThat(report.filesScanned()).isZero();
+        assertThat(report.textFindings()).isZero();
+        assertThatThrownBy(() -> scanner.scan("missing", List.of("x"), null))
+                .hasMessageNotContaining(evidence.toString());
+    }
+
     @Test
     void indexOfFindsBytes() {
         byte[] hay = "abcMG Roadxyz".getBytes(StandardCharsets.UTF_8);

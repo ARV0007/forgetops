@@ -8,6 +8,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -55,7 +56,7 @@ public class GhostScanner {
         }
         Path root = evidenceRoot.resolve(evidence).normalize();
         if (!root.startsWith(evidenceRoot) || !Files.isDirectory(root)) {
-            throw new IllegalArgumentException("No evidence folder '" + evidence + "' under " + evidenceRoot);
+            throw new IllegalArgumentException("No evidence folder '" + evidence + "'");   // no server path in errors
         }
         float[] probe = probeText == null || probeText.isBlank() ? null : normalise(embedder.embed(probeText));
         List<byte[]> needleBytes = needles == null ? List.of()
@@ -67,7 +68,8 @@ public class GhostScanner {
         int text = 0;
         int vector = 0;
         try (Stream<Path> walk = Files.walk(root)) {
-            for (Path file : walk.filter(Files::isRegularFile).sorted().toList()) {
+            // Day S: symlinks are not followed: a link planted in the evidence folder could point anywhere.
+            for (Path file : walk.filter(p -> Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS)).sorted().toList()) {
                 long size = Files.size(file);
                 if (size == 0 || size > MAX_FILE_BYTES) {
                     continue;

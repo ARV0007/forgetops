@@ -30,7 +30,10 @@ expect() {  # expect "<label>" "<text that must appear>" "<actual>"
 refuse() {  # refuse "<label>" "<text that must NOT appear>" "<actual>"
   case "$3" in *"$2"*) echo "  got: $3"; bad "$1 (should not contain: $2)" ;; *) ok "$1" ;; esac
 }
-json() { curl -s -X "$1" "$APP$2" -H 'Content-Type: application/json' ${3:+-d "$3"}; }
+# Since the security day every API call needs a key: one fresh random key per run, only its hash goes to the app.
+KEY=$(openssl rand -hex 32)
+export FORGETOPS_API_KEYS="day1-admin:ADMIN+COMPANY+OPERATOR:$(printf %s "$KEY" | shasum -a 256 | cut -d' ' -f1)"
+json() { curl -s -X "$1" "$APP$2" -H 'Content-Type: application/json' -H "X-API-Key: $KEY" ${3:+-d "$3"}; }
 id_of() { sed -E 's/.*"id":"([0-9a-f-]{36})".*/\1/'; }
 
 echo "Started: $(date)"
@@ -110,7 +113,7 @@ RAW=$(json GET "/api/v1/subjects/$P/records/raw"); echo "  Raw bytes still in th
 expect "Encrypted bytes are still in the database, like in a backup" '"ciphertextBytes"' "$RAW"
 RAHUL_AFTER=$(json GET "/api/v1/subjects/$R/records"); echo "  Rahul after: $RAHUL_AFTER"
 expect "Rahul is untouched" "+91 91234 56789" "$RAHUL_AFTER"
-LATE=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$APP/api/v1/subjects/$P/records" -H 'Content-Type: application/json' -d '{"field":"name","value":"x","purpose":"support"}')
+LATE=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$APP/api/v1/subjects/$P/records" -H 'Content-Type: application/json' -H "X-API-Key: $KEY" -d '{"field":"name","value":"x","purpose":"support"}')
 expect "New data for a shredded person is refused (409)" "409" "$LATE"
 
 step "7/7 Saving your first commit"

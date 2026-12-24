@@ -1,6 +1,7 @@
 package com.forgetops.subject;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -11,10 +12,11 @@ public final class SubjectViews {
     private SubjectViews() {
     }
 
-    public record CreateSubjectRequest(@NotBlank String externalRef) {
+    public record CreateSubjectRequest(@NotBlank @Size(max = 100) String externalRef) {
     }
 
-    public record AddRecordRequest(@NotBlank String field, @NotBlank String value, @NotBlank String purpose) {
+    public record AddRecordRequest(@NotBlank @Size(max = 64) String field, @NotBlank @Size(max = 2000) String value,
+                                   @NotBlank @Size(max = 40) String purpose) {
     }
 
     public record RecordCreated(UUID recordId, UUID subjectId) {

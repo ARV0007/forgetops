@@ -5,6 +5,7 @@ import com.forgetops.counsel.CounselModel.LegalHold;
 import com.forgetops.counsel.CounselModel.Opinion;
 import com.forgetops.counsel.CounselModel.Policy;
 import com.forgetops.counsel.CounselModel.RequestKind;
+import com.forgetops.security.Caller;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -17,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.security.Principal;
 import java.util.List;
 import java.util.UUID;
 
@@ -34,10 +36,12 @@ public class CounselController {
     public record InterpretRequest(@NotBlank @Size(max = 4000) String text) {
     }
 
-    public record PlaceHold(List<String> stores, @NotBlank String caseRef, String reason, @NotBlank String placedBy) {
+    /** placedBy / by: optional since Day S; the caller is the one who places or releases (403 if they differ). */
+    public record PlaceHold(@Size(max = 50) List<@Size(max = 100) String> stores, @NotBlank @Size(max = 100) String caseRef,
+                            @Size(max = 500) String reason, @Size(max = 100) String placedBy) {
     }
 
-    public record Release(@NotBlank String by) {
+    public record Release(@Size(max = 100) String by) {
     }
 
     private final RequestInterpreter interpreter;
@@ -57,7 +61,7 @@ public class CounselController {
 
     @GetMapping("/api/v1/subjects/{id}/counsel")
     public Opinion opinion(@PathVariable("id") UUID subjectId, @RequestParam("kind") RequestKind kind,
-                           @RequestParam(value = "purposes", required = false) List<String> purposes) {
+                           @RequestParam(value = "purposes", required = false) @Size(max = 20) List<String> purposes) {
         return counsel.opinion(subjectId, kind, purposes);
     }
 
@@ -68,8 +72,9 @@ public class CounselController {
 
     @PostMapping("/api/v1/subjects/{id}/holds")
     @ResponseStatus(HttpStatus.CREATED)
-    public LegalHold place(@PathVariable("id") UUID subjectId, @Valid @RequestBody PlaceHold request) {
-        return holds.place(subjectId, request.stores(), request.caseRef(), request.reason(), request.placedBy());
+    public LegalHold place(@PathVariable("id") UUID subjectId, @Valid @RequestBody PlaceHold request, Principal caller) {
+        return holds.place(subjectId, request.stores(), request.caseRef(), request.reason(),
+                Caller.resolve(caller, request.placedBy(), "placedBy"));
     }
 
     @GetMapping("/api/v1/subjects/{id}/holds")
@@ -78,7 +83,8 @@ public class CounselController {
     }
 
     @PostMapping("/api/v1/holds/{holdId}/release")
-    public LegalHold release(@PathVariable("holdId") UUID holdId, @Valid @RequestBody Release request) {
-        return holds.release(holdId, request.by());
+    public LegalHold release(@PathVariable("holdId") UUID holdId, @RequestBody(required = false) @Valid Release request,
+                             Principal caller) {
+        return holds.release(holdId, Caller.resolve(caller, request == null ? null : request.by(), "by"));
     }
 }

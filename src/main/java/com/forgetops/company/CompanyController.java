@@ -5,8 +5,10 @@ import com.forgetops.company.SummaryService.SummaryResult;
 import com.forgetops.company.SupportAgent.ChatTurn;
 import com.forgetops.vector.VectorStore;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -47,7 +49,8 @@ public class CompanyController {
         this.traces = traces;
     }
 
-    public record ChatRequest(@NotBlank String customerRef, String conversationId, @NotBlank String message) {
+    public record ChatRequest(@NotBlank @Size(max = 100) String customerRef, @Size(max = 100) String conversationId,
+                              @NotBlank @Size(max = 4000) String message) {
     }
 
     @PostMapping("/chat")
@@ -66,12 +69,13 @@ public class CompanyController {
         return ResponseEntity.status(201).body(backups.backupVectors());
     }
 
-    public record InvoiceRequest(@NotBlank String customerRef, @NotBlank String orderRef,
-                                 @NotBlank String billingName, @Positive long amountPaise) {
+    public record InvoiceRequest(@NotBlank @Size(max = 100) String customerRef, @NotBlank @Size(max = 64) String orderRef,
+                                 @NotBlank @Size(max = 200) String billingName,
+                                 @Positive @Max(10_000_000_000L) long amountPaise) {
     }
 
-    public record ContactRequest(@NotBlank String customerRef, @NotBlank String channel,
-                                 @NotBlank String contact, @NotBlank String segment) {
+    public record ContactRequest(@NotBlank @Size(max = 100) String customerRef, @NotBlank @Size(max = 20) String channel,
+                                 @NotBlank @Size(max = 200) String contact, @NotBlank @Size(max = 64) String segment) {
     }
 
     /** Day 10: the shop issues an invoice (purpose "billing"). */
@@ -88,7 +92,7 @@ public class CompanyController {
 
     /** Day 10: who a campaign would reach today. */
     @GetMapping("/marketing/recipients")
-    public List<CompanyModel.MarketingContact> recipients(@RequestParam("segment") String segment) {
+    public List<CompanyModel.MarketingContact> recipients(@RequestParam("segment") @Size(max = 64) String segment) {
         return marketing.recipients(segment);
     }
 
@@ -99,7 +103,7 @@ public class CompanyController {
         out.put("vectorPoints", vectors.count(CompanyModel.COLLECTION));
         out.put("vectorSnapshots", vectors.listSnapshots(CompanyModel.COLLECTION).size());
         out.put("traceLines", traces.countLines());
-        out.put("traceFile", traces.file().toAbsolutePath().toString());
+        out.put("traceFile", traces.file().getFileName().toString());   // Day S: no server paths in responses
         return out;
     }
 }

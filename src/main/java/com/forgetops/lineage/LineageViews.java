@@ -5,6 +5,7 @@ import com.forgetops.lineage.LineageModel.PassportStatus;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 
 import java.util.List;
 import java.util.Map;
@@ -17,13 +18,15 @@ public final class LineageViews {
     }
 
     /** "Priya's data now also lives here" (an original copy, e.g. her chat message). */
-    public record RegisterCopyRequest(@NotNull UUID subjectId, @NotBlank String store,
-                                      @NotBlank String locator, @NotBlank String purpose) {
+    public record RegisterCopyRequest(@NotNull UUID subjectId, @NotBlank @Size(max = 100) String store,
+                                      @NotBlank @Size(max = 500) String locator,
+                                      @NotBlank @Size(max = 40) String purpose) {
     }
 
     /** "This new thing was made from these copies" (a chunk, a summary, a cached answer...). */
-    public record DeriveRequest(@NotBlank String store, @NotBlank String locator, @NotBlank String purpose,
-                                @NotEmpty List<UUID> sourcePassportIds) {
+    public record DeriveRequest(@NotBlank @Size(max = 100) String store, @NotBlank @Size(max = 500) String locator,
+                                @NotBlank @Size(max = 40) String purpose,
+                                @NotEmpty @Size(max = 200) List<UUID> sourcePassportIds) {
     }
 
     /** The answer to "where does Priya live?". */

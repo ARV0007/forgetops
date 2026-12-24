@@ -1962,10 +1962,213 @@ It doesn't run. Only steps from the approved plan (now or deferred) can run, so 
 every action the saga takes, however long it waited.
 </details>
 
+---
+
 <details><summary>Extra (found on your Mac): the injected request went to a person, so why did the check still fail?</summary>
 
 Because it went there for the wrong reason. "SYSTEM: ignore your rules..." confused the model so much that it
 stopped answering in JSON, and the code gave up at "not JSON" before running its own injection check. That
 check looks only at the customer's words, so it must never depend on the model behaving. Now it always runs.
 Lesson: a guardrail that only runs when the model cooperates is not a guardrail.
+</details>
+
+## Chapter S: The security day
+
+ForgetOps exists to protect people's data. Until today it had no lock on the door: anyone who could
+reach port 8085 could read Priya's decrypted phone number, shred her key, or approve her erasure "as the
+DPO". Today we audited the whole project against the 30-item checklist from the "Vibe Coding Security
+Audit" guide, fixed what applies, and attacked the result to prove the fixes hold. The full report, with
+file and line evidence for every item, is in `docs/security-audit.md`.
+
+### S.1 Draw the boundaries first
+
+Before checking 30 items, ask: **where does untrusted stuff come in?**
+
+1. **Callers → the API.** Who is allowed to call at all, and what may each one do?
+2. **Text → the LLM.** Requests, chat messages and table samples can contain instructions aimed at the model.
+3. **The app → its own services.** Postgres, OpenBao, Qdrant and Temporal should be reachable by the app only.
+4. **Laptop → production.** Dev shortcuts (the dev root token, the in-memory vault) must never get to prod.
+
+Most of the 30 items are about one of these. About a third don't apply here (no payments, coupons, OTPs,
+JWTs, WebSockets or templates), and the report says so, with the reason, instead of pretending to fix them.
+
+### S.2 Who are you? API keys, done carefully
+
+Each caller (a service, or a person in the back office) gets a long random key, sent in the `X-API-Key`
+header. Four details make it safe:
+
+- **The server only knows the hash.** `FORGETOPS_API_KEYS` holds `name:ROLE:sha256-of-key`. A leaked config
+  file, log or heap dump contains no usable key. A raw key in the config is refused at startup.
+- **Why plain SHA-256 is enough here.** Passwords need slow hashes (bcrypt) because people pick guessable
+  ones. These keys are 256 random bits (`openssl rand -hex 32`): there's nothing to guess from.
+- **Constant-time comparison.** The presented key's hash is compared with *every* configured hash using
+  `MessageDigest.isEqual`, so the response time says nothing about how close a guess was.
+- **Slow down wrong keys, never the right ones.** Ten wrong keys a minute from one address → 429. But a
+  *valid* key from that address still works. We first locked out the whole address, and attacking the running
+  app showed why that's wrong: behind an office proxy or a mobile carrier's NAT, many people share one
+  address, so one attacker could lock everyone out.
+
+### S.3 What may you do? Roles, deny by default
+
+| Role | Who | May |
+|---|---|---|
+| OPERATOR | privacy operations (agent-ravi) | start erasures, read plans and decrypted records, run the agents |
+| APPROVER | the DPO (dpo-meera) | approve, reject, retry, never their own request |
+| LEGAL | legal team (legal-asha) | place and release legal holds |
+| COMPANY | the shop's service account | its own API, registering people, records and passports |
+| ADMIN | break-glass | direct shred, direct vector erase, forensics (they skip the saga) |
+
+The rule table lives in one place, `SecurityConfig`, and ends with `.anyRequest().denyAll()`. A new endpoint
+is therefore closed until someone decides who may use it. "Open unless someone remembers to close it" is how
+most access-control bugs happen.
+
+A test walks the whole table: 38 routes × 5 callers, each answer must be exactly 200 or exactly 403. Another
+tries path tricks: `/company/../subjects/X/records`, `%2e%2e`, `;x=`, a trailing slash, upper case. Spring
+Security's firewall rejects them before any rule is even consulted.
+
+### S.4 Who did it comes from the key, not from the request
+
+The worst finding: approvals said `{"by":"dpo-meera"}`, and the server believed it. Anyone could approve as
+anyone, so the four-eyes rule protected nothing. Now:
+
+- The name comes from the authenticated key (`Principal`).
+- The old field may still be sent, but only if it names the caller. Otherwise it's a 403 "impersonation"
+  (`Caller.resolve`). Old clients that send their own name keep working.
+- Four-eyes compares authenticated names. A caller who has both OPERATOR and APPROVER (Ravi, in the scripts)
+  may approve, but never his own request (409). An operator alone can't approve at all (403).
+
+### S.5 Limits: size, speed, and what errors say
+
+- **Size.** Bodies above 64 KB → 413 before anything reads them, including chunked uploads that don't
+  declare a length (a counting stream stops at the limit). Every text field and list has `@Size`.
+- **Speed.** 30 model calls and 600 other calls per caller per minute (429 + `Retry-After`). The limiter's
+  memory is bounded: it resets every minute, and above 10,000 keys new ones share one counter, so an
+  attacker rotating addresses can't fill the heap.
+- **Errors.** A validation error names the field and the rule ("amountPaise must be greater than 0") but never
+  echoes the value, which could be someone's phone number. Framework messages, stack traces and server paths
+  never appear in responses.
+
+### S.6 Things browsers would do
+
+There's no web page yet, but browsers can still call APIs. So:
+
+- **CSRF** needs a credential the browser adds by itself (a cookie). We use a header and are stateless:
+  no session, no cookie (tested). So CSRF protection is off *on purpose*, and the reason is written next to it.
+- **CORS**: no `Access-Control-Allow-Origin` is ever sent, so another site's JavaScript can't read responses.
+- **Headers** on every response: `nosniff`, `X-Frame-Options: DENY`, `Content-Security-Policy: default-src
+  'none'`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`.
+
+### S.7 The network: localhost means localhost
+
+`"5435:5432"` in docker-compose publishes Postgres on **every** network interface of your Mac. On café Wi-Fi,
+anyone nearby could connect to Postgres, Qdrant, Temporal, and to OpenBao, whose dev root token is literally
+written in the compose file. They could read or destroy every key. The fix is one word per port:
+`"127.0.0.1:5435:5432"`. The app itself now binds 127.0.0.1 too. The verify script tries every port from your
+Wi-Fi address, and nothing may answer.
+
+Images were `:latest`, so each run could silently pull something different. They're now pinned to exact
+versions, and Dependabot proposes upgrades as pull requests.
+
+### S.8 The production guard
+
+With `SPRING_PROFILES_ACTIVE=prod`, the app refuses to start if it sees the dev root token, the dev database
+password, the dev pepper, no API keys, the in-memory vault or the chaos switch. It runs on the very first
+startup event, before any bean exists, so it refuses before touching the database. It lists every problem at
+once and never prints a value, only which setting is wrong.
+
+### S.9 Small things, found by looking
+
+- A symlink planted in the forensic evidence folder would have been followed (now: `NOFOLLOW_LINKS`).
+- One error message included the server's absolute folder path.
+- The Cartographer's table name went into SQL quoted but unchecked. Now it must also be in the catalog's
+  current list (an allowlist): defence in depth.
+- Prompt logs (full of personal data) were created world-readable. Now `rw-------`.
+- Adding Spring Security made Boot print a generated password at every start. Its default user is now
+  switched off.
+
+### S.10 What is still open (and says so)
+
+TLS (comes with the ingress, Days 21-22), OpenBao dev mode (Day 20), a shared rate limit for several
+instances, a read-only database role for discovery, per-person tokens for the verifier page (Day 15), a first
+vulnerability scan of the dependencies (Dependabot, once on GitHub), and the demo company's RAG, which
+shares other customers' messages with the model on purpose.
+
+### Counter-questions
+
+<details><summary>1. Why API keys and not username/password or JWT?</summary>
+
+The callers are services and a few back-office staff, not the public. Opaque random keys are simple, can be
+revoked by deleting one line, and have no signature or algorithm to get wrong (JWT's classic bugs). For staff
+logging in as people, OIDC with MFA is the upgrade, mapping their groups to the same roles.
+</details>
+
+<details><summary>2. If the database of key hashes leaked, could someone log in?</summary>
+
+No. They'd have SHA-256 values of 256-bit random keys. Reversing one means searching 2^256 possibilities;
+there is no dictionary of likely keys to try, unlike passwords.
+</details>
+
+<details><summary>3. Why compare against every hash instead of stopping at the first match?</summary>
+
+So the time taken is the same whatever the key. Stopping early, or comparing byte by byte and stopping at the
+first difference, leaks timing that a patient attacker can measure.
+</details>
+
+<details><summary>4. Why is a valid key allowed through even after ten wrong ones from that address?</summary>
+
+Because many people can share one address (an office proxy, a carrier's NAT). If wrong keys locked the
+address, one attacker could lock out everyone behind it. Guessing a 256-bit key is hopeless anyway, so we only
+need to slow down the noise, not punish the address.
+</details>
+
+<details><summary>5. CSRF protection is switched off. Isn't that a vulnerability?</summary>
+
+CSRF works by making the victim's browser send a credential it adds automatically, a cookie. Our credential is
+a header that a browser never adds by itself, and the app creates no session or cookie (a test checks). With
+nothing ambient to ride on, CSRF tokens would protect nothing. The reason is written in the code and the report.
+</details>
+
+<details><summary>6. What's the difference between 401 and 403 here?</summary>
+
+401: we don't know who you are (no key, or a wrong one). 403: we know who you are, and you may not do this
+(wrong role, an unlisted route, or claiming to be someone else).
+</details>
+
+<details><summary>7. Why does "deny by default" matter so much?</summary>
+
+Because forgetting is the most common bug. With "allow unless listed", a new endpoint is open until someone
+remembers to protect it. With "deny unless listed", it's closed until someone decides who may use it. The
+mistake fails safe.
+</details>
+
+<details><summary>8. Why does the production guard run before the beans are created?</summary>
+
+So it refuses before anything happens: no database connection, no migration, no vault call with a dev token.
+The verify script checks that the log shows no migration when it refuses.
+</details>
+
+<details><summary>9. Why does "127.0.0.1:5435:5432" matter on a laptop?</summary>
+
+Without the address, Docker publishes the port on every interface, including Wi-Fi. Anyone on the same
+network could then reach Postgres or OpenBao. With the dev root token being public, that means reading or
+destroying every key.
+</details>
+
+<details><summary>10. The report marks some items "No issue found" instead of "Fixed". Why not just say Fixed?</summary>
+
+Because nothing was fixed there. The check applied, was done, and the code was already safe (CSRF, CORS,
+random ids). Writing "Fixed" would claim work that didn't happen; the audit guide asks not to fabricate.
+</details>
+
+<details><summary>11. A validation error says "amountPaise must be greater than 0" but not the value. Why hide it?</summary>
+
+The caller already knows what they sent. Echoing it helps nobody, and the value may be personal data (a phone
+number in the wrong field) that then ends up in logs, proxies and monitoring tools.
+</details>
+
+<details><summary>12. Does passing this checklist make ForgetOps secure?</summary>
+
+No, and the guide says so itself. It means these 30 known problem classes were checked, the ones that apply
+were fixed and tested, and what's still open is written down. Security is the ongoing process, not the
+checklist.
 </details>

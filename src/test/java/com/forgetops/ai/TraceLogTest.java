@@ -48,6 +48,19 @@ class TraceLogTest {
         assertThat(Files.readString(log.file())).contains("I am Rahul").doesNotContain("Priya");
     }
 
+    /** Day S: prompt logs hold personal data: owner-only, also after a rewrite (redaction). */
+    @Test
+    void theLogFileIsReadableByItsOwnerOnly() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue(tmp.getFileSystem().supportedFileAttributeViews().contains("posix"));
+        TraceLog log = new TraceLog(tmp.resolve("private/traces.jsonl"));
+        String id = log.write("support-answer", "m", "cust-priya", List.of(Message.user("Call me on +91 98765 43210")), "ok");
+        assertThat(java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(log.file())))
+                .isEqualTo("rw-------");
+        log.redact(List.of(id), text -> text.replace("98765 43210", "[forgotten]"));
+        assertThat(java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(log.file())))
+                .isEqualTo("rw-------");
+    }
+
     @Test
     void textsReturnsTheReadableContentOfALine() {
         TraceLog log = new TraceLog(tmp.resolve("traces.jsonl"));

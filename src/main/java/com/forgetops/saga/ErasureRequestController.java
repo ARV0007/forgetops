@@ -3,8 +3,9 @@ package com.forgetops.saga;
 import com.forgetops.counsel.CounselModel.RequestKind;
 import com.forgetops.saga.ErasureModel.ErasureStatus;
 import com.forgetops.saga.ErasureModel.RetentionStatus;
+import com.forgetops.security.Caller;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.security.Principal;
 import java.util.List;
 import java.util.UUID;
 
@@ -38,16 +40,22 @@ public class ErasureRequestController {
         this.erasures = erasures;
     }
 
-    public record StartRequest(@NotBlank String requestedBy, String reason, RequestKind kind, List<String> purposes) {
+    /**
+     * requestedBy / by are optional since Day S: who asks or decides is the authenticated caller. If sent,
+     * they must name the caller (403 otherwise), so an old client that sends its own name keeps working.
+     */
+    public record StartRequest(@Size(max = 100) String requestedBy, @Size(max = 500) String reason, RequestKind kind,
+                               @Size(max = 20) List<@Size(max = 40) String> purposes) {
     }
 
-    public record Decision(@NotBlank String by, String reason) {
+    public record Decision(@Size(max = 100) String by, @Size(max = 500) String reason) {
     }
 
     @PostMapping
     public ResponseEntity<ErasureStatus> start(@PathVariable("id") UUID subjectId,
-                                               @Valid @RequestBody StartRequest request) {
-        return ResponseEntity.accepted().body(erasures.start(subjectId, request.requestedBy(), request.reason(),
+                                               @Valid @RequestBody StartRequest request, Principal caller) {
+        String requestedBy = Caller.resolve(caller, request.requestedBy(), "requestedBy");
+        return ResponseEntity.accepted().body(erasures.start(subjectId, requestedBy, request.reason(),
                 request.kind(), request.purposes()));
     }
 
@@ -62,17 +70,20 @@ public class ErasureRequestController {
     }
 
     @PostMapping("/approve")
-    public ErasureStatus approve(@PathVariable("id") UUID subjectId, @Valid @RequestBody Decision decision) {
-        return erasures.approve(subjectId, decision.by());
+    public ErasureStatus approve(@PathVariable("id") UUID subjectId, @Valid @RequestBody Decision decision,
+                                 Principal caller) {
+        return erasures.approve(subjectId, Caller.resolve(caller, decision.by(), "by"));
     }
 
     @PostMapping("/reject")
-    public ErasureStatus reject(@PathVariable("id") UUID subjectId, @Valid @RequestBody Decision decision) {
-        return erasures.reject(subjectId, decision.by(), decision.reason());
+    public ErasureStatus reject(@PathVariable("id") UUID subjectId, @Valid @RequestBody Decision decision,
+                                Principal caller) {
+        return erasures.reject(subjectId, Caller.resolve(caller, decision.by(), "by"), decision.reason());
     }
 
     @PostMapping("/retry")
-    public ErasureStatus retry(@PathVariable("id") UUID subjectId, @Valid @RequestBody Decision decision) {
-        return erasures.retry(subjectId, decision.by());
+    public ErasureStatus retry(@PathVariable("id") UUID subjectId, @Valid @RequestBody Decision decision,
+                               Principal caller) {
+        return erasures.retry(subjectId, Caller.resolve(caller, decision.by(), "by"));
     }
 }

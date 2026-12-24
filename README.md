@@ -35,6 +35,24 @@ in Docker, runs the tests, starts the app on http://localhost:8085 and proves cr
 | Qdrant   | 6343/6344 |
 | Temporal | 7235 (web UI: http://localhost:8235) |
 
+Everything listens on 127.0.0.1 only (this Mac), never on your Wi-Fi.
+
+### Calling the API yourself
+
+Every call needs an API key (the verify scripts make their own). Make one, give the app only its hash:
+
+```bash
+KEY=$(openssl rand -hex 32)                                    # keep this; it is the key
+HASH=$(printf %s "$KEY" | shasum -a 256 | cut -d' ' -f1)
+export FORGETOPS_API_KEYS="aman:OPERATOR+APPROVER+LEGAL+COMPANY:$HASH"   # name:ROLES:sha256
+java -jar target/forgetops-0.0.1-SNAPSHOT.jar &
+curl -H "X-API-Key: $KEY" http://localhost:8085/api/v1/stores
+```
+
+Roles: OPERATOR, APPROVER, LEGAL, COMPANY, ADMIN (see `security/SecurityConfig.java` for who may call what).
+In production (`SPRING_PROFILES_ACTIVE=prod`) the app refuses to start with any development secret.
+Security audit: [docs/security-audit.md](docs/security-audit.md).
+
 ## Status
 
 | Day | What | State |
@@ -49,7 +67,7 @@ in Docker, runs the tests, starts the app on http://localhost:8085 and proves cr
 | 8 | Tracer: rephrased mentions via embeddings + LLM judge with evidence guardrails | done |
 | 9 | Surgical edits: vector chunks repaired inside the rebuild, summaries edited line by line, follow-up judging, encrypted evidence locker, golden-question regression | done |
 | 10 | Counsel agent: policy as code, purpose withdrawal, legal holds, retention timers, marketing suppression | done |
-| S | Security day: 30-item audit and production hardening | next |
+| S | Security day: 30-item audit ([report](docs/security-audit.md)), API keys with roles, rate/size limits, prod guard, localhost-only services | done |
 | 11+ | See [docs/PLAN.md](docs/PLAN.md) | planned |
 
 ## Docs
@@ -58,6 +76,7 @@ in Docker, runs the tests, starts the app on http://localhost:8085 and proves cr
 - [docs/architecture.md](docs/architecture.md): how the pieces fit
 - [docs/UNDERSTANDING.md](docs/UNDERSTANDING.md): learn the project from scratch, chapter by chapter
 - [docs/notes.md](docs/notes.md) and [docs/WORKLOG.md](docs/WORKLOG.md): daily notes
+- [docs/security-audit.md](docs/security-audit.md): the 30-item security audit, with evidence and test results
 
 ## Stack (all free)
 

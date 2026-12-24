@@ -3,6 +3,7 @@ package com.forgetops.regression;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.Size;
 
 import java.util.List;
 
@@ -12,8 +13,9 @@ public final class GoldenModel {
     }
 
     /** A question whose answer must survive someone else's erasure. mustContain = facts that must stay. */
-    public record GoldenQuestion(@NotBlank String id, @NotBlank String customerRef, @NotBlank String question,
-                                 List<String> mustContain) {
+    public record GoldenQuestion(@NotBlank @Size(max = 64) String id, @NotBlank @Size(max = 100) String customerRef,
+                                 @NotBlank @Size(max = 500) String question,
+                                 @Size(max = 20) List<@Size(max = 200) String> mustContain) {
 
         public List<String> facts() {
             return mustContain == null ? List.of() : mustContain;
@@ -25,7 +27,8 @@ public final class GoldenModel {
      * compareTo the label of an earlier run to compare with (null = this IS the baseline: every
      *           question is asked twice, to learn whether the model answers repeatably on this machine)
      */
-    public record RunRequest(@NotBlank String label, String compareTo, @NotEmpty List<@Valid GoldenQuestion> questions) {
+    public record RunRequest(@NotBlank @Size(max = 64) String label, @Size(max = 64) String compareTo,
+                             @NotEmpty @Size(max = 50) List<@Valid GoldenQuestion> questions) {
     }
 
     /**

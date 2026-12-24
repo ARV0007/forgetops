@@ -85,3 +85,10 @@
 - Tests: 118 → 152, plus migration, boot and live checks in the workspace.
 - Verify script: scripts/day10-verify.command.
 - Next: the security day (the 30-item audit from the "Vibe Coding Security Audit" doc), then Day 11 (CAG rulebook + MCP server).
+
+## 2026-12-23 (Security day)
+- Audited ForgetOps against the 30-item "Vibe Coding Security Audit" checklist; report with file:line evidence in docs/security-audit.md.
+- Critical findings fixed: no authentication on any of 41 endpoints; four-eyes approval spoofable through a name in the request body. High: app and all Docker services listening on every network interface (OpenBao with its public dev token); no rate or size limits on LLM routes.
+- Built API-key authentication (hashes only) with roles and deny-by-default rules, identity from the caller, rate/size limits, security headers, a prod guard against dev secrets, localhost-only ports, pinned images, Dependabot, and small fixes (symlinks, server paths, SQL allowlist, log permissions).
+- Found by attacking the running app: an address-wide lockout would let one attacker lock out every caller behind a shared NAT; Boot printed a generated password at startup. Both fixed.
+- Tests: 152 → 173. Verify script: scripts/security-verify.command (run after day10-verify).

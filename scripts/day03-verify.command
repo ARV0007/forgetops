@@ -80,7 +80,7 @@ echo "$QD" | pj "'\n'.join('    qdrant point: ' + p['payload']['text'][:90] for 
 expect "Qdrant holds Priya's words" "MG Road" "$QD"
 echo "  Memory facts the agent saved about Priya:"
 docker compose exec -T postgres psql -U forgetops -d forgetops -t -c "select '    - ' || fact from company_agent_memory where customer_ref='$P';"
-curl -s "$APP/api/v1/subjects/$PID/lineage.mmd" > logs/priya-lineage-day03.mmd
+json GET "/api/v1/subjects/$PID/lineage.mmd" > logs/priya-lineage-day03.mmd
 ok "Lineage map saved to logs/priya-lineage-day03.mmd"
 
 step "8/9 Crypto-shred Priya: does it help with AI data?"

@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -129,8 +130,14 @@ public class CompanyDataSources implements LocationSource {
         return out;
     }
 
-    /** Table names come from the catalog, and are quoted anyway. */
+    /**
+     * Table names come from the catalog, and are quoted anyway. Day S: and the name must be one the catalog
+     * lists right now (an allowlist), so a name that reached here from anywhere else can't touch SQL.
+     */
     private List<Map<String, String>> rows(String table, int limit) {
+        if (!tables().contains(table) || FORGETOPS_TABLES.contains(table)) {
+            throw new IllegalArgumentException("Not a company table the Cartographer may read: " + table);
+        }
         String quoted = "\"" + table.replace("\"", "\"\"") + "\"";
         return jdbc.sql("select row_to_json(t)::text from " + quoted + " t limit " + limit)
                 .query(String.class).list().stream()
@@ -153,7 +160,8 @@ public class CompanyDataSources implements LocationSource {
             return List.of();
         }
         try (Stream<Path> walk = Files.walk(dataDir, 4)) {
-            return walk.filter(Files::isRegularFile)
+            // Day S: a symlink is not followed (it could point anywhere on the machine).
+            return walk.filter(p -> Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS))
                     .map(p -> p.toAbsolutePath().normalize())
                     .filter(p -> !p.startsWith(evidenceDir))
                     .filter(p -> FILE_TYPES.contains(extension(p)))
@@ -206,7 +214,7 @@ public class CompanyDataSources implements LocationSource {
     }
 
     private static List<String> readLines(Path file) {
-        if (!Files.isRegularFile(file)) {
+        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
             return List.of();
         }
         try {

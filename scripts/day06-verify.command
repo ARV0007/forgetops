@@ -130,7 +130,7 @@ same "Rahul's record readable" 1 "$(readable "$RID")"
 same "OpenBao has Rahul's key" 200 "$(bao_key "$RID")"
 same "Daily summaries (the old one was rebuilt, not just deleted)" 1 "$(psql_q 'select count(*) from company_summary')"
 same "Rahul's own message about order 4521 is untouched" 1 "$(psql_q "select count(*) from company_chat_message where role = 'customer' and content = '$RAHUL_MSG'")"
-curl -s "$APP/api/v1/subjects/$PID/lineage.mmd" > logs/priya-lineage-day06.mmd
+json GET "/api/v1/subjects/$PID/lineage.mmd" > logs/priya-lineage-day06.mmd
 ok "Priya's final lineage map saved to logs/priya-lineage-day06.mmd"
 echo "  Every step of the erasure: http://localhost:8235  (workflow erasure-$PID)"
 stop_app

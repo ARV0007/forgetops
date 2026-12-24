@@ -1,0 +1,311 @@
+# ForgetOps security audit (Day S, 23 Dec 2026)
+
+Audit of the whole codebase against the 30 categories of "The Ultimate Vibe Coding Security Audit Guide",
+run the way its master prompt describes: architecture and trust boundaries, detection with evidence,
+remediation plan, fixes, security regression tests, final report. Line numbers refer to the code after the
+fixes; "before" describes the Day 10 code.
+
+Status values: **Fixed**, **Pending**, **Not Applicable**, **Unverified** (the doc's four), plus
+**No issue found** for a check that applies, was examined, and needed no change.
+
+## 1. Architecture and trust boundaries
+
+```
+ back-office people / services            the protected company ("Dukaan Express")
+   (operator, DPO, legal, admin)             (its service account)
+              │  X-API-Key                               │  X-API-Key
+              ▼                                          ▼
+ ┌────────────────────────── ForgetOps (Spring Boot, 127.0.0.1:8085) ───────────────────────────┐
+ │ size limit → API key → rate limit → role rules (deny by default) → controllers → services    │
+ │ LLM (Ollama): reads requests, judges look-alikes, classifies tables. Never acts on its own:  │
+ │ guardrails + a human-approved plan decide.                                                   │
+ └───────┬──────────────┬──────────────┬───────────────┬────────────────────────────────────────┘
+         ▼              ▼              ▼               ▼
+     Postgres        OpenBao        Qdrant         Temporal          (all 127.0.0.1 only)
+  (records encrypted (one key per  (vectors)     (saga history:
+   per person)        person)                     ids and counts only)
+```
+
+Boundaries that matter:
+1. **Callers → API.** Nobody on the internet should reach it; callers are services and a few staff.
+2. **Request text → LLM.** Request text, chat messages and table samples are untrusted data that reach a model.
+3. **API → its own infrastructure.** Postgres, OpenBao, Qdrant, Temporal must only be reachable by the app.
+4. **Dev → prod.** Development shortcuts (dev tokens, in-memory vault, chaos switch) must never reach production.
+
+## 2. Summary
+
+| No. | Category | Severity (before) | Status |
+|----|----------|-------------------|--------|
+| 1 | Broken Access Control | **Critical** | Fixed |
+| 2 | IDOR / BOLA | Medium | Fixed (role scoping); Pending (per-person access, Day 15) |
+| 3 | Exposed API Keys | Medium | Fixed |
+| 4 | Price Manipulation | n/a | Not Applicable |
+| 5 | Negative Quantity Exploit | Low | No issue found (hardened) |
+| 6 | Fake Payment | n/a | Not Applicable |
+| 7 | Coupon & Reward Abuse | n/a | Not Applicable |
+| 8 | Privilege Escalation | **Critical** | Fixed |
+| 9 | Authentication & OTP Bypass | High | Fixed (API keys); OTP Not Applicable |
+| 10 | Prompt Injection | Medium | Fixed (ForgetOps); Pending (demo company's RAG, by design) |
+| 11 | Cross-Site Scripting | Low | Not Applicable (no UI yet); headers added |
+| 12 | Malicious File Upload | Low | Fixed (no uploads; symlinks) |
+| 13 | Environment Variable Exposure | Medium | Fixed |
+| 14 | SQL / NoSQL Injection | Low | Fixed (defence in depth) |
+| 15 | JWT Vulnerabilities | n/a | Not Applicable |
+| 16 | Rate Limit Bypass & DoS | High | Fixed (per instance); Pending (shared limit for several instances) |
+| 17 | Row-Level Security Bypass | Low | Not Applicable (single tenant); Pending (read-only DB role) |
+| 18 | Predictable Security Tokens | n/a | No issue found |
+| 19 | Cross-Site Request Forgery | n/a | No issue found (stateless, no cookies) |
+| 20 | CORS Misconfiguration | n/a | No issue found (closed, tested) |
+| 21 | Server-Side Request Forgery | n/a | No issue found |
+| 22 | Insecure Session Management | n/a | Not Applicable (stateless, tested) |
+| 23 | OAuth / SSO Vulnerabilities | n/a | Not Applicable |
+| 24 | Prototype Pollution | n/a | Not Applicable (Java); Java equivalents checked |
+| 25 | Regular Expression DoS | Low | Fixed (input limits) |
+| 26 | WebSocket Hijacking | n/a | Not Applicable |
+| 27 | Server-Side Template Injection | n/a | Not Applicable |
+| 28 | Dependency Vulnerabilities | Medium | Fixed (pinning, Dependabot); Unverified (no scan run yet) |
+| 29 | Mass Assignment | Low | No issue found (identity part: see 8) |
+| 30 | Security Misconfiguration | **High** | Fixed; Pending (TLS, OpenBao dev mode) |
+
+## 3. Findings in detail
+
+### 1. Broken Access Control
+| Field | |
+|---|---|
+| Vulnerability | No authentication or authorization on any endpoint |
+| Severity | Critical |
+| Affected File | Before: every `*Controller.java` (41 routes), no security dependency in `pom.xml`. After: `security/SecurityConfig.java:89-132` |
+| Description | Anyone who could reach port 8085 could register people, read decrypted personal records, shred keys, approve erasures and release legal holds. |
+| Evidence | Day 10 `pom.xml` had no Spring Security; `grep -r PreAuthorize\|SecurityFilterChain src` returned nothing; `curl /api/v1/subjects` answered 200 without credentials. |
+| Impact | Full read and destroy access to everyone's data, including making erasures happen without approval. |
+| Recommended Fix | Server-side authentication per caller and role-based authorization, deny by default. |
+| Fix | Spring Security 7.1.1. Per-caller API keys in `X-API-Key`; only their SHA-256 is configured (`FORGETOPS_API_KEYS`, `ApiKeyRegistry.java:71`). Roles OPERATOR, APPROVER, LEGAL, COMPANY, ADMIN, assigned in config. Every route is listed with its roles; anything not listed is `denyAll()` (`SecurityConfig.java:132`), including actuator internals. Health stays open and shows only UP/DOWN. |
+| Test Result | `AccessControlTest`: all 38 routes refuse a missing key (401); a 38 routes × 5 callers matrix gets exactly the expected 200/403; unlisted routes 403 even for the admin; path tricks (`..`, `%2e%2e`, `;`, trailing slash, upper case) never reach a protected route. `security-verify.command` step 7 repeats this against the running app. |
+| Status | Fixed |
+
+### 2. IDOR / BOLA
+| Field | |
+|---|---|
+| Vulnerability | Object identifiers in paths with no access scoping |
+| Severity | Medium |
+| Affected File | `SecurityConfig.java:95-128`; `subject/SubjectController.java` (records), `counsel/CounselController.java` (holds) |
+| Description | ForgetOps is a back office: an operator legitimately acts on *any* person, so ownership is not per caller. The real object-level risk was that every caller could read every object type, e.g. the company's service account reading decrypted personal records or releasing holds. |
+| Evidence | Before: `GET /api/v1/subjects/{id}/records` returned plaintext to anyone. |
+| Impact | Cross-role data access (the protected company reading what only privacy operations should). |
+| Recommended Fix | Object-level authorization by role; per-person access when people use the API themselves. |
+| Fix | Decrypted records, raw records and LLM look-alike searches: OPERATOR only. Holds: LEGAL. Approvals: APPROVER. The company account reaches only its own API and the registration endpoints. |
+| Test Result | `AccessControlTest.everyRoleReachesExactlyItsOwnRoutes`; verify step 7 ("The company can't read decrypted records" 403). |
+| Status | Fixed. **Pending:** when people check their own receipts (Day 15), each will need a token scoped to their own subject id. |
+
+### 3. Exposed API Keys
+| Field | |
+|---|---|
+| Vulnerability | Secrets in configuration |
+| Severity | Medium |
+| Affected File | `application.yml:21,51,66`; `docker-compose.yml:37` |
+| Description | There is no frontend bundle, and no secret is hardcoded in Java. But the dev OpenBao root token, the dev DB password and the dev suppression pepper are config defaults, with nothing stopping production from using them. |
+| Evidence | `openbao-token: ${OPENBAO_TOKEN:forgetops-dev-root}`; `password: forgetops`; `suppression-pepper: ${...:dev-only-...}`. |
+| Impact | A production deploy that forgets one environment variable would run with a publicly known secret. |
+| Recommended Fix | Keep secrets out of code; refuse dev secrets in production; never configure raw API keys. |
+| Fix | `ProductionSafetyCheck` (`security/ProductionSafetyCheck.java:49`), run on the first startup event (`ForgetOpsApplication.java:19`): with the prod profile the app refuses to start on any dev token, password or pepper, an empty key list, the in-memory vault, or the chaos switch. It lists every problem and never prints a value. `application-prod.yml` has no defaults for secrets. API keys are configured only as SHA-256 hashes; a raw key in the config is rejected (`ApiKeyRegistry.java:71`). |
+| Test Result | `SecurityPartsTest.theProdProfileRefusesEveryDevShortcutAndNamesNoValues`, `aMistakeInTheKeyConfigStopsTheAppWithoutPrintingAnySecret`. Run live in the workspace: exit 1, five problems listed, no secret value in the log, no database migration attempted. Verify step 12 repeats it on the Mac. |
+| Status | Fixed. **Rotation:** the dev values are public by design and were never real secrets; nothing needs rotating. |
+
+### 5. Negative Quantity Exploit
+| Field | |
+|---|---|
+| Vulnerability | Negative or absurd amounts |
+| Severity | Low |
+| Affected File | `company/CompanyController.java:72`, `company/BillingService.java:31`, `V7__counsel.sql:10` |
+| Description | The only amount is an invoice total in paise. |
+| Evidence | Already checked three times on Day 10 (API `@Positive`, service, DB `check (amount_paise > 0)`). |
+| Fix | Added an upper bound (`@Max`) and length limits on every invoice field. |
+| Test Result | Live: `-5` → 400 "amountPaise must be greater than 0"; `Sql10` check: a 0 amount is refused by the database. |
+| Status | No issue found (hardened) |
+
+### 8. Privilege Escalation
+| Field | |
+|---|---|
+| Vulnerability | Spoofable identity; four-eyes bypass; break-glass tools open to all |
+| Severity | Critical |
+| Affected File | Before: `saga/ErasureRequestController.java:41-45` (`requestedBy`, `by` from the body), `counsel/CounselController.java` (`placedBy`, `by`). After: `security/Caller.java:24`, `ErasureRequestController.java:57,75`, `CounselController.java:77` |
+| Description | Who requested, approved, placed or released was a name typed into the request. Anyone could approve "as dpo-meera", so four-eyes protected nothing. `POST /subjects/{id}/shred` (destroy a key immediately, no plan, no approval) was open to everyone. |
+| Evidence | `{"by":"dpo-meera"}` was accepted from any caller; the only check compared two client-supplied strings. |
+| Impact | One person could erase anyone with no second person involved, or shred keys outright. |
+| Recommended Fix | Roles assigned server-side only; identity from authentication; privileged actions restricted. |
+| Fix | The caller's name comes from its API key. The old body fields are optional; if sent, they must name the caller, otherwise 403 (`Caller.resolve`). Four-eyes compares authenticated callers (`ErasureService.java:91`). Only APPROVER may approve; a caller with both roles still can't approve their own request. Direct shred, direct vector erase and forensics are ADMIN only. Roles can't be set through any API. |
+| Test Result | `AccessControlTest.theApproverIsWhoeverTheKeyBelongsToNotWhatTheBodySays`; verify step 8: claiming to be Meera → 403, operator-only approving → 403, approving one's own request → 409, Meera approving "as Ravi" → 403, Meera's approval recorded as Meera. |
+| Status | Fixed |
+
+### 9. Authentication & OTP Bypass
+| Field | |
+|---|---|
+| Vulnerability | Brute force and timing on API keys |
+| Severity | High (once keys exist) |
+| Affected File | `security/ApiKeyRegistry.java:87-94`, `security/ApiKeyAuthenticationFilter.java:55` |
+| Description | There are no logins or OTPs. Keys are 256-bit random values (`openssl rand -hex 32`), so guessing is infeasible; the risks are timing leaks and floods of guesses. |
+| Fix | Every configured hash is compared, in constant time (`MessageDigest.isEqual`). Keys shorter than 32 characters are rejected before any comparison. Wrong keys are limited to 10 per minute per address (429 after that). **A valid key is never locked out**: attacking the running app showed that an address-wide lockout would let one attacker behind a shared NAT or proxy lock out every real caller, so only wrong keys are slowed down. |
+| Test Result | `AccessControlTest.wrongKeysAreRefusedAndTooManyFromOneAddressAreBlocked`, `SecurityPartsTest.onlyTheHashIsConfiguredAndTheKeyFindsItsCaller`; live: 10 × 401, then 429, real key 200. |
+| Status | Fixed. OTP / 2FA: Not Applicable (no human logins; OIDC with MFA is the upgrade path). |
+
+### 10. Prompt Injection
+| Field | |
+|---|---|
+| Vulnerability | Untrusted text reaching LLMs |
+| Severity | Medium |
+| Affected File | `counsel/RequestInterpreter.java:38,41,105`; `cartographer/Classifier.java:28`; `tracer/ParaphraseJudge.java:30,153`; `company/SupportAgent.java:47,121` |
+| Description | Four places send untrusted text to a model: the request interpreter, the Tracer's judge, the Cartographer's classifier, and the demo company's support bot (RAG). |
+| Evidence and controls | No model has tools or can act on its own. Every output is schema-constrained JSON, checked by code. **Interpreter:** fixed vocabulary, quote must be in the request, instruction-like text flagged, NEEDS_HUMAN on doubt, and a human approves every plan. **Judge:** every quoted phrase must exist in the copy and carry one of her anchors (a judge "blaming Anjali" without her details is overruled). **Classifier:** regex findings can only add to the model's verdict, never be removed by it. |
+| Remaining | **Demo company:** its RAG retrieves other customers' messages into the prompt, and on Day 9 the bot gave Anjali Priya's phone number. That's a real LLM data-leak pattern (sensitive information disclosure). It is kept on purpose, because spreading data is what ForgetOps exists to clean up. A real shop should retrieve only the asking customer's own history. A table whose only personal data is names (no phones or e-mails) could be talked out of by an injected sample row. |
+| Test Result | `RequestInterpreterTest` (7, incl. `anInjectedInstructionIsFlaggedEvenWhenTheModelFallsForIt`), `TracerTest.aJudgeThatBlamesAnjaliWithoutAnyDetailOfPriyaIsOverruled`, `ClassifierTest`; Day 10 verify: the injected request goes to a human. |
+| Status | Fixed (ForgetOps). Pending (demo company RAG scoping: by design). |
+
+### 11. Cross-Site Scripting
+| Field | |
+|---|---|
+| Vulnerability | Untrusted content rendered in a browser |
+| Severity | Low |
+| Affected File | `security/SecurityConfig.java:75-79`; `lineage/LineageController.java` (Mermaid as text/plain) |
+| Description | There is no HTML front end yet; the API returns JSON and one text/plain Mermaid map that includes locators. |
+| Fix | Every response carries `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, `X-Content-Type-Options: nosniff` and `X-Frame-Options: DENY`, so a response can't run as a page. |
+| Test Result | `AccessControlTest.everyResponseCarriesStrictHeadersAndNoSessionCookie`; verify step 11. |
+| Status | Not Applicable (no UI). The verifier page (Day 15) and demo UI (Day 24) need output encoding and their own CSP. |
+
+### 12. Malicious File Upload
+| Field | |
+|---|---|
+| Vulnerability | Reading files the caller shouldn't control |
+| Severity | Low |
+| Affected File | `forensics/GhostScanner.java:32,59,72`; `cartographer/CompanyDataSources.java:164` |
+| Description | No endpoint accepts uploads. Two features read server folders: the forensic scanner (folder name from the request) and the Cartographer (the company's data folder). Both already refused names outside their folder. But a symlink planted inside would have been followed, and one error message revealed the server's absolute path. |
+| Fix | Symlinks are no longer followed (`LinkOption.NOFOLLOW_LINKS`); the error no longer includes a path; the forensic endpoint is ADMIN only; the name pattern is `[a-z0-9][a-z0-9-]{0,40}`. |
+| Test Result | `GhostScannerTest.aSymlinkInTheEvidenceFolderIsNotFollowed` (a link to a "secret" file is not read; no path in the error), `refusesToReadOutsideTheEvidenceFolder`. |
+| Status | Fixed |
+
+### 13. Environment Variable Exposure
+| Field | |
+|---|---|
+| Vulnerability | Secrets in logs, git or responses |
+| Severity | Medium |
+| Affected File | `ForgetOpsApplication.java:13`; `.gitignore`; `company/CompanyController.java:106`; `ai/TraceLog.java:228` |
+| Description | Adding Spring Security made Boot print a generated password at every start (caught on the first boot). `/company/state` returned the trace file's absolute path. Prompt logs (personal data by nature) were created world-readable. |
+| Fix | The default user is excluded (no generated password). API keys are only ever hashes, and the verify script creates fresh random keys per run that never touch disk. The response gives only the file name. Prompt logs are created `rw-------`. `.env`, `data/`, `logs/` are git-ignored. |
+| Test Result | `TraceLogTest.theLogFileIsReadableByItsOwnerOnly`; verify step 12: no key in any log, no generated password, no `.env` ever committed, the prompt log is `-rw-------`. |
+| Status | Fixed. When the repo is on GitHub, turn on secret scanning with push protection (free for public repositories). |
+
+### 14. SQL / NoSQL Injection
+| Field | |
+|---|---|
+| Vulnerability | SQL built from strings |
+| Severity | Low |
+| Affected File | `cartographer/CompanyDataSources.java:139`; `company/CompanyRepository.java:328` |
+| Description | All queries use bound parameters, except two identifiers that can't be parameters: the Cartographer's table name (from Postgres' own catalog, quoted) and a count over a fixed internal list. Arrays are passed as bound literals with tested escaping. Qdrant filters are built as maps, not strings. |
+| Fix | Defence in depth: the Cartographer reads a table only if the catalog lists it at that moment and it's not one of ForgetOps' own tables (an allowlist). |
+| Test Result | Against real Postgres 16: system tables, ForgetOps' own tables, `x"; drop table company_invoice; --` and `information_schema.tables` are all refused; the table survives. Day 9 `SqlCheck`: quotes, commas and backslashes round-trip in array literals. |
+| Status | Fixed (defence in depth) |
+
+### 16. Rate Limit Bypass & DoS
+| Field | |
+|---|---|
+| Vulnerability | Unlimited requests and unbounded input |
+| Severity | High |
+| Affected File | `security/RateLimitFilter.java:23`, `security/RateLimiter.java:15`, `security/RequestSizeFilter.java:38`; `@Size` on every request record; `application.yml:7-11` |
+| Description | LLM calls take seconds each, and there was no limit on calls or on input size. One field had `@Size`; a multi-MB chat message would have gone to the model and through every regex. |
+| Fix | Per-caller budgets (30 model calls and 600 other calls a minute by default), 429 with `Retry-After`. Bodies above 64 KB → 413, including chunked bodies with no declared length. Length limits on every text field and list. Tomcat connection timeout 20 s. Limiter memory is bounded (reset per minute, at most 10,000 keys). |
+| Test Result | `AccessControlTest.modelCallsHaveTheirOwnSmallBudget`, `aBodyAboveTheLimitIsRefusedBeforeAnyoneReadsIt`; `SecurityPartsTest.anOversizedBodyWithoutADeclaredLengthIsCutOffWhileReading`, `countsResetEveryMinuteAndMemoryStaysBounded`. Live: the 31st model call → 429; 70 KB → 413; 4,001 characters → 400 naming the field. |
+| Status | Fixed (per instance). **Pending:** with several instances, the limit needs a shared store (Redis), and the reverse proxy must be the trusted source of client addresses (`server.forward-headers-strategy=native` in prod). |
+
+### 17. Row-Level Security Bypass
+| Status | Not Applicable as RLS: one tenant, and no end-user queries. **Pending (least privilege):** the app connects as the schema owner, and the Cartographer's discovery should use a separate read-only role (cloud setup, Days 20-21). |
+|---|---|
+
+### 25. Regular Expression DoS
+| Field | |
+|---|---|
+| Affected File | `surgeon/NeedleFinder.java:46-47`, `counsel/RequestInterpreter.java:41`, `tracer/*.java`, `vector/QdrantVectorStore.java:38` |
+| Description | All patterns were reviewed. None has nested ambiguous quantifiers. The e-mail pattern's `find()` is quadratic on a long run of word characters with no `@`, which only matters for very large inputs. |
+| Fix | Input caps (4,000 characters for messages and requests, 64 KB bodies) bound every regex's input. |
+| Status | Fixed (input limits) |
+
+### 28. Dependency Vulnerabilities
+| Field | |
+|---|---|
+| Affected File | `docker-compose.yml:36,45,56`; `.github/dependabot.yml`; `pom.xml` |
+| Description | Three images were on `:latest` (OpenBao, Qdrant, Temporal), so every run could silently pull a different, or compromised, image. Java dependencies are managed by Spring Boot 4.1.1 (current), Temporal 1.42.0, SnakeYAML 2.6. |
+| Fix | Images pinned (OpenBao 2.7.4, Qdrant v1.20.4, Temporal 1.10.0; Postgres 17). Dependabot weekly for Maven, Docker Compose and GitHub Actions. Spring Security 7.1.1 came from the local Maven cache, version-managed by Boot. |
+| Test Result | Verify step 6: no `:latest` image. |
+| Status | Fixed (pinning, update automation). **Unverified:** no vulnerability scan has run. The build environment can't reach a vulnerability database. Dependabot alerts start once the repository is on GitHub; `./mvnw org.owasp:dependency-check-maven:check` works on the Mac. |
+
+### 30. Security Misconfiguration
+| Field | |
+|---|---|
+| Vulnerability | Services and the app listening on every network interface |
+| Severity | High |
+| Affected File | `docker-compose.yml:23-60`; `application.yml:7-11,32`; `application-prod.yml` |
+| Description | Ports published as `"5435:5432"` listen on all interfaces. On café or hostel Wi-Fi, anyone nearby could reach Postgres, Qdrant, Temporal's UI and OpenBao, whose dev root token is public, and so read or destroy every key. The app itself also listened on all interfaces with no authentication. |
+| Fix | Every port is published on `127.0.0.1`. The app binds `127.0.0.1` in dev; containers (prod profile) bind `0.0.0.0` behind an ingress. Error responses never include messages from the framework, stack traces or bindings. Health shows no details. Only health and info are exposed. Security headers on every response. The prod guard (item 3). |
+| Test Result | Verify step 6: the app and all four services answer only on 127.0.0.1, and nothing answers on the Mac's Wi-Fi address. Live in the workspace: bound to 127.0.0.1. |
+| Status | Fixed. **Pending:** TLS is terminated at the ingress (Days 21-22); OpenBao still runs in dev mode (persistent, sealed OpenBao on Day 20). |
+
+### Items that don't apply, or needed no change
+
+| No. | Category | Why |
+|---|---|---|
+| 4 | Price Manipulation | No checkout or pricing. The demo company's invoice endpoint records an invoice from the shop's own service account (COMPANY role); a customer never sends a price. |
+| 6 | Fake Payment | No payments. |
+| 7 | Coupon & Reward Abuse | No coupons or rewards. |
+| 15 | JWT | No JWTs: opaque API keys. If OIDC is added, verify signature, `iss`, `aud`, `exp` with an algorithm allowlist. |
+| 18 | Predictable Tokens | Every id is a random UUIDv4 (`UUID.randomUUID`, SecureRandom); no `Random` or `Math.random` in main code; keys come from `openssl rand -hex 32`; the suppression list uses HMAC-SHA256 with a secret pepper. |
+| 19 | CSRF | Credentials travel in a custom header, never in cookies, and the app is stateless, so a browser on another site has no ambient credential to send. CSRF protection is off on purpose (`SecurityConfig.java:68`), and tests prove no cookie or session is ever created. No GET endpoint changes state. |
+| 20 | CORS | No CORS configuration: no `Access-Control-Allow-Origin` is ever sent (tested with an `evil.example` preflight and request). |
+| 21 | SSRF | No endpoint takes a URL. Outbound targets (Ollama, Qdrant, OpenBao, Temporal) come only from configuration. |
+| 22 | Sessions | `SessionCreationPolicy.STATELESS`; no session, no cookie (tested). |
+| 23 | OAuth / SSO | None yet. For people (not services), OIDC with PKCE via Keycloak is the upgrade path. |
+| 24 | Prototype Pollution | JavaScript-only. Java's equivalents were checked: Jackson default typing is never enabled, and the policy YAML uses SnakeYAML's `SafeConstructor` (`PolicyLoader.java:55`) and rejects unknown keys. |
+| 26 | WebSocket | None. |
+| 27 | SSTI | No template engine. Prompts are built with `String.formatted`; their risk is prompt injection (item 10). |
+| 29 | Mass Assignment | Every request body is a record with explicit fields. No endpoint binds to a database row. Passport status or kind, roles and erasure states can't be set through the API. The identity fields were the one real case (item 8). |
+
+## 4. Modified and new files
+
+- New: `security/` (`SecurityConfig`, `ApiKeyRegistry`, `ApiKeyAuthenticationFilter`, `RateLimitFilter`, `RateLimiter`, `RequestSizeFilter`, `Problems`, `Caller`, `Role`, `SecurityProperties`, `ProductionSafetyCheck`), `application-prod.yml`, `.github/dependabot.yml`, `scripts/security-verify.command`, this report.
+- Changed: `ForgetOpsApplication`, `ErasureRequestController`, `CounselController`, `ApiExceptionHandler`, request records (`CompanyController`, `ForensicsController`, `ErasureController`, `GoldenModel`, `SubjectViews`, `LineageViews`), `CompanyDataSources`, `GhostScanner`, `TraceLog`, `application.yml`, `docker-compose.yml`, `pom.xml`, `scripts/_common.sh`, `scripts/day01-verify.command`, `scripts/day02/03/06-verify.command` (raw curl → authenticated helper).
+
+## 5. Test results
+
+- Unit tests: 152 → **173**, all passing in the workspace (AccessControlTest 11, SecurityPartsTest 8, GhostScannerTest +1, TraceLogTest +1).
+- Live in the workspace against the running app, on real Postgres and Qdrant: 401 without a key or with a wrong one; 403 for wrong roles, impersonation and unlisted routes; 409 for approving one's own request; 413 for 70 KB; 400 without echo; wrong-key lockout after 10 with real keys unaffected; the 31st model call → 429; all headers present; no CORS; bound to 127.0.0.1; prod guard refusing with five problems and no values.
+- On the Mac: `scripts/security-verify.command` (12 steps). _Result recorded in WORKLOG when run._
+
+## 6. Pre-deployment checklist
+
+| Item | State |
+|---|---|
+| All API endpoints have appropriate authorization | ✅ deny by default, role table tested |
+| Resource ownership is validated | ✅ by role; ⏳ per-person tokens for Day 15 |
+| No confidential API keys are exposed | ✅ hashes only; dev secrets refused in prod |
+| Prices and payments are verified server-side | n/a |
+| Authentication and OTP systems are secured | ✅ API keys (constant time, limited); OTP n/a |
+| User inputs are validated on the backend | ✅ every field, body size |
+| Database queries are protected against injection | ✅ |
+| File uploads are securely handled | n/a (no uploads); folder reads hardened |
+| JWT and session security is implemented | n/a (no JWT, stateless) |
+| Rate limiting and resource protection are enabled | ✅ per instance; ⏳ shared limit when scaled out |
+| Database access policies are verified | ⏳ read-only role for discovery (Days 20-21) |
+| AI tools have restricted permissions | ✅ no tools; guardrails; human approval |
+| Dependencies are scanned for vulnerabilities | ⏳ Dependabot configured, first scan when pushed |
+| Production configurations are hardened | ✅ guard, headers, localhost binding; ⏳ TLS, persistent OpenBao |
+| Security regression tests have passed | ✅ workspace; Mac run pending |
+
+## 7. Remaining risks and deployment recommendations
+
+1. **TLS.** API keys travel in a header; outside localhost, only behind HTTPS (ingress on Days 21-22).
+2. **OpenBao dev mode** loses all keys on restart and uses a root token. Day 20: persistent storage, auto-unseal, a token scoped to the Transit engine.
+3. **API keys for people.** Keys are right for services. For staff, use OIDC (Keycloak) with MFA, mapping groups to the same roles.
+4. **Key rotation.** Add a second hash for a caller, roll the client over, remove the old one. Two hashes per caller aren't supported yet.
+5. **Several instances.** Move rate limits to a shared store, and set the proxy as the only trusted source of client addresses.
+6. **Least-privilege database roles** for the app and for discovery.
+7. **Demo company RAG** shares other customers' messages with the model (item 10): by design here, never in a real shop.
+
+The doc's own caveat applies: completing this checklist does not guarantee complete security. Every fix
+above was tested, but only what is listed as tested has been.

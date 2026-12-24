@@ -210,3 +210,45 @@ name ForgetOps (max 1 star); kept it anyway for the category feel.
 - Records with extra convenience constructors still deserialize in Temporal (Jackson 2.21 picks the canonical one), and Day-5 payloads without `kind` read as full erasures (`kindOrDefault`).
 - "Day 11's Adversary" in the Day 8/9 scripts and docs was wrong: the plan has the Adversary on Day 12. Fixed.
 - **Found on the Mac: an injection can knock the model out of JSON.** "SYSTEM: ignore your rules..." made qwen2.5 stop answering in JSON, and the interpreter gave up before its own injection check. The result was still NEEDS_HUMAN, but for the wrong reason. Checks on the request itself now run whatever the model returns (and a reply of `null` no longer crashes).
+
+## Day S (23 Dec 2026): security audit and hardening
+
+Audit against the 30 items of the "Vibe Coding Security Audit" guide; full report with evidence in
+`docs/security-audit.md`.
+
+**Built**
+- `security` package. Spring Security 7.1.1 (taken from the Mac's Maven cache; free, version-managed by Boot 4.1.1).
+  - Per-caller API keys in `X-API-Key`. Only their SHA-256 is configured (`FORGETOPS_API_KEYS`); constant-time lookup over every hash.
+  - Roles OPERATOR / APPROVER / LEGAL / COMPANY / ADMIN in one rule table ending in `denyAll()`. Stateless; CSRF off on purpose (no cookies); CORS closed; strict headers; JSON problem responses for 401/403/413/429.
+- Identity from the key (`Caller.resolve`). The old `requestedBy` / `by` / `placedBy` fields must name the caller or get a 403. Four-eyes compares authenticated callers.
+- Limits:
+  - per-caller rate limits (30 model calls, 600 other calls a minute)
+  - wrong keys limited per address, valid keys never blocked
+  - 64 KB bodies, chunked included
+  - `@Size` on every request field
+  - errors name the field but never echo the value
+- `ProductionSafetyCheck` on the first startup event: the prod profile refuses dev secrets, empty keys, the in-memory vault and the chaos switch. `application-prod.yml`.
+- Infra and housekeeping:
+  - the app binds 127.0.0.1 in dev, and Docker ports are published on 127.0.0.1
+  - images pinned (OpenBao 2.7.4, Qdrant v1.20.4, Temporal 1.10.0)
+  - Dependabot for Maven, Docker Compose and GitHub Actions
+- Small fixes:
+  - symlinks not followed
+  - no server paths in responses
+  - SQL table-name allowlist in the Cartographer
+  - prompt logs `rw-------`
+  - Boot's default user (and its logged password) switched off
+- Scripts: `_common.sh` makes fresh random keys per run and picks the caller per route (or the one the body names); Day 1/2/3/6 scripts updated. New `scripts/security-verify.command` attacks the running app.
+- Tests: 152 → 173 (AccessControlTest 11 incl. a 38 × 5 route-role matrix and path tricks, SecurityPartsTest 8, GhostScannerTest +1, TraceLogTest +1).
+
+**Gotchas**
+- **macOS bash 3.2 split a test body in two.** Two `$( )` levels deep, `{...,...}` inside double quotes gets brace-expanded by the old bash macOS ships (newer bash leaves it alone), so the 4,001-character test sent broken JSON. The body is now built on its own line, with the Python in single quotes. Braces inside single quotes were already proven safe on the Mac (Day 10).
+- Maven Central is blocked from Claude's workspace, but the Mac's `~/.m2` already had Spring Security 7.1.1 and the Boot 4.1.1 starters: copied read-only for compiling and testing here.
+- Adding Spring Security made Boot log "Using generated security password" at every start (a secret in a log). Excluded `UserDetailsServiceAutoConfiguration`.
+- First version of the wrong-key lockout blocked the whole address, valid keys included. Attacking the running app showed that behind a shared NAT/proxy, one attacker could lock out every real caller. Now only wrong keys are slowed down.
+- The prod guard first ran as a bean; moved to `ApplicationEnvironmentPreparedEvent` so it refuses before any database connection or migration (the verify script checks for "no migration").
+- Rate limits count per clock minute; the verify script waits for the start of a minute before each flood test so a test isn't split across two windows.
+- Filters built inside the security config (not as `@Component`s), otherwise Boot would also register them as servlet filters and run them twice.
+- macOS has no `timeout` command: the prod-guard check runs the jar in the background and kills it after 60 s if it's still alive.
+- Day 5's script expects "Ravi approves his own request" → 409. Ravi's script key has OPERATOR + APPROVER, so the four-eyes rule (not the role check) is what answers.
+- My local build helper now stops on a compile error instead of running the tests that compiled; one earlier run had silently tested stale classes.

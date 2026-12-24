@@ -17,7 +17,7 @@ flowchart TD
 
 Agents only **propose**. Deterministic code **executes**, inside a Temporal saga.
 
-## What exists after Day 10
+## What exists after the security day
 
 ```
 com.forgetops
@@ -85,6 +85,14 @@ com.forgetops
 │   ├── ErasureService        Temporal client: start / status / approve / reject / retry
 │   ├── ErasureRequestController /api/v1/subjects/{id}/erasure
 │   └── TemporalConfig, SagaProperties, SagaExceptions, ErasureModel
+├── security                  (Day S) who may call what
+│   ├── SecurityConfig        Spring Security: role rules per route, deny by default; stateless; headers
+│   ├── ApiKeyRegistry        "name:ROLES:sha256" from config; constant-time lookup over every hash
+│   ├── ApiKeyAuthenticationFilter  X-API-Key → caller; wrong keys limited per address
+│   ├── RateLimitFilter, RateLimiter  per-caller budgets (model calls vs others), bounded memory
+│   ├── RequestSizeFilter     64 KB bodies (chunked too)
+│   ├── Caller, Role          identity from the key; a body claiming someone else → 403
+│   └── ProductionSafetyCheck prod profile refuses dev secrets, on the first startup event
 ├── counsel                   (Day 10) what may be erased, when, and why
 │   ├── PolicyLoader          reads policy/erasure-policy.yml, validates strictly, records its sha256
 │   ├── PolicyEngine          deterministic: HOLD > KEEP (not withdrawn) > first matching rule > ERASE; retention dates
@@ -289,6 +297,22 @@ flowchart TD
   under a hold; `DELETE_MARKETING` deletes them when allowed.
 - The recount only counts copies Counsel wanted gone; KEEP and RETAIN copies are reported as kept.
 
+## Security (Day S)
+
+```mermaid
+flowchart LR
+    C["caller<br/>X-API-Key"] --> S["size limit<br/>64 KB"] --> K["API key → caller + roles<br/>(hashes only, constant time)"]
+    K --> R["rate limit<br/>per caller; model calls apart"] --> A{"role rules<br/>deny by default"}
+    A -->|allowed| M["controller<br/>identity = the caller"]
+    A -->|no key| E401["401"]
+    A -->|wrong role / unlisted| E403["403"]
+```
+
+- Who may call what is one table in `SecurityConfig` (the audit's role matrix test walks all of it).
+- Stateless, header credentials, no cookies → CSRF protection off on purpose; CORS closed; strict headers.
+- Dev: the app and every Docker port listen on 127.0.0.1. Prod: `application-prod.yml`, `ProductionSafetyCheck`.
+- Full audit, with evidence per item: [security-audit.md](security-audit.md).
+
 ## The demo company's data flow (one customer message)
 
 ```mermaid
@@ -319,6 +343,10 @@ Every arrow that creates a copy also calls `ForgetOpsClient`, so the copy gets p
 | Temporal | 7235 gRPC, 8235 web UI | 7233/8233 are Temporal's defaults; kept free for other projects |
 
 ## API
+
+Every route needs an `X-API-Key` (except `GET /actuator/health`); which roles may call each one is in
+`security/SecurityConfig.java`. Since Day S, `requestedBy` / `by` / `placedBy` are optional: the caller is
+taken from the key, and a body naming someone else is refused (403).
 
 | Method | Path | What it does | Day |
 |--------|------|--------------|-----|
@@ -451,10 +479,16 @@ One physical summary, two passports. Each points only at its own person's parent
 | HMAC (with a pepper) for the suppression list (Day 10) | A plain hash of a 10-digit number can be reversed by brute force |
 | Restriction separate from deletion (Day 10) | A hold preserves data; it doesn't make processing lawful after consent was withdrawn |
 | Only approved steps run after a re-plan (Day 10) | Four-eyes approval stays meaningful even months later |
+| API keys stored as SHA-256 only, compared in constant time (Day S) | A leaked config is useless; 256-bit random keys need no slow hash |
+| Deny by default, one rule table (Day S) | A new endpoint is closed until someone decides who may call it |
+| Identity from the key, never from the body (Day S) | Four-eyes is only real if "who approved" can't be typed in |
+| Wrong keys limited per address, valid keys never (Day S) | Behind a shared NAT one attacker must not lock everyone out |
+| Localhost-only ports, pinned images (Day S) | Nothing on the Wi-Fi can reach the vault; runs are reproducible |
 
 ## Known limitations
 
 - OpenBao runs in **dev mode**: keys live in memory and vanish on container restart, which shreds everyone. Fixed on Day 20.
+- No TLS yet: API keys must only cross a network behind HTTPS (ingress, Days 21-22). Rate limits are per instance (Day S).
 - RAG retrieval has no similarity threshold yet (always top 3), which over-taints on purpose.
 - Redaction is exact matching; the Tracer adds rephrasings, but only ones a judge confirms with one of her anchors.
 - The Tracer makes at most 12 first looks and 12 follow-ups per person; vaguer mentions are left for the Adversary (Day 12).

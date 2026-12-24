@@ -1,0 +1,18 @@
+# The prod profile (SPRING_PROFILES_ACTIVE=prod). ProductionSafetyCheck refuses to start if any dev
+# default is still in use: every secret below must come from the environment (a secret store in k8s).
+server:
+  address: 0.0.0.0                  # inside a container; TLS ends at the ingress in front of it
+  forward-headers-strategy: native  # the real client address comes from the trusted proxy, not from headers we parse
+
+forgetops:
+  keyvault:
+    provider: openbao
+    openbao-token: ${OPENBAO_TOKEN}
+  company:
+    suppression-pepper: ${FORGETOPS_SUPPRESSION_PEPPER}
+  security:
+    api-keys: ${FORGETOPS_API_KEYS}
+
+spring:
+  datasource:
+    password: ${DB_PASSWORD}

@@ -3,6 +3,13 @@
 #   OpenBao  8210
 #   Qdrant   6343/6344 (TriRAG uses 6333/6334)
 #   Temporal 7235 (gRPC) / 8235 (web UI)
+#
+# Security (Day S):
+#  - Every port is published on 127.0.0.1 only. "5435:5432" would publish on ALL interfaces: on shared
+#    Wi-Fi anyone could reach Postgres, Qdrant, Temporal and OpenBao (with its well-known dev root token).
+#  - Images are pinned to exact versions (Dependabot proposes upgrades), never :latest, so a run
+#    can't silently pick up a different (or compromised) image.
+#  - These are DEV settings (dev passwords, OpenBao dev mode). The prod profile refuses to start with them.
 name: forgetops
 
 services:
@@ -13,7 +20,7 @@ services:
       POSTGRES_USER: forgetops
       POSTGRES_PASSWORD: forgetops
     ports:
-      - "5435:5432"
+      - "127.0.0.1:5435:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -26,19 +33,19 @@ services:
   # but it FORGETS ALL KEYS when the container restarts (which crypto-shreds everyone).
   # We switch to persistent storage before the cloud deployment.
   openbao:
-    image: openbao/openbao:latest
+    image: openbao/openbao:2.7.4
     command: ["server", "-dev", "-dev-root-token-id=forgetops-dev-root", "-dev-listen-address=0.0.0.0:8200"]
     cap_add:
       - IPC_LOCK
     ports:
-      - "8210:8200"
+      - "127.0.0.1:8210:8200"
 
   # Vector database for the AI layer (used from Day 3).
   qdrant:
-    image: qdrant/qdrant:latest
+    image: qdrant/qdrant:v1.20.4
     ports:
-      - "6343:6333"
-      - "6344:6334"
+      - "127.0.0.1:6343:6333"
+      - "127.0.0.1:6344:6334"
     volumes:
       - qdrant:/qdrant/storage
 
@@ -46,11 +53,11 @@ services:
   # in the app never loses progress. Web UI: http://localhost:8235
   # Dev mode keeps history in memory: fine for learning; the cloud setup uses a real database.
   temporal:
-    image: temporalio/temporal:latest
+    image: temporalio/temporal:1.10.0
     command: ["server", "start-dev", "--ip", "0.0.0.0"]
     ports:
-      - "7235:7233"
-      - "8235:8233"
+      - "127.0.0.1:7235:7233"
+      - "127.0.0.1:8235:8233"
 
 volumes:
   pgdata:

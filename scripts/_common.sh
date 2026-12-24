@@ -27,10 +27,45 @@ expect() { case "$3" in *"$2"*) ok "$1" ;; *) echo "  got: $3"; bad "$1 (expecte
 refuse() { case "$3" in *"$2"*) echo "  got: $3"; bad "$1 (should not contain: $2)" ;; *) ok "$1" ;; esac; }
 same()   { [ "$2" = "$3" ] && ok "$1 ($3)" || bad "$1 (expected $2, got $3)"; }
 
+# Day S: every API call needs an API key. Each run makes fresh random keys (kept only in this shell),
+# gives the app nothing but their SHA-256 (FORGETOPS_API_KEYS), and json/code pick the caller per route.
+#   agent-ravi      OPERATOR + APPROVER  (may approve, but never his own request: four-eyes)
+#   dpo-meera       APPROVER
+#   legal-asha      LEGAL
+#   dukaan-express  COMPANY              (the demo company's service account)
+#   ops-admin       ADMIN                (break-glass tools)
+#   intern-dev      OPERATOR             (for checks that an operator alone can't approve)
+sha256_of() { printf %s "$1" | shasum -a 256 | cut -d' ' -f1; }
+newkey() { openssl rand -hex 32; }
+KEY_agent_ravi=$(newkey); KEY_dpo_meera=$(newkey); KEY_legal_asha=$(newkey)
+KEY_dukaan_express=$(newkey); KEY_ops_admin=$(newkey); KEY_intern_dev=$(newkey)
+export FORGETOPS_API_KEYS="agent-ravi:OPERATOR+APPROVER:$(sha256_of "$KEY_agent_ravi"),dpo-meera:APPROVER:$(sha256_of "$KEY_dpo_meera"),legal-asha:LEGAL:$(sha256_of "$KEY_legal_asha"),dukaan-express:COMPANY:$(sha256_of "$KEY_dukaan_express"),ops-admin:ADMIN:$(sha256_of "$KEY_ops_admin"),intern-dev:OPERATOR:$(sha256_of "$KEY_intern_dev")"
+# The verify scripts make many model calls in a row; the default budget (30 a minute) is for real use.
+export FORGETOPS_LLM_CALLS_PER_MINUTE=${FORGETOPS_LLM_CALLS_PER_MINUTE:-300}
+key_of() { local v="KEY_${1//-/_}"; printf %s "${!v}"; }
+
+# caller_for METHOD PATH [BODY]: a body that names its caller ("by", "requestedBy", "placedBy") is sent
+# with that caller's key; otherwise the route decides.
+caller_for() {
+  local named
+  named=$(printf %s "${3:-}" | grep -oE '"(by|requestedBy|placedBy)" *: *"[^"]*"' | head -1 | sed -E 's/.*"([^"]*)"$/\1/')
+  if [ -n "$named" ] && [ -n "$(key_of "$named")" ]; then echo "$named"; return; fi
+  case "$1 $2" in
+    "POST /api/v1/subjects/"*/erasure/approve*|"POST /api/v1/subjects/"*/erasure/reject*|"POST /api/v1/subjects/"*/erasure/retry*) echo dpo-meera ;;
+    "POST /api/v1/subjects/"*/holds*|"POST /api/v1/holds/"*) echo legal-asha ;;
+    "POST /api/v1/subjects/"*/shred*|"POST /api/v1/subjects/"*/erase/*|"POST /api/v1/forensics/"*) echo ops-admin ;;
+    *" /api/v1/company/"*|"POST /api/v1/subjects"|"POST /api/v1/subjects/"*/records|"POST /api/v1/passports"*) echo dukaan-express ;;
+    *) echo agent-ravi ;;
+  esac
+}
 # json METHOD PATH [BODY]  -> response body
-json() { curl -s -X "$1" "$APP$2" -H 'Content-Type: application/json' ${3:+-d "$3"}; }
+json() { curl -s -X "$1" "$APP$2" -H 'Content-Type: application/json' -H "X-API-Key: $(key_of "$(caller_for "$@")")" ${3:+-d "$3"}; }
 # code METHOD PATH [BODY]  -> HTTP status only
-code() { curl -s -o /dev/null -w '%{http_code}' -X "$1" "$APP$2" -H 'Content-Type: application/json' ${3:+-d "$3"}; }
+code() { curl -s -o /dev/null -w '%{http_code}' -X "$1" "$APP$2" -H 'Content-Type: application/json' -H "X-API-Key: $(key_of "$(caller_for "$@")")" ${3:+-d "$3"}; }
+# as CALLER METHOD PATH [BODY]  -> response body, sent with that caller's key ("" = no key at all)
+as() { local who="$1"; shift; curl -s -X "$1" "$APP$2" -H 'Content-Type: application/json' ${who:+-H "X-API-Key: $(key_of "$who")"} ${3:+-d "$3"}; }
+# as_code CALLER METHOD PATH [BODY]  -> HTTP status only
+as_code() { local who="$1"; shift; curl -s -o /dev/null -w '%{http_code}' -X "$1" "$APP$2" -H 'Content-Type: application/json' ${who:+-H "X-API-Key: $(key_of "$who")"} ${3:+-d "$3"}; }
 # pj 'python expression on d'  (reads JSON from stdin)
 pj() { python3 -c "import sys,json; d=json.load(sys.stdin); print($1)"; }
 

@@ -59,6 +59,7 @@ public class TraceLog {
         line.put("response", response);
         try {
             Files.createDirectories(file.toAbsolutePath().getParent());
+            ownerOnly(file);
             Files.writeString(file, JSON.writeValueAsString(line) + "\n", StandardCharsets.UTF_8,
                     StandardOpenOption.CREATE, StandardOpenOption.APPEND);
         } catch (IOException e) {
@@ -152,6 +153,8 @@ public class TraceLog {
         try {
             StringBuilder content = new StringBuilder();
             kept.forEach(l -> content.append(l).append('\n'));
+            Files.deleteIfExists(tmp);
+            ownerOnly(tmp);
             Files.writeString(tmp, content.toString(), StandardCharsets.UTF_8);
             Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         } catch (IOException e) {
@@ -216,5 +219,17 @@ public class TraceLog {
 
     public Path file() {
         return file;
+    }
+
+    /**
+     * Day S: prompt logs hold personal data, so the file is created readable by its owner only (rw-------)
+     * where the file system supports it. An existing file is left as it is.
+     */
+    static void ownerOnly(Path path) throws IOException {
+        if (Files.exists(path) || !path.getFileSystem().supportedFileAttributeViews().contains("posix")) {
+            return;
+        }
+        Files.createFile(path, java.nio.file.attribute.PosixFilePermissions.asFileAttribute(
+                java.nio.file.attribute.PosixFilePermissions.fromString("rw-------")));
     }
 }

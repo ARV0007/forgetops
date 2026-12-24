@@ -1,0 +1,24 @@
+# Day S (audit item 28): GitHub opens a pull request when a dependency has a newer version or a known
+# vulnerability. Free on GitHub. Each PR still has to pass the build and the tests before it is merged.
+version: 2
+updates:
+  - package-ecosystem: maven            # pom.xml: Spring Boot, Spring Security, Temporal, SnakeYAML...
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      spring:
+        patterns: ["org.springframework*"]
+      temporal:
+        patterns: ["io.temporal*"]
+
+  - package-ecosystem: docker-compose   # docker-compose.yml: the pinned Postgres, OpenBao, Qdrant, Temporal images
+    directory: "/"
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: github-actions   # the CI workflows (Day 23)
+    directory: "/"
+    schedule:
+      interval: weekly

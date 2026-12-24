@@ -4,12 +4,19 @@ import com.forgetops.company.MarketingService;
 import com.forgetops.counsel.LegalHoldService;
 import com.forgetops.lineage.LineageExceptions;
 import com.forgetops.saga.SagaExceptions;
+import com.forgetops.security.Caller;
+import com.forgetops.security.RequestSizeFilter;
 import com.forgetops.subject.SubjectExceptions;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
+
+import java.util.List;
 
 /** Turns domain errors into clean HTTP answers (RFC 9457 problem details). */
 @RestControllerAdvice
@@ -32,6 +39,39 @@ public class ApiExceptionHandler {
             MarketingService.Suppressed.class})
     ProblemDetail conflict(RuntimeException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+    }
+
+    /** Day S: a request claimed to come from someone other than its API key's caller. */
+    @ExceptionHandler(Caller.Impersonation.class)
+    ProblemDetail impersonation(Caller.Impersonation e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, e.getMessage());
+    }
+
+    /**
+     * Day S: invalid input. Names each field and what is wrong with it, but never echoes the rejected value
+     * (it may be someone's phone number).
+     */
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    ProblemDetail invalid(MethodArgumentNotValidException e) {
+        List<String> problems = e.getBindingResult().getFieldErrors().stream()
+                .map(f -> f.getField() + " " + f.getDefaultMessage()).sorted().toList();
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Invalid request: " + String.join("; ", problems));
+    }
+
+    @ExceptionHandler(HandlerMethodValidationException.class)
+    ProblemDetail invalidParameter(HandlerMethodValidationException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Invalid request parameter");
+    }
+
+    /** Day S: unreadable JSON, or a body cut off by the size limit (413). The parser's message is not echoed. */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    ProblemDetail unreadable(HttpMessageNotReadableException e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof RequestSizeFilter.TooLarge tooLarge) {
+                return ProblemDetail.forStatusAndDetail(HttpStatus.CONTENT_TOO_LARGE, tooLarge.getMessage());
+            }
+        }
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "The request body is not valid JSON for this endpoint");
     }
 
     /** Two requests raced to register the same copy; the unique index caught it. */
