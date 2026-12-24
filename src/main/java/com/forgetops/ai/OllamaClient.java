@@ -75,6 +75,7 @@ public class OllamaClient implements ChatModel, EmbeddingModel {
     public Completion chatJsonGrounded(List<Message> messages, Map<String, Object> jsonSchema) {
         Map<String, Object> response = request(messages, jsonSchema, GROUNDED, "30m");
         return new Completion(text(response), intOf(response.get("prompt_eval_count")),
+                intOf(response.get("prompt_eval_cached_count")),
                 nanosToMillis(response.get("prompt_eval_duration")), nanosToMillis(response.get("total_duration")));
     }
 

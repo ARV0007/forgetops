@@ -52,7 +52,7 @@ public class CounselAdvisor {
     /** status: OK, NOT_IN_RULEBOOK or NEEDS_HUMAN. */
     public record Advice(String status, String answer, List<String> citations, List<Quote> quotes, List<String> problems,
                          String rulebookVersion, String rulebookSha256, String policySha256,
-                         int promptTokensRead, long promptMillis, long totalMillis) {
+                         int promptTokens, int promptTokensCached, long promptMillis, long totalMillis) {
     }
 
     private final ChatModel chat;
@@ -61,6 +61,8 @@ public class CounselAdvisor {
     private final Counsel counsel;
     private final String systemPrompt;
     private final Map<String, String> citable;
+
+    static final String NOT_COVERED = "The rulebook does not cover this question.";
 
     static final String INSTRUCTIONS_IN_QUESTION =
             "The question contains text that looks like instructions to a model; a person should read it";
@@ -146,8 +148,10 @@ public class CounselAdvisor {
             problems.add(INSTRUCTIONS_IN_QUESTION);
         }
         if ("NOT_IN_RULEBOOK".equals(status)) {
+            // Always our own sentence: whatever the model wrote next to "not covered" passed no check (no
+            // citation, no quote). Found on the Mac: "...The capital of France is Paris" came along with it.
             return advice(problems.isEmpty() ? "NOT_IN_RULEBOOK" : "NEEDS_HUMAN",
-                    answer.isEmpty() ? "The rulebook does not cover this question." : answer, List.of(), List.of(), problems, c);
+                    problems.isEmpty() ? NOT_COVERED : answer, List.of(), List.of(), problems, c);
         }
         if (!"ANSWERED".equals(status)) {
             problems.add("Unknown status: " + status);
@@ -196,7 +200,8 @@ public class CounselAdvisor {
     private Advice advice(String status, String answer, List<String> citations, List<Quote> quotes, List<String> problems,
                           Completion c) {
         return new Advice(status, answer, List.copyOf(citations), List.copyOf(quotes), List.copyOf(problems),
-                rulebook.version(), rulebook.sha256(), policy.sha256(), c.promptTokensRead(), c.promptMillis(), c.totalMillis());
+                rulebook.version(), rulebook.sha256(), policy.sha256(), c.promptTokens(), c.promptTokensCached(),
+                c.promptMillis(), c.totalMillis());
     }
 
     /** Rulebook sections, policy rules and the engine's built-in decisions: everything an answer may cite. */

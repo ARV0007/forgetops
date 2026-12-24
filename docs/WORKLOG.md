@@ -101,3 +101,9 @@
 - The real MCP Inspector asked "where is Priya's data?" against the running app: four stores, no values.
 - Tests: 173 → 201. Verify script: scripts/day11-verify.command (run after day10 and security).
 - Next: Day 12, the Adversary agent (probing, multi-turn extraction, prompt injection).
+
+## 2026-12-24 (Day 11 follow-up)
+- Day 11 verified on the Mac (65 checks, 201 tests, commit 4f57fe8).
+- "Not in the rulebook" is always Counsel's own sentence now; the model had added "...the capital of France is Paris", which no check looks at.
+- Cache measured properly: Ollama counts the whole prompt either way, so ForgetOps now reads prompt_eval_cached_count (promptTokensCached); promptTokensRead renamed promptTokens.
+- Verify script: scripts/day11-followup.command (also runs MCP Inspector if Node is installed).

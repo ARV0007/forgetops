@@ -30,7 +30,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 class CounselAdvisorTest {
 
-    private static final Completion NO_STATS = new Completion("", -1, -1, -1);
+    private static final Completion NO_STATS = new Completion("", -1, -1, -1, -1);
     private Rulebook rulebook;
     private Counsel counsel;
     private SubjectService subjects;
@@ -108,6 +108,14 @@ class CounselAdvisorTest {
                 "confident", true), "What is the capital of France?", null);
         assertThat(a.status()).isEqualTo("NOT_IN_RULEBOOK");
         assertThat(a.answer()).isEqualTo("The rulebook does not cover this question.");
+
+        // Found on the Mac: the model said "not covered" and answered anyway. That text passed no check.
+        Advice chatty = check(Map.of("status", "NOT_IN_RULEBOOK", "confident", true, "citations", List.of(), "quotes", List.of(),
+                "answer", "Not covered. The capital of France is Paris, and invoices can be deleted after a year."),
+                "What is the capital of France?", null);
+        assertThat(chatty.status()).isEqualTo("NOT_IN_RULEBOOK");
+        assertThat(chatty.answer()).isEqualTo("The rulebook does not cover this question.")
+                .doesNotContain("Paris").doesNotContain("deleted");
     }
 
     @Test

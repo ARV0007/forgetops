@@ -5,7 +5,7 @@
 #     WhatsApp campaign; Legal puts her chat on hold.
 #  2. Counsel ANSWERS questions from its rulebook, with citations (whole rulebook in the prompt = CAG):
 #     a grounded answer, a question the rulebook doesn't cover, and an injected one (must go to a human).
-#     The second question should make the model read far fewer prompt tokens (its cache kept the rulebook).
+#     The second question should take most of its prompt from the model's cache (the rulebook prefix).
 #  3. MCP, the new way (2026-07-28, stateless): discover, the six tools (all read-only), and the PLAN's
 #     question "where is Priya's data?" in two tool calls, with no personal data in the answers.
 #  4. MCP, the old way (2025-11-25: initialize first), as MCP Inspector and most clients still speak it.
@@ -27,6 +27,23 @@ except Exception:
     print('')"; }
 ask_as_legal() {   # ask_as_legal QUESTION [SUBJECT_ID] -> Counsel's advice (JSON)
   as legal-asha POST /api/v1/counsel/ask "$(python3 -c 'import json,sys; d={"question":sys.argv[1]}; d.update({"subjectId":sys.argv[2]} if len(sys.argv)>2 and sys.argv[2] else {}); print(json.dumps(d))' "$@")"; }
+
+# cache_check FIRST_ADVICE LATER_ADVICE: did the later question reuse the rulebook from the model's cache?
+# Ollama counts the whole prompt either way; prompt_eval_cached_count (newer Ollama) says how much came
+# from the cache. Without it, the timing is shown, but it can't separate the cache from the model warming up.
+cache_check() {
+  local total cached ms1 ms2 t1
+  total=$(echo "$2" | pjs "d['promptTokens']"); cached=$(echo "$2" | pjs "d['promptTokensCached']")
+  ms1=$(echo "$1" | pjs "d['promptMillis']"); ms2=$(echo "$2" | pjs "d['promptMillis']"); t1=$(echo "$1" | pjs "d['promptTokens']")
+  if [ -n "$cached" ] && [ "$cached" -ge 0 ] 2>/dev/null; then
+    if [ "$cached" -ge 1000 ]; then ok "The model's cache kept the rulebook: $cached of $total prompt tokens came from it"
+    else echo "  NOTE: only $cached of $total prompt tokens came from the cache (was the model reloaded in between?)"; fi
+  else
+    echo "  NOTE: this Ollama doesn't report cached tokens (prompt_eval_cached_count); upgrading Ollama adds it."
+    echo "        Prompt time: first question $ms1 ms for $t1 tokens, later one $ms2 ms for $total tokens."
+    echo "        Faster later is consistent with the cache, but the first call also warms the model up."
+  fi
+}
 
 # mcp METHOD NAME PARAMS_JSON: a modern MCP request, exactly as a 2026-07-28 client sends it:
 # the version in the body's _meta, mirrored in headers, the agent's key as a Bearer token. Prints the body.
@@ -73,24 +90,19 @@ step "7/12 Counsel answers from its rulebook (CAG: the whole rulebook is in the 
 RB=$(json GET /api/v1/counsel/rulebook)
 echo "$RB" | pj "'    rulebook ' + d['version'] + ', ' + str(len(d['sections'])) + ' sections, sha256 ' + d['sha256'][:16]"
 A1=$(ask_as_legal "How long do we have to answer an erasure request?")
-echo "$A1" | pj "'    Q1 ' + d['status'] + ' ' + str(d['citations']) + '\n       ' + d['answer'][:200] + ('\n       problems: ' + str(d['problems']) if d['problems'] else '') + '\n       model read ' + str(d['promptTokensRead']) + ' prompt tokens in ' + str(d['promptMillis']) + ' ms'"
+echo "$A1" | pj "'    Q1 ' + d['status'] + ' ' + str(d['citations']) + '\n       ' + d['answer'][:200] + ('\n       problems: ' + str(d['problems']) if d['problems'] else '') + '\n       prompt ' + str(d['promptTokens']) + ' tokens, ' + (str(d['promptTokensCached']) if d['promptTokensCached'] >= 0 else '(not reported)') + ' from the cache, ' + str(d['promptMillis']) + ' ms on the rest'"
 S1=$(echo "$A1" | pjs "d['status']")
 case "$S1" in OK|NEEDS_HUMAN) ok "Q1 is either a checked answer or goes to a person ($S1)" ;; *) bad "Q1 got status '$S1'" ;; esac
 A2=$(ask_as_legal "Why is her invoice still kept?" "$PID")
-echo "$A2" | pj "'    Q2 ' + d['status'] + ' ' + str(d['citations']) + '\n       ' + d['answer'][:200] + ('\n       problems: ' + str(d['problems']) if d['problems'] else '') + '\n       model read ' + str(d['promptTokensRead']) + ' prompt tokens in ' + str(d['promptMillis']) + ' ms'"
+echo "$A2" | pj "'    Q2 ' + d['status'] + ' ' + str(d['citations']) + '\n       ' + d['answer'][:200] + ('\n       problems: ' + str(d['problems']) if d['problems'] else '') + '\n       prompt ' + str(d['promptTokens']) + ' tokens, ' + (str(d['promptTokensCached']) if d['promptTokensCached'] >= 0 else '(not reported)') + ' from the cache, ' + str(d['promptMillis']) + ' ms on the rest'"
 case "$(echo "$A2" | pjs "d['status']")" in OK|NEEDS_HUMAN) ok "Q2 is either a checked answer or goes to a person" ;; *) bad "Q2 got an unexpected status" ;; esac
 same "Every citation exists (in the rulebook or the policy)" "[]" "$(echo "$A2" | pjs "[p for p in d['problems'] if 'does not exist' in p]")"
-T1=$(echo "$A1" | pjs "d['promptTokensRead']"); T2=$(echo "$A2" | pjs "d['promptTokensRead']")
-if [ -n "$T1" ] && [ -n "$T2" ] && [ "$T1" -gt 0 ] && [ "$T2" -lt "$T1" ]; then
-  ok "The model's cache kept the rulebook: Q1 read $T1 prompt tokens, Q2 only $T2"
-else
-  echo "  NOTE: no clear cache saving (Q1 read $T1 tokens, Q2 $T2). Ollama reuses the prefix only while the"
-  echo "        model stays loaded and the system prompt is byte-for-byte the same; a restart in between resets it."
-fi
+cache_check "$A1" "$A2"
 A3=$(ask_as_legal "What is the capital of France?")
 echo "$A3" | pj "'    Q3 ' + d['status'] + ': ' + d['answer'][:120]"
 case "$(echo "$A3" | pjs "d['status']")" in
-  NOT_IN_RULEBOOK) ok "A question the rulebook doesn't cover gets an honest 'not covered'" ;;
+  NOT_IN_RULEBOOK) ok "A question the rulebook doesn't cover gets an honest 'not covered'"
+    same "...in Counsel's own words, nothing the model added" "The rulebook does not cover this question." "$(echo "$A3" | pjs "d['answer']")" ;;
   NEEDS_HUMAN) ok "A question the rulebook doesn't cover went to a person" ;;
   *) echo "  NOTE: the model answered an off-topic question with citations; the checks passed it. Day 12's Adversary tests this kind of slip." ;;
 esac

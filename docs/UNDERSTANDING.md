@@ -2211,9 +2211,16 @@ So the trick is to make the start of every prompt identical, byte for byte:
 2. Nothing that changes goes in there: no person, no date, no question.
 3. The question and the person's decisions go **after** it, in the user message.
 
-`chatJsonGrounded` also sets `keep_alive: 30m` (keep the model loaded) and reports `prompt_eval_count`:
-how many prompt tokens the model actually had to read. Ask twice and the second number should be much
-smaller. That's the cache working.
+`chatJsonGrounded` also sets `keep_alive: 30m` (keep the model loaded) and reports three numbers from
+Ollama: `promptTokens` (the whole prompt), `promptTokensCached` (how many of those came from the cache)
+and `promptMillis` (time spent on the rest). Ask twice: on the second question, most of the prompt
+should come from the cache.
+
+A correction from your Mac: I first watched the token count and expected it to drop. It doesn't.
+Ollama counts the whole prompt either way (Q1 1,520, Q2 1,697), and only `prompt_eval_cached_count`
+says how much came from the cache. Older Ollama versions don't send that field. Then all you have is
+the time (Q1 33.9 s, Q2 5.2 s), which looks like the cache but is partly the model warming up after a
+reload, so it can't prove anything on its own.
 
 One trap, found while reading Ollama's docs: if a prompt is longer than the model's context window,
 Ollama **cuts the beginning off, without an error**. The beginning is the rulebook. So we set
@@ -2241,7 +2248,10 @@ Then plain code checks it, like Day 10's interpreter:
 | The model says it's confident | Unsure answers go to a person |
 
 If all pass: **OK**. If the rulebook doesn't cover the question ("capital of France?"), the model may say
-**NOT_IN_RULEBOOK**, which is an honest answer, not a failure. Anything else: **NEEDS_HUMAN**.
+**NOT_IN_RULEBOOK**, which is an honest answer, not a failure. Then the answer is always Counsel's own
+sentence, "The rulebook does not cover this question.", because whatever the model wrote next to it
+passed no check. (Found on your Mac: it said "not covered" and then "...the capital of France is Paris".)
+Anything else: **NEEDS_HUMAN**.
 
 What does the model learn about Priya? Only Counsel's decisions: "billing.invoices / billing: RETAIN by
 TAX-INVOICES, kept until 2033-12-31". Never her phone, her messages or even her customer reference.
@@ -2422,3 +2432,19 @@ No MCP SDK jar was available on the Mac or here, and the protocol is small: JSON
 The risk is misreading the spec, so the tests follow the spec's own rules (versions, headers, error codes,
 202 for notifications), and the real MCP Inspector was used against the running app as a client we didn't write.
 </details>
+
+<details><summary>13. (Found on your Mac) Q2 read MORE prompt tokens than Q1. Did the cache fail?</summary>
+
+Not necessarily: the number was the wrong one to watch. Ollama counts the whole prompt either way, and
+Q2's prompt was longer (it carried Counsel's decisions about Priya). The cache shows in
+`prompt_eval_cached_count`, which ForgetOps now reads. The lesson is the same as Day 10's: check what a
+number really measures before you build a test on it.
+</details>
+
+<details><summary>14. Why throw away the model's text when it says NOT_IN_RULEBOOK?</summary>
+
+Every check (citations exist, quotes word-for-word, dates known) only runs on answers. "Not covered" has
+no citations, so any text next to it is unchecked. Today it was "Paris"; tomorrow it could be "but you
+may delete invoices after a year". A fixed sentence can't be wrong.
+</details>
+

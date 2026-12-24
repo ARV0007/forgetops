@@ -335,7 +335,7 @@ flowchart LR
 
 - **CAG, not RAG**: the rulebook is small (about 1,100 tokens), so all of it goes into every prompt; no
   retrieval step that could miss the one rule that matters. The prefix never changes between questions,
-  so Ollama reuses its processed tokens; `promptTokensRead` shows the saving.
+  so Ollama reuses its processed tokens; `promptTokensCached` (Ollama's `prompt_eval_cached_count`) shows the saving.
 - **MCP tools say where, never what**: stores, counts, purposes, decisions, rule ids, dates. No values,
   no locators, no message text. Nothing an agent calls can start, approve or change an erasure.
 - **Two protocol eras on one endpoint**: a request with `_meta` protocolVersion 2026-07-28 is served
