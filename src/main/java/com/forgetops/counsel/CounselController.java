@@ -26,6 +26,8 @@ import java.util.UUID;
  *   POST /api/v1/counsel/interpret            {"text": "..."}  what the person asked for (LLM + guardrails)
  *   GET  /api/v1/subjects/{id}/counsel        ?kind=WITHDRAW_PURPOSES&purposes=marketing  decisions (dry run)
  *   GET  /api/v1/counsel/policy               the policy in force (version, sha256, purposes, rules)
+ *   POST /api/v1/counsel/ask                  Day 11: a question answered from the rulebook (CAG), with citations
+ *   GET  /api/v1/counsel/rulebook             Day 11: the rulebook (version, sha256, sections)
  *   POST /api/v1/subjects/{id}/holds          place a legal hold
  *   GET  /api/v1/subjects/{id}/holds          her holds, active and released
  *   POST /api/v1/holds/{holdId}/release       release one
@@ -44,14 +46,32 @@ public class CounselController {
     public record Release(@Size(max = 100) String by) {
     }
 
+    /** Day 11: subjectId (optional) asks about one person's current decisions. */
+    public record AskRequest(@NotBlank @Size(max = 1000) String question, UUID subjectId, RequestKind kind,
+                             @Size(max = 20) List<@Size(max = 40) String> purposes) {
+    }
+
     private final RequestInterpreter interpreter;
     private final Counsel counsel;
     private final LegalHoldService holds;
+    private final CounselAdvisor advisor;
 
-    public CounselController(RequestInterpreter interpreter, Counsel counsel, LegalHoldService holds) {
+    public CounselController(RequestInterpreter interpreter, Counsel counsel, LegalHoldService holds,
+                             CounselAdvisor advisor) {
         this.interpreter = interpreter;
         this.counsel = counsel;
         this.holds = holds;
+        this.advisor = advisor;
+    }
+
+    @PostMapping("/api/v1/counsel/ask")
+    public CounselAdvisor.Advice ask(@Valid @RequestBody AskRequest request) {
+        return advisor.ask(request.question(), request.subjectId(), request.kind(), request.purposes());
+    }
+
+    @GetMapping("/api/v1/counsel/rulebook")
+    public Rulebook rulebook() {
+        return advisor.rulebook();
     }
 
     @PostMapping("/api/v1/counsel/interpret")

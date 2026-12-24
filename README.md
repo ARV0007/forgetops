@@ -49,9 +49,25 @@ java -jar target/forgetops-0.0.1-SNAPSHOT.jar &
 curl -H "X-API-Key: $KEY" http://localhost:8085/api/v1/stores
 ```
 
-Roles: OPERATOR, APPROVER, LEGAL, COMPANY, ADMIN (see `security/SecurityConfig.java` for who may call what).
+Roles: OPERATOR, APPROVER, LEGAL, COMPANY, ADMIN, AGENT (see `security/SecurityConfig.java` for who may call what).
 In production (`SPRING_PROFILES_ACTIVE=prod`) the app refuses to start with any development secret.
 Security audit: [docs/security-audit.md](docs/security-audit.md).
+
+### Connecting an AI agent (MCP)
+
+ForgetOps is also an MCP server at `POST /mcp`: six read-only tools (`find_person`, `where_is`,
+`counsel_opinion`, `erasure_status`, `legal_holds`, `ask_counsel`) and the rulebook and policy as
+resources. It speaks the current stateless revision (2026-07-28) and the older handshake ones, so most
+clients work. Give the agent its own key with the AGENT role; it can't reach the REST API.
+
+```bash
+AGENT_KEY=$(openssl rand -hex 32)
+export FORGETOPS_API_KEYS="$FORGETOPS_API_KEYS,my-agent:AGENT:$(printf %s "$AGENT_KEY" | shasum -a 256 | cut -d' ' -f1)"
+export FORGETOPS_MCP_ALLOWED_ORIGINS=http://localhost:6274      # only needed for MCP Inspector's web page
+java -jar target/forgetops-0.0.1-SNAPSHOT.jar &
+npx @modelcontextprotocol/inspector   # Transport: Streamable HTTP, URL http://localhost:8085/mcp,
+                                      # header Authorization: Bearer $AGENT_KEY
+```
 
 ## Status
 
@@ -68,7 +84,8 @@ Security audit: [docs/security-audit.md](docs/security-audit.md).
 | 9 | Surgical edits: vector chunks repaired inside the rebuild, summaries edited line by line, follow-up judging, encrypted evidence locker, golden-question regression | done |
 | 10 | Counsel agent: policy as code, purpose withdrawal, legal holds, retention timers, marketing suppression | done |
 | S | Security day: 30-item audit ([report](docs/security-audit.md)), API keys with roles, rate/size limits, prod guard, localhost-only services | done |
-| 11+ | See [docs/PLAN.md](docs/PLAN.md) | planned |
+| 11 | Counsel explains from a versioned rulebook (CAG, checked citations) + MCP server for AI agents (both protocol eras, read-only tools) | done |
+| 12+ | See [docs/PLAN.md](docs/PLAN.md) | planned |
 
 ## Docs
 

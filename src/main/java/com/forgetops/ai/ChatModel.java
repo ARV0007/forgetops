@@ -36,5 +36,21 @@ public interface ChatModel {
         return chatJson(messages, jsonSchema);
     }
 
+    /**
+     * Day 11: an answer plus what it cost. promptTokensRead is how many prompt tokens the model actually
+     * had to read for this call: with a cached prefix (CAG), it drops to roughly the length of the new
+     * part. -1 means "not reported" (fakes, other providers).
+     */
+    record Completion(String text, int promptTokensRead, long promptMillis, long totalMillis) {
+    }
+
+    /**
+     * Day 11: repeatable JSON with a context window big enough for a whole rulebook in the prompt
+     * (cache-augmented generation), returning usage numbers. Default: no numbers.
+     */
+    default Completion chatJsonGrounded(List<Message> messages, Map<String, Object> jsonSchema) {
+        return new Completion(chatJsonRepeatable(messages, jsonSchema), -1, -1, -1);
+    }
+
     String modelName();
 }

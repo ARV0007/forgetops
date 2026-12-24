@@ -82,6 +82,12 @@ forgetops:
   # Day 10: Counsel reads the erasure policy (policy as code) from here. Its sha256 goes into every plan.
   counsel:
     policy: ${FORGETOPS_POLICY:classpath:policy/erasure-policy.yml}
+    # Day 11: the rulebook Counsel explains decisions from (all of it in the prompt: CAG)
+    rulebook: ${FORGETOPS_RULEBOOK:classpath:policy/rulebook.md}
+
+  # Day 11: the MCP endpoint (POST /mcp). Browser origins allowed to call it (comma-separated); empty = none.
+  mcp:
+    allowed-origins: ${FORGETOPS_MCP_ALLOWED_ORIGINS:}
 
   # Day 5: the erasure saga runs as a Temporal workflow.
   saga:

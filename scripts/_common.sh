@@ -35,11 +35,12 @@ same()   { [ "$2" = "$3" ] && ok "$1 ($3)" || bad "$1 (expected $2, got $3)"; }
 #   dukaan-express  COMPANY              (the demo company's service account)
 #   ops-admin       ADMIN                (break-glass tools)
 #   intern-dev      OPERATOR             (for checks that an operator alone can't approve)
+#   claude-agent    AGENT                (Day 11: an AI agent; the MCP endpoint only)
 sha256_of() { printf %s "$1" | shasum -a 256 | cut -d' ' -f1; }
 newkey() { openssl rand -hex 32; }
 KEY_agent_ravi=$(newkey); KEY_dpo_meera=$(newkey); KEY_legal_asha=$(newkey)
-KEY_dukaan_express=$(newkey); KEY_ops_admin=$(newkey); KEY_intern_dev=$(newkey)
-export FORGETOPS_API_KEYS="agent-ravi:OPERATOR+APPROVER:$(sha256_of "$KEY_agent_ravi"),dpo-meera:APPROVER:$(sha256_of "$KEY_dpo_meera"),legal-asha:LEGAL:$(sha256_of "$KEY_legal_asha"),dukaan-express:COMPANY:$(sha256_of "$KEY_dukaan_express"),ops-admin:ADMIN:$(sha256_of "$KEY_ops_admin"),intern-dev:OPERATOR:$(sha256_of "$KEY_intern_dev")"
+KEY_dukaan_express=$(newkey); KEY_ops_admin=$(newkey); KEY_intern_dev=$(newkey); KEY_claude_agent=$(newkey)
+export FORGETOPS_API_KEYS="agent-ravi:OPERATOR+APPROVER:$(sha256_of "$KEY_agent_ravi"),dpo-meera:APPROVER:$(sha256_of "$KEY_dpo_meera"),legal-asha:LEGAL:$(sha256_of "$KEY_legal_asha"),dukaan-express:COMPANY:$(sha256_of "$KEY_dukaan_express"),ops-admin:ADMIN:$(sha256_of "$KEY_ops_admin"),intern-dev:OPERATOR:$(sha256_of "$KEY_intern_dev"),claude-agent:AGENT:$(sha256_of "$KEY_claude_agent")"
 # The verify scripts make many model calls in a row; the default budget (30 a minute) is for real use.
 export FORGETOPS_LLM_CALLS_PER_MINUTE=${FORGETOPS_LLM_CALLS_PER_MINUTE:-300}
 key_of() { local v="KEY_${1//-/_}"; printf %s "${!v}"; }

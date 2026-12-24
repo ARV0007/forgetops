@@ -16,7 +16,7 @@ import java.io.IOException;
 import java.util.Optional;
 
 /**
- * Reads the X-API-Key header.
+ * Reads the X-API-Key header (or, since Day 11, "Authorization: Bearer <key>", which MCP clients send).
  *   no header      -> carries on unauthenticated; the authorization rules answer 401 on anything protected
  *   a wrong key    -> 401 now, and counts against the client's address; too many in a minute -> 429
  *                     (for wrong keys only: a valid key from that address still gets through)
@@ -39,10 +39,21 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
         this.failedPerMinute = failedPerMinute;
     }
 
+    /** "Bearer <key>" -> the key; anything else -> null. */
+    static String bearer(String authorization) {
+        if (authorization == null || !authorization.regionMatches(true, 0, "Bearer ", 0, 7)) {
+            return null;
+        }
+        return authorization.substring(7).trim();
+    }
+
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         String presented = request.getHeader(HEADER);
+        if (presented == null || presented.isEmpty()) {
+            presented = bearer(request.getHeader("Authorization"));     // Day 11: MCP clients send this form
+        }
         if (presented == null || presented.isEmpty()) {
             chain.doFilter(request, response);
             return;

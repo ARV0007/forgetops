@@ -274,6 +274,7 @@ Boundaries that matter:
 ## 5. Test results
 
 - Unit tests: 152 → **173**, all passing in the workspace (AccessControlTest 11, SecurityPartsTest 8, GhostScannerTest +1, TraceLogTest +1).
+- **Verified on the Mac (24 Dec 2026, commit ccefba5)**: security-verify passed all 75 checks, including the ones that only a real machine can show (nothing answers on the Wi-Fi address, the prod profile refusing to start with exit 1 and five problems, the prompt log at -rw-------).
 - Live in the workspace against the running app, on real Postgres and Qdrant: 401 without a key or with a wrong one; 403 for wrong roles, impersonation and unlisted routes; 409 for approving one's own request; 413 for 70 KB; 400 without echo; wrong-key lockout after 10 with real keys unaffected; the 31st model call → 429; all headers present; no CORS; bound to 127.0.0.1; prod guard refusing with five problems and no values.
 - On the Mac: `scripts/security-verify.command` (12 steps). _Result recorded in WORKLOG when run._
 
@@ -309,3 +310,25 @@ Boundaries that matter:
 
 The doc's own caveat applies: completing this checklist does not guarantee complete security. Every fix
 above was tested, but only what is listed as tested has been.
+
+## 8. Day 11 addendum: the MCP endpoint and Counsel's answers
+
+Day 11 added a new way in, `POST /mcp`, and a new model call, `POST /api/v1/counsel/ask`. Each was
+checked against the items above before it was committed.
+
+| Item | What could go wrong | What stops it | Test |
+|------|---------------------|---------------|------|
+| 1, 8 Access control, privilege | An AI agent uses its key on the REST API (start, approve, shred) | New role AGENT: `/mcp` only; every REST route still denies it | AccessControlTest matrix (AGENT row), day11-verify step 11 |
+| 1 | An agent changes something through a tool | All six tools are read-only (and say so in annotations); erasures stay with people and four eyes | McpServerTest `sixToolsEveryOneReadOnly...` |
+| 9 Credentials | MCP clients send `Authorization: Bearer`, not `X-API-Key` | Same key registry, same hashes, same wrong-key limit; other schemes are not keys | AccessControlTest `mcpClientsMaySendTheKeyAsABearerToken...` |
+| 19, 20 CSRF, CORS | A web page the user visits reaches the local server (DNS rebinding, as the MCP spec warns) | Origin allowlist, empty by default (403); JSON only (415, so a plain form post can't reach it); header credentials | McpServerTest `theEndpointRefusesForeignOrigins...`, `onlyJsonIsAccepted` |
+| 13 Data exposure | Tool results carry her phone, messages or locators | Results hold stores, counts, purposes, decisions, rule ids, dates only | McpServerTest `whereIsPriyasDataInTwoToolCalls`, day11-verify step 8 |
+| 10 LLM | Her details reach the model through Counsel | The model gets Counsel's decisions only, never values or her reference | CounselAdvisorTest `aGroundedAnswerAboutHerInvoicePasses` |
+| 10 | Prompt injection in a question; invented quotes or dates in an answer | Injected-looking questions, unknown citations, quotes that aren't word-for-word, unknown dates → NEEDS_HUMAN | CounselAdvisorTest (4 tests), day11-verify step 7 |
+| 16 Rate and size limits | An agent loops on `ask_counsel` and burns the model | `ask_counsel` and `/counsel/ask` spend the caller's model-call budget; 64 KB body limit applies to `/mcp` | McpServerTest `askCounsel...Budget`, AccessControlTest budget test |
+| 14 Error handling | A model outage answers 500 with a stack, or names internal hosts | 503 + Retry-After with a fixed message; through MCP, a readable tool error | ApiExceptionHandlerTest |
+| 17 Logging | Keys in logs; no record of what an agent asked | Every MCP call is logged with the caller and tool, never the key | day11-verify step 12 |
+| 5 Input validation | Malformed JSON-RPC, headers that disagree with the body (a gateway and the server would act on different tools) | Parse, shape and id checks; `Mcp-Method` / `Mcp-Name` / `MCP-Protocol-Version` must match the body (-32020) | McpServerTest (headers, versions, broken messages) |
+
+Remaining: the agent's key works for any person's data (one shop, one data team). A deployment serving
+several companies needs a tenant in the key and in every query; it is not built.

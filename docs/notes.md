@@ -252,3 +252,24 @@ Audit against the 30 items of the "Vibe Coding Security Audit" guide; full repor
 - macOS has no `timeout` command: the prod-guard check runs the jar in the background and kills it after 60 s if it's still alive.
 - Day 5's script expects "Ravi approves his own request" → 409. Ravi's script key has OPERATOR + APPROVER, so the four-eyes rule (not the role check) is what answers.
 - My local build helper now stops on a compile error instead of running the tests that compiled; one earlier run had silently tested stale classes.
+
+## Day 11 (23 Dec 2026): Counsel's rulebook (CAG) and the MCP server
+
+**Built**
+- `policy/rulebook.md`: Counsel's plain-language rulebook, 16 sections (DPDP ss. 6(4), 6(6), 8(7), 12 and the 2025 Rules' dates; GDPR Arts. 12(3), 17(1), 17(3)(b), 21(3); CGST s. 36; six shop rules). `Rulebook` parses it strictly (heading `## ID | Title`, a `Source:` line, a version, no duplicates) and records its sha256.
+- **CAG** in `CounselAdvisor`: the whole rulebook plus the policy's rules form one system prompt, byte-for-byte the same on every question (sections sorted by id). Ollama keeps a prompt's processed tokens (KV cache) while the model stays loaded, so later questions only pay for the new part. `OllamaClient.chatJsonGrounded` sets `num_ctx 8192` explicitly (Ollama silently cuts the start of a longer prompt), temperature 0, seed 42, keep_alive 30m, and returns `prompt_eval_count` / durations so the saving is visible (`promptTokensRead`).
+- Answers are JSON (status ANSWERED or NOT_IN_RULEBOOK, answer, citations as an enum of real ids, quotes, confident). Checks: every citation exists; every quote is word-for-word in a section the answer cites; every date in the answer is in the rulebook or is a date Counsel decided; injected-looking questions go to a person; not confident → NEEDS_HUMAN. For a person, the model gets Counsel's decisions only (store, purpose, rule, dates), never her values or customer reference.
+- REST: `POST /api/v1/counsel/ask` (Legal, approvers, operators; counts as a model call), `GET /api/v1/counsel/rulebook`.
+- **MCP server** (`mcp` package, `POST /mcp`), written from the spec, no SDK. Dual-era: the stateless 2026-07-28 revision (`_meta` version on every request, mirrored in `MCP-Protocol-Version`, `Mcp-Method`, `Mcp-Name` headers, `server/discover`, `resultType`, cache hints) and the older handshake revisions (2025-11-25, 2025-06-18, 2025-03-26: `initialize`, then requests without `_meta`).
+- Six read-only tools: `find_person`, `where_is`, `counsel_opinion`, `erasure_status`, `legal_holds`, `ask_counsel`; resources `forgetops://rulebook` and `forgetops://policy`. Results say where her data is and what was decided, never what it says (no values, no locators). Mistakes a model can fix are tool results with `isError: true`; an unknown tool is a protocol error.
+- Security: new role `AGENT` (the MCP endpoint only); `/mcp` allows AGENT and OPERATOR. Keys may come as `Authorization: Bearer` (MCP clients send that). Origin allowlist (`FORGETOPS_MCP_ALLOWED_ORIGINS`, empty by default) against DNS rebinding; JSON only (415); `ask_counsel` uses the caller's model-call budget; every MCP call is logged with the caller.
+- Tests: 173 → 201 (CounselAdvisorTest 9, McpServerTest 17, AccessControlTest +1 and new rows, ApiExceptionHandlerTest 1). Live in the workspace: the app booted against Postgres and Qdrant, an Ollama stand-in for the model, curl in both protocol eras, and the real **MCP Inspector 2.20.0** asking "where is Priya's data?".
+
+**Gotchas**
+- **MCP Inspector still speaks the old protocol.** 2.20.0 opened with `initialize` (2025-11-25). A server that only spoke 2026-07-28 would have failed the PLAN's own test. Hence dual-era.
+- **A web form's body disappears.** curl without `Content-Type: application/json` sends a form; Tomcat reads form bodies as parameters, so the server saw an empty body and answered "parse error". Now `/mcp` only accepts JSON (415 otherwise).
+- **A model outage was a bare 500.** Found by asking Counsel with the model stopped. Now any unreachable dependency is a 503 with Retry-After, without the host name; through MCP it's a readable tool error.
+- Ollama's default context is small and it cuts the **beginning** of an over-long prompt without an error: that would silently drop the rulebook. `num_ctx` is set explicitly.
+- The cache only helps if the prefix is byte-for-byte identical: sections are sorted, the policy is listed in file order, and nothing about the person or the time goes into the system prompt.
+- The stand-in model server first failed because Java sent the request body chunked (no Content-Length). Real Ollama handles that; the stand-in was fixed.
+

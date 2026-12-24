@@ -32,6 +32,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import static com.forgetops.security.Role.ADMIN;
+import static com.forgetops.security.Role.AGENT;
 import static com.forgetops.security.Role.APPROVER;
 import static com.forgetops.security.Role.COMPANY;
 import static com.forgetops.security.Role.LEGAL;
@@ -53,9 +54,10 @@ class AccessControlTest {
             "dpo-meera", "meera-" + UUID.randomUUID() + UUID.randomUUID(),
             "legal-asha", "asha-" + UUID.randomUUID() + UUID.randomUUID(),
             "dukaan-express", "dukaan-" + UUID.randomUUID() + UUID.randomUUID(),
-            "ops-admin", "admin-" + UUID.randomUUID() + UUID.randomUUID());
+            "ops-admin", "admin-" + UUID.randomUUID() + UUID.randomUUID(),
+            "claude-agent", "agent-" + UUID.randomUUID() + UUID.randomUUID());
     private static final Map<String, Role> ROLE_OF = Map.of("agent-ravi", OPERATOR, "dpo-meera", APPROVER,
-            "legal-asha", LEGAL, "dukaan-express", COMPANY, "ops-admin", ADMIN);
+            "legal-asha", LEGAL, "dukaan-express", COMPANY, "ops-admin", ADMIN, "claude-agent", AGENT);
 
     private static AnnotationConfigWebApplicationContext context;
     private MockMvc mvc;
@@ -134,6 +136,9 @@ class AccessControlTest {
             route("POST", "/api/v1/cartographer/discover", OPERATOR),
             route("POST", "/api/v1/golden/day9/runs", OPERATOR),
             route("POST", "/api/v1/counsel/interpret", OPERATOR, LEGAL),
+            route("POST", "/api/v1/counsel/ask", OPERATOR, APPROVER, LEGAL),
+            route("POST", "/mcp", AGENT, OPERATOR),
+            route("GET", "/mcp", AGENT, OPERATOR),
             route("GET", "/api/v1/subjects/S/records", OPERATOR),
             route("GET", "/api/v1/subjects/S/records/raw", OPERATOR),
             route("GET", "/api/v1/subjects/S/paraphrases", OPERATOR),
@@ -148,6 +153,7 @@ class AccessControlTest {
             route("GET", "/api/v1/subjects/S/shadows", OPERATOR, APPROVER, LEGAL, ADMIN),
             route("GET", "/api/v1/subjects/S/evidence", OPERATOR, APPROVER, LEGAL, ADMIN),
             route("GET", "/api/v1/counsel/policy", OPERATOR, APPROVER, LEGAL, ADMIN),
+            route("GET", "/api/v1/counsel/rulebook", OPERATOR, APPROVER, LEGAL, ADMIN),
             route("GET", "/api/v1/stores", OPERATOR, APPROVER, LEGAL, ADMIN),
             route("GET", "/api/v1/copies", OPERATOR, APPROVER, LEGAL, ADMIN),
             route("GET", "/api/v1/passports/P/descendants", OPERATOR, APPROVER, LEGAL, ADMIN),
@@ -212,6 +218,22 @@ class AccessControlTest {
     }
 
     @Test
+    void mcpClientsMaySendTheKeyAsABearerTokenButNothingElseChanges() throws Exception {
+        assertThat(status(call("POST", "/mcp", null).header("Authorization", "Bearer " + KEYS.get("claude-agent"))))
+                .isEqualTo(200);
+        assertThat(status(call("POST", "/mcp", null).header("Authorization", "bearer " + KEYS.get("claude-agent"))))
+                .isEqualTo(200);
+        // same key, wrong scheme: not a key at all
+        assertThat(status(call("POST", "/mcp", null).header("Authorization", "Basic " + KEYS.get("claude-agent"))))
+                .isEqualTo(401);
+        // a Bearer key keeps its own role: the agent still can't reach the REST API
+        assertThat(status(call("GET", "/api/v1/subjects", null).header("Authorization", "Bearer " + KEYS.get("claude-agent"))))
+                .isEqualTo(403);
+        assertThat(status(call("POST", "/mcp", null).header("Authorization", "Bearer wrong-" + UUID.randomUUID())))
+                .isEqualTo(401);
+    }
+
+    @Test
     void validationErrorsNameTheFieldButNeverEchoTheValue() throws Exception {
         MvcResult r = send(call("POST", "/api/v1/subjects/S/erasure/approve", "dpo-meera")
                 .content("{\"reason\":\"call me on +91 98765 43210 please\"}"));
@@ -255,6 +277,8 @@ class AccessControlTest {
         assertThat(limited.getResponse().getHeader("Retry-After")).isNotBlank();
         assertThat(status(call("GET", "/api/v1/counsel/policy", "legal-asha"))).isEqualTo(200);   // normal routes still fine
         assertThat(status(call("POST", llm, "agent-ravi"))).isEqualTo(200);                      // per caller
+        // Day 11: asking Counsel is a model call too, and shares the same budget
+        assertThat(status(call("POST", "/api/v1/counsel/ask", "legal-asha"))).isEqualTo(429);
     }
 
     @Test

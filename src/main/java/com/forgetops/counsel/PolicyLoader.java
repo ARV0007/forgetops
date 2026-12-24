@@ -50,6 +50,18 @@ public class PolicyLoader {
         }
     }
 
+    /** Day 11: the rulebook Counsel explains from; parsed as strictly as the policy. */
+    @Bean
+    Rulebook rulebook(@Value("${forgetops.counsel.rulebook:classpath:policy/rulebook.md}") Resource file)
+            throws IOException {
+        try (InputStream in = file.getInputStream()) {
+            Rulebook rulebook = Rulebook.parse(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+            log.info("Rulebook {} loaded ({} sections, sha256 {})", rulebook.version(), rulebook.sections().size(),
+                    rulebook.sha256().substring(0, 12));
+            return rulebook;
+        }
+    }
+
     /** Parses and validates; throws IllegalStateException with a clear message on any mistake. */
     public static Policy parse(String yaml) {
         Object root = new Yaml(new SafeConstructor(new LoaderOptions())).load(yaml);

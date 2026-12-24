@@ -17,6 +17,7 @@ import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWrite
 import java.time.Clock;
 
 import static com.forgetops.security.Role.ADMIN;
+import static com.forgetops.security.Role.AGENT;
 import static com.forgetops.security.Role.APPROVER;
 import static com.forgetops.security.Role.COMPANY;
 import static com.forgetops.security.Role.LEGAL;
@@ -118,6 +119,11 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/subjects/*/records", "/api/v1/subjects/*/records/raw",
                                 "/api/v1/subjects/*/paraphrases").hasRole(OPERATOR.name())
 
+                        // Day 11: the MCP endpoint (read-only tools) for AI agents, and Counsel explaining its rules.
+                        .requestMatchers("/mcp").hasAnyRole(AGENT.name(), OPERATOR.name())
+                        .requestMatchers(HttpMethod.POST, "/api/v1/counsel/ask")
+                        .hasAnyRole(OPERATOR.name(), APPROVER.name(), LEGAL.name())
+
                         // Read-only views.
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/subjects", "/api/v1/subjects/*",
@@ -125,7 +131,7 @@ public class SecurityConfig {
                                 "/api/v1/subjects/*/erasure", "/api/v1/subjects/*/erasure/retention",
                                 "/api/v1/subjects/*/counsel", "/api/v1/subjects/*/holds",
                                 "/api/v1/subjects/*/shadows", "/api/v1/subjects/*/evidence",
-                                "/api/v1/counsel/policy", "/api/v1/stores", "/api/v1/copies",
+                                "/api/v1/counsel/policy", "/api/v1/counsel/rulebook", "/api/v1/stores", "/api/v1/copies",
                                 "/api/v1/passports/*/descendants", "/api/v1/cartographer/locations")
                         .hasAnyRole(READERS)
 

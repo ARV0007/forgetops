@@ -24,7 +24,7 @@ Stretch items are marked (stretch) and get cut first if a day runs long.
 | 9 | 23 Dec ✅ | Surgical edits of shared chunks and summaries + golden-question regression | Priya removed, Rahul's answers byte-for-byte unchanged |
 | 10 | 23 Dec ✅ | Counsel agent: purpose-level withdrawal, legal holds, policy as code, human approval | "Stop marketing, keep billing" handled correctly |
 | S | 23 Dec ✅ | Security day: audit against the 30-item "Vibe Coding Security Audit" checklist, fix what applies, regression test per fix (uses the Day 25 buffer) | Audit report with evidence per item ([security-audit.md](security-audit.md)); every attack in security-verify fails |
-| 11 | 30 Dec | CAG rulebook for Counsel + MCP server exposing ForgetOps tools | MCP Inspector can ask "where is Priya's data?" |
+| 11 | 23 Dec ✅ | CAG rulebook for Counsel + MCP server exposing ForgetOps tools | MCP Inspector can ask "where is Priya's data?" |
 | 12 | 31 Dec | Adversary agent: probing, multi-turn extraction, prompt injection | Attack report per erasure |
 | 13 | 1 Jan | Forget Score + membership inference on vectors | One score per erasure, stored with the certificate |
 

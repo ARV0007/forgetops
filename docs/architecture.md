@@ -313,6 +313,37 @@ flowchart LR
 - Dev: the app and every Docker port listen on 127.0.0.1. Prod: `application-prod.yml`, `ProductionSafetyCheck`.
 - Full audit, with evidence per item: [security-audit.md](security-audit.md).
 
+## Counsel's rulebook and the MCP server (Day 11)
+
+```mermaid
+flowchart LR
+    AG["AI agent<br/>(MCP Inspector, Claude, ...)"] -->|"POST /mcp<br/>Bearer key, role AGENT"| SEC["security chain<br/>+ Origin allowlist, JSON only"]
+    SEC --> MS["McpServer<br/>2026-07-28 (stateless)<br/>or initialize (≤ 2025-11-25)"]
+    MS --> T["six read-only tools"]
+    T --> L["lineage: where her copies are"]
+    T --> C["Counsel: decisions, holds"]
+    T --> ADV["CounselAdvisor"]
+    U["Legal / approver / operator"] -->|"POST /api/v1/counsel/ask"| ADV
+    RB["rulebook.md<br/>(version, sha256)"] --> SP
+    POL["erasure-policy.yml"] --> SP
+    SP["system prompt<br/>byte-for-byte identical"] --> ADV
+    ADV -->|"num_ctx 8192, keep_alive 30m"| M["Ollama<br/>(KV cache keeps the prefix)"]
+    ADV --> CHK{"citations exist?<br/>quotes word-for-word?<br/>dates known?"}
+    CHK -->|yes| OK["OK"]
+    CHK -->|no| NH["NEEDS_HUMAN"]
+```
+
+- **CAG, not RAG**: the rulebook is small (about 1,100 tokens), so all of it goes into every prompt; no
+  retrieval step that could miss the one rule that matters. The prefix never changes between questions,
+  so Ollama reuses its processed tokens; `promptTokensRead` shows the saving.
+- **MCP tools say where, never what**: stores, counts, purposes, decisions, rule ids, dates. No values,
+  no locators, no message text. Nothing an agent calls can start, approve or change an erasure.
+- **Two protocol eras on one endpoint**: a request with `_meta` protocolVersion 2026-07-28 is served
+  statelessly, with headers checked against the body (`-32020` on a mismatch); `initialize` selects the
+  older behaviour. No session ids either way.
+- **Who gets in**: AGENT and OPERATOR keys (X-API-Key or `Authorization: Bearer`); browser origins only
+  from `FORGETOPS_MCP_ALLOWED_ORIGINS`; `ask_counsel` spends the caller's model-call budget.
+
 ## The demo company's data flow (one customer message)
 
 ```mermaid
@@ -373,6 +404,9 @@ taken from the key, and a body naming someone else is refused (403).
 | GET | /api/v1/subjects/{id}/erasure/retention | her retention timer: what is kept, until when, its state | 10 |
 | POST | /api/v1/counsel/interpret | `{text}` → kind, purposes withdrawn/kept, quote, OK or NEEDS_HUMAN | 10 |
 | GET | /api/v1/counsel/policy | the policy in force: version, sha256, purposes, rules | 10 |
+| POST | /api/v1/counsel/ask | `{question, subjectId?}` → answer from the rulebook with citations; OK, NOT_IN_RULEBOOK or NEEDS_HUMAN | 11 |
+| GET | /api/v1/counsel/rulebook | the rulebook in force: version, sha256, sections | 11 |
+| POST | /mcp | MCP endpoint for AI agents (AGENT or OPERATOR key): six read-only tools, two resources | 11 |
 | GET | /api/v1/subjects/{id}/counsel?kind=&purposes= | Counsel's decisions per store and purpose (dry run) | 10 |
 | POST | /api/v1/subjects/{id}/holds | place a legal hold `{stores, caseRef, reason, placedBy}` (stores empty = all) | 10 |
 | GET | /api/v1/subjects/{id}/holds | her holds, active and released | 10 |
@@ -484,6 +518,10 @@ One physical summary, two passports. Each points only at its own person's parent
 | Identity from the key, never from the body (Day S) | Four-eyes is only real if "who approved" can't be typed in |
 | Wrong keys limited per address, valid keys never (Day S) | Behind a shared NAT one attacker must not lock everyone out |
 | Localhost-only ports, pinned images (Day S) | Nothing on the Wi-Fi can reach the vault; runs are reproducible |
+| CAG for the rulebook, not RAG (Day 11) | The rulebook is small; putting all of it in the prompt means no retrieval miss, and a fixed prefix is cached by the model |
+| Every answer checked against the rulebook (Day 11) | Citations must exist, quotes must be word-for-word, dates must be known; otherwise a person reads it |
+| MCP written from the spec, both eras on one endpoint (Day 11) | No SDK was available offline; MCP Inspector 2.20.0 still speaks the older revision |
+| MCP tools read-only, a separate AGENT role (Day 11) | An agent can find out and explain; starting or approving an erasure stays with people and four eyes |
 
 ## Known limitations
 
@@ -506,3 +544,6 @@ One physical summary, two passports. Each points only at its own person's parent
 - One key covers all of her encrypted fields, so withdrawing one field's purpose can't shred it: reported as a gap (Day 10).
 - A hold lasting years adds a daily re-plan to the workflow history; "continue as new" isn't built yet (Day 10).
 - The policy's legal references are illustrative, for a demo shop (Day 10).
+- The rulebook summarises the law in plain words for a demo shop; it is not legal advice, and its checks catch invented quotes and dates, not a wrong but plausible summary (Day 11).
+- `ask_counsel` can't tell an off-topic question the model answered with a real citation from a real answer; the Adversary (Day 12) tests for that.
+- The MCP server has no prompts and no subscriptions, and sends no progress notifications (not needed for six quick read-only tools).

@@ -8,12 +8,15 @@ import com.forgetops.security.Caller;
 import com.forgetops.security.RequestSizeFilter;
 import com.forgetops.subject.SubjectExceptions;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 
 import java.util.List;
@@ -72,6 +75,18 @@ public class ApiExceptionHandler {
             }
         }
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "The request body is not valid JSON for this endpoint");
+    }
+
+    /**
+     * Day 11: a service ForgetOps calls (the model, the vector store) can't be reached or timed out. That's a
+     * 503 the caller can retry, not a 500. The cause (host names, ports) goes to the log, not to the caller.
+     */
+    @ExceptionHandler(ResourceAccessException.class)
+    ResponseEntity<ProblemDetail> dependencyDown(ResourceAccessException e) {
+        org.slf4j.LoggerFactory.getLogger(ApiExceptionHandler.class).warn("A dependency is unreachable: {}", e.getMessage());
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).header(HttpHeaders.RETRY_AFTER, "30")
+                .body(ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
+                        "A service ForgetOps depends on is not reachable right now. Try again shortly."));
     }
 
     /** Two requests raced to register the same copy; the unique index caught it. */

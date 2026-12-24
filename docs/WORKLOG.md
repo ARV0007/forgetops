@@ -92,3 +92,12 @@
 - Built API-key authentication (hashes only) with roles and deny-by-default rules, identity from the caller, rate/size limits, security headers, a prod guard against dev secrets, localhost-only ports, pinned images, Dependabot, and small fixes (symlinks, server paths, SQL allowlist, log permissions).
 - Found by attacking the running app: an address-wide lockout would let one attacker lock out every caller behind a shared NAT; Boot printed a generated password at startup. Both fixed.
 - Tests: 152 → 173. Verify script: scripts/security-verify.command (run after day10-verify).
+- Verified on the Mac on 24 Dec (75 checks, commit ccefba5) after one fix: macOS bash 3.2 split a test body in two.
+
+## 2026-12-23 (Day 11)
+- Counsel now answers questions from a versioned rulebook (CAG: the whole rulebook in a byte-identical system prompt, so the model's cache keeps it), with checked citations, word-for-word quotes and dates; anything that fails goes to a person.
+- Built an MCP server from the spec (no SDK) that speaks both the stateless 2026-07-28 revision and the older handshake revisions; six read-only tools and two resources. AI agents get their own role (AGENT) and can't reach the REST API.
+- Found live: MCP Inspector 2.20.0 only speaks the old protocol (dual-era was needed); form-encoded bodies vanished (now JSON only, 415); a model outage answered 500 (now 503 + Retry-After, host hidden).
+- The real MCP Inspector asked "where is Priya's data?" against the running app: four stores, no values.
+- Tests: 173 → 201. Verify script: scripts/day11-verify.command (run after day10 and security).
+- Next: Day 12, the Adversary agent (probing, multi-turn extraction, prompt injection).
