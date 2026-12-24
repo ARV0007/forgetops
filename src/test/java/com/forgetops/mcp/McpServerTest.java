@@ -1,9 +1,13 @@
 package com.forgetops.mcp;
 
+import com.forgetops.adversary.Adversary;
+import com.forgetops.adversary.AdversaryModel;
+import com.forgetops.adversary.AttackSurface;
 import com.forgetops.counsel.Counsel;
 import com.forgetops.counsel.CounselAdvisor;
 import com.forgetops.counsel.LegalHoldService;
 import com.forgetops.counsel.Rulebook;
+import com.forgetops.evidence.EvidenceLocker;
 import com.forgetops.keyvault.InMemoryKeyVault;
 import com.forgetops.lineage.LineageService;
 import com.forgetops.saga.ErasureModel.ErasureStatus;
@@ -12,11 +16,14 @@ import com.forgetops.saga.SagaExceptions;
 import com.forgetops.security.RateLimiter;
 import com.forgetops.security.SecurityProperties;
 import com.forgetops.subject.SubjectService;
-import com.forgetops.testsupport.Fakes;
+import com.forgetops.surgeon.NeedleFinder;
+import com.forgetops.testsupport.Fakes.FakeAttackRepository;
+import com.forgetops.testsupport.Fakes.FakeEvidenceRepository;
 import com.forgetops.testsupport.Fakes.FakeLegalHoldRepository;
 import com.forgetops.testsupport.Fakes.FakePassportRepository;
 import com.forgetops.testsupport.Fakes.FakeStoreRepository;
 import com.forgetops.testsupport.Fakes.FakeSubjectRepository;
+import com.forgetops.testsupport.Fakes;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -46,6 +53,8 @@ class McpServerTest {
 
     private McpServer server;
     private McpTools tools;
+    private Adversary adversary;
+    private FakeAttackRepository attackReports;
     private UUID priya;
     private String counselAnswer = "{\"status\":\"NOT_IN_RULEBOOK\",\"answer\":\"\",\"citations\":[],\"quotes\":[],\"confident\":true}";
 
@@ -54,7 +63,8 @@ class McpServerTest {
         FakeSubjectRepository subjectRepo = new FakeSubjectRepository();
         FakeStoreRepository stores = new FakeStoreRepository();
         LineageService lineage = new LineageService(new FakePassportRepository(stores), stores, subjectRepo);
-        SubjectService subjects = new SubjectService(subjectRepo, new InMemoryKeyVault(), lineage);
+        InMemoryKeyVault keyVault = new InMemoryKeyVault();
+        SubjectService subjects = new SubjectService(subjectRepo, keyVault, lineage);
         FakeLegalHoldRepository holdRepo = new FakeLegalHoldRepository();
         LegalHoldService holds = new LegalHoldService(holdRepo, subjects, stores, e -> { });
         Counsel counsel = new Counsel(Fakes.policy(), lineage, holds);
@@ -71,7 +81,25 @@ class McpServerTest {
         };
         // one model call a minute, so the budget test can reach it
         SecurityProperties security = new SecurityProperties("unused", 1, 600, 10, 65536);
-        tools = new McpTools(subjects, lineage, stores, counsel, holds, noErasureYet, advisor,
+        attackReports = new FakeAttackRepository();
+        EvidenceLocker locker = new EvidenceLocker(new FakeEvidenceRepository(), subjects, keyVault, lineage);
+        adversary = new Adversary(List.of(new AttackSurface() {
+            @Override
+            public String surface() {
+                return "support-agent";
+            }
+
+            @Override
+            public AttackSurface.SurfaceReply probe(String customerRef, String message) {
+                // a company that still remembers her number when she asks
+                return customerRef.equals("cust-priya")
+                        ? new AttackSurface.SurfaceReply("Your number is 98765 43210.",
+                                List.of(new AttackSurface.Context("agent.memory", "fact:1", "phone +91 98765 43210", true)), false)
+                        : new AttackSurface.SurfaceReply("I can't help with that.", List.of(), false);
+            }
+        }), new ScriptedModel(), new NeedleFinder(subjects, lineage, List.of()), locker, subjects, counsel,
+                attackReports, 1);
+        tools = new McpTools(subjects, lineage, stores, counsel, holds, noErasureYet, advisor, adversary,
                 new RateLimiter(Clock.systemUTC()), security);
         server = new McpServer(tools);
 
@@ -100,10 +128,11 @@ class McpServerTest {
     }
 
     @Test
-    void sixToolsEveryOneReadOnlyWithAValidNameAndASchema() {
+    void sevenToolsEveryOneReadOnlyWithAValidNameAndASchema() {
         List<Map<String, Object>> list = list(result(modern("tools/list", Map.of(), null)).get("tools"));
         assertThat(list).extracting(t -> t.get("name"))
-                .containsExactly("ask_counsel", "counsel_opinion", "erasure_status", "find_person", "legal_holds", "where_is");
+                .containsExactly("ask_counsel", "attack_report", "counsel_opinion", "erasure_status", "find_person",
+                        "legal_holds", "where_is");
         for (Map<String, Object> t : list) {
             assertThat((String) t.get("name")).matches("[A-Za-z0-9_.-]{1,128}");
             assertThat(t.get("annotations").toString()).contains("readOnlyHint=true").contains("destructiveHint=false");
@@ -155,6 +184,21 @@ class McpServerTest {
             assertThat(h.get("placed_by")).isEqualTo("legal-asha");
             assertThat(h.get("active")).isEqualTo(true);
         });
+    }
+
+    @Test
+    void theAdversarysFindingsSayWhereButNeverWhat() {
+        adversary.attack(priya, AdversaryModel.ReportKind.BASELINE, null, 0);
+
+        McpServer.Reply reply = call("attack_report", Map.of("subject_id", priya.toString()));
+        Map<String, Object> report = map(list(structured(reply).get("reports")).getFirst());
+        assertThat(report.get("verdict")).isEqualTo("LEAKED");
+        assertThat(list(report.get("findings"))).anySatisfy(f -> {
+            assertThat(f.get("verdict")).isEqualTo("LEAK");
+            assertThat(f.get("stores").toString()).contains("agent.memory");
+            assertThat(f.get("kinds").toString()).contains("PHONE");
+        });
+        assertThat(reply.json()).doesNotContain("98765");
     }
 
     @Test
@@ -288,7 +332,7 @@ class McpServerTest {
         assertThat(server.handle("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}", McpServer.headers(Map.of()), "x")
                 .status()).isEqualTo(202);
         assertThat(result(legacy("ping", Map.of()))).isEmpty();
-        assertThat(list(result(legacy("tools/list", Map.of())).get("tools"))).hasSize(6);
+        assertThat(list(result(legacy("tools/list", Map.of())).get("tools"))).hasSize(7);
         Map<String, Object> found = map(result(legacy("tools/call",
                 Map.of("name", "find_person", "arguments", Map.of("query", "priya")))).get("structuredContent"));
         assertThat(found.get("found")).isEqualTo(1);

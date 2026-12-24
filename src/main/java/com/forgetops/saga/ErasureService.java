@@ -130,7 +130,11 @@ public class ErasureService {
     }
 
     public ErasureStatus retry(UUID subjectId, String by) {
-        requireState(subjectId, ErasureState.BLOCKED, "retry");
+        ErasureStatus now = requireState(subjectId, ErasureState.BLOCKED, "retry");
+        if (now.repairNeeded() && by.equalsIgnoreCase(now.requestedBy())) {
+            // Day 12: the repair erases copies nobody approved yet, so it needs the same four eyes as the plan.
+            throw new SagaExceptions.SelfApproval(by);
+        }
         stub(subjectId).retry(by);
         return waitUntil(subjectId, s -> s.state() != ErasureState.BLOCKED, Duration.ofSeconds(10));
     }

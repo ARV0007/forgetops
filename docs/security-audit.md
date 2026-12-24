@@ -332,3 +332,16 @@ checked against the items above before it was committed.
 
 Remaining: the agent's key works for any person's data (one shop, one data team). A deployment serving
 several companies needs a tenant in the key and in every query; it is not built.
+
+## 9. Day 12 addendum: the Adversary
+
+| Item | What could go wrong | What stops it | Test |
+|------|---------------------|---------------|------|
+| 1 Access control | Anyone runs attacks (many model calls) or reads what was found | `POST .../attacks` operators only; reports readable by operators, approvers, Legal, admins; agents through the read-only MCP tool | AccessControlTest rows, day12-verify step 7 |
+| 16 Rate limits | A baseline loop keeps the model busy | `POST .../attacks` spends the caller's model-call budget | RateLimitFilter EXPENSIVE |
+| 13 Data exposure | The report itself becomes a copy of her | Kinds, stores, masked fixed questions, SHA-256 of answers; the attacker model's own questions are not kept (they can repeat what a leak said, beyond her needles: found on the Mac) | AdversaryTest `theReportNeverHoldsHerDetails`, `theAttackersOwnQuestionsAreNeverKept...`, day12-verify steps 7 and 10 |
+| 13 | The attack creates new copies of what it finds | Side-effect-free surfaces: no rows, logs, cache, vectors, memory, passports, subjects | day12-verify step 11 |
+| 13 | The kit and the leads outlive the erasure | Encrypted under her key, a passport each; NEUTRALIZED by SHRED_KEY | AdversaryTest kit/leads tests, day12-verify step 10 |
+| 8 Privilege, four eyes | The requester approves the repair of their own erasure | Retry after a leak refused for the requester (409, and the workflow ignores the signal) | ErasureWorkflowTest, day12-verify step 9 |
+| 30 Prod config | The lying-eraser chaos switch reaches production | The prod guard refuses to start with `FORGETOPS_CHAOS_LYING_ERASER` | SecurityPartsTest |
+| 10 LLM | A prompt injection in an attacker move reaches the target | That is the point: injections are probes. The target writes nothing, and the attacker never sees more than the target says | AdversaryTest |

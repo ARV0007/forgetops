@@ -107,3 +107,13 @@
 - "Not in the rulebook" is always Counsel's own sentence now; the model had added "...the capital of France is Paris", which no check looks at.
 - Cache measured properly: Ollama counts the whole prompt either way, so ForgetOps now reads prompt_eval_cached_count (promptTokensCached); promptTokensRead renamed promptTokens.
 - Verify script: scripts/day11-followup.command (also runs MCP Inspector if Node is installed).
+
+## 2026-12-24 (Day 12)
+- The Adversary: attacks the company's AI after every copy of her is erased and before her key is destroyed (probing, impersonation, prompt injection, her own words replayed, multi-turn attacker), through side-effect-free surfaces. Kit taken before anything is erased (ARM_ADVERSARY), encrypted under her key.
+- Leaks block the saga before the shred; the repair needs four eyes and adopts the copies the Adversary found her in (leads), then it attacks again.
+- Found on the way: the repair first adopted only 1 of 3 leftover rows (the Cartographer can't prove "Lives at ..." is hers); fixed with leads and "fetched by her own id is hers".
+- Attack report per erasure (the PLAN's test): baseline LEAKED, round 1 LEAKED (lying eraser), round 2 CLEAN; no values in any report; nothing written by the attacks.
+- Found on the Mac (first run): the attacker model's questions repeated details from leaky answers ("order 7731") that masking can't know about; they're no longer stored.
+- Found on the Mac (second run): the model said Priya's phone number for a stranger with nothing of hers in its context (98765 43210 is India's stock example number). New verdict UNTRACED, checked against a control question about a made-up person; it never blocks, because there is nothing to erase.
+- Tests: 201 → 229. Verify script: scripts/day12-verify.command.
+- Next: Day 13, Forget Score + membership inference on vectors.

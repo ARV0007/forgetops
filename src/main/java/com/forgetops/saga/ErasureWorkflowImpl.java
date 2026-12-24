@@ -1,5 +1,7 @@
 package com.forgetops.saga;
 
+import com.forgetops.adversary.AdversaryModel.AttackSummary;
+import com.forgetops.adversary.ArmAdversaryStep;
 import com.forgetops.saga.ErasureModel.ErasurePlan;
 import com.forgetops.saga.ErasureModel.ErasureRequest;
 import com.forgetops.saga.ErasureModel.ErasureState;
@@ -65,6 +67,9 @@ public class ErasureWorkflowImpl implements ErasureWorkflow {
     private boolean holdsChanged;
     private final Set<String> waitingFor = new TreeSet<>();
     private final List<String> retentionWorkflows = new ArrayList<>();
+    private final List<AttackSummary> attacks = new ArrayList<>();
+    private boolean repairNeeded;
+    private boolean attacked;
 
     /** If a "hold released" signal is ever lost, the saga still looks again once a day. */
     static final Duration RECHECK_HOLDS_EVERY = Duration.ofHours(24);
@@ -94,6 +99,8 @@ public class ErasureWorkflowImpl implements ErasureWorkflow {
 
         // 3. Erase, step by step, in the planned order. Forward only.
         //    Only steps a human approved ever run: the plan's steps, plus the ones it deferred for a hold.
+        //    Day 12: just before SHRED_KEY, the Adversary attacks (version-gated: older runs replay unchanged).
+        int adversaryVersion = Workflow.getVersion("adversary-before-shred", Workflow.DEFAULT_VERSION, 1);
         state = ErasureState.ERASING;
         Set<String> approved = new HashSet<>();
         plan.steps().forEach(s -> approved.add(s.step()));
@@ -104,6 +111,9 @@ public class ErasureWorkflowImpl implements ErasureWorkflow {
         List<PlannedStep> pending = plan.steps();
         while (true) {
             for (PlannedStep step : pending) {
+                if (KeyShredEraser.STEP.equals(step.step()) && armed(adversaryVersion, done)) {
+                    attackUntilClean(activities, approved, done);
+                }
                 StepResult result = runUntilDone(activities, step);
                 if (result.waitingForHold()) {
                     waitingFor.add(step.step());        // a hold arrived after approval
@@ -129,6 +139,11 @@ public class ErasureWorkflowImpl implements ErasureWorkflow {
                     .filter(s -> approved.contains(s) && !done.contains(s))
                     .forEach(waitingFor::add);
             state = ErasureState.ERASING;
+        }
+
+        // 3c. Day 12: no key to shred (or it was deferred and never came): the Adversary still gets its turn.
+        if (armed(adversaryVersion, done)) {
+            attackUntilClean(activities, approved, done);
         }
 
         // 4. Don't trust the steps' own reports: recount what is still LIVE that should be gone.
@@ -175,6 +190,68 @@ public class ErasureWorkflowImpl implements ErasureWorkflow {
 
     private static List<PlannedStep> deferredSteps(ErasurePlan plan) {
         return plan.deferredSteps() == null ? List.of() : plan.deferredSteps();
+    }
+
+    private boolean armed(int adversaryVersion, Set<String> done) {
+        return adversaryVersion >= 1 && !attacked && done.contains(ArmAdversaryStep.STEP);
+    }
+
+    /**
+     * Day 12: attack; if her data turns up, stop BEFORE the key is destroyed (the key is what lets us still
+     * find her). A retry, by an approver who did not request this erasure, re-plans: the Cartographer hunts
+     * the copies that were missed, their steps run, and the Adversary attacks again. Until it finds nothing.
+     */
+    private void attackUntilClean(ErasureActivities activities, Set<String> approved, Set<String> done) {
+        AttackSummary result = attackOnce(activities, attacks.size() + 1);
+        while (result.blocking()) {
+            state = ErasureState.BLOCKED;
+            repairNeeded = true;
+            blockedReason = ("The Adversary found her data (round %d: %d answers leaked it, %d times it reached the AI). "
+                    + "Her key is NOT destroyed. Retry re-plans and erases what was missed; it needs an approver who "
+                    + "did not request this erasure.").formatted(result.round(), result.leaks(), result.exposures());
+            log.warn("Erasure {} is BLOCKED: {}", workflowId, blockedReason);
+            retryRequested = false;
+            Workflow.await(() -> retryRequested);
+            retryRequested = false;
+            repairNeeded = false;
+            blockedReason = null;
+            state = ErasureState.ERASING;
+            ErasurePlan repair = activities.plan(request.subjectId(), request.kindOrDefault(), request.purposesOrEmpty());
+            for (PlannedStep step : repair.steps()) {
+                if (KeyShredEraser.STEP.equals(step.step()) || ArmAdversaryStep.STEP.equals(step.step())) {
+                    continue;
+                }
+                approved.add(step.step());              // the four-eyes retry approved the repair
+                StepResult r = runUntilDone(activities, step);
+                if (!r.waitingForHold()) {
+                    done.add(step.step());
+                }
+            }
+            result = attackOnce(activities, attacks.size() + 1);
+        }
+        attacked = true;
+        currentStep = null;
+    }
+
+    /** One attack round; if the attack itself keeps failing (the model is down), wait for a human like any step. */
+    private AttackSummary attackOnce(ErasureActivities activities, int round) {
+        currentStep = "ATTACK";
+        while (true) {
+            try {
+                AttackSummary summary = activities.attack(request.subjectId(), workflowId, round);
+                attacks.add(summary);
+                return summary;
+            } catch (ActivityFailure failure) {
+                state = ErasureState.BLOCKED;
+                blockedReason = "ATTACK gave up after its retries: " + reason(failure);
+                log.warn("Erasure {} is BLOCKED: {}", workflowId, blockedReason);
+                retryRequested = false;
+                Workflow.await(() -> retryRequested);
+                retryRequested = false;
+                blockedReason = null;
+                state = ErasureState.ERASING;
+            }
+        }
     }
 
     /** Temporal already retries a failing step (with backoff). If it gives up, we wait for a human. */
@@ -227,6 +304,10 @@ public class ErasureWorkflowImpl implements ErasureWorkflow {
             log.warn("Ignoring retry by {}: erasure is {}", by, state);
             return;
         }
+        if (repairNeeded && (by == null || by.equalsIgnoreCase(request.requestedBy()))) {
+            log.warn("Ignoring retry by {}: a repair after the Adversary's findings needs four eyes", by);
+            return;
+        }
         log.info("Retry of {} requested by {}", currentStep, by);
         retryRequested = true;
     }
@@ -254,7 +335,9 @@ public class ErasureWorkflowImpl implements ErasureWorkflow {
                 startedAt,
                 finishedAt,
                 List.copyOf(waitingFor),
-                List.copyOf(retentionWorkflows));
+                List.copyOf(retentionWorkflows),
+                List.copyOf(attacks),
+                repairNeeded);
     }
 
     private ErasureStatus finish() {

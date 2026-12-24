@@ -127,6 +127,8 @@ class AccessControlTest {
             route("POST", "/api/v1/subjects/S/erase/vectors", ADMIN),
             route("POST", "/api/v1/forensics/ghost-scan", ADMIN),
             route("POST", "/api/v1/subjects/S/erasure", OPERATOR),
+            route("POST", "/api/v1/subjects/S/attacks", OPERATOR),
+            route("GET", "/api/v1/subjects/S/attacks", OPERATOR, APPROVER, LEGAL, ADMIN),
             route("POST", "/api/v1/subjects/S/erasure/approve", APPROVER),
             route("POST", "/api/v1/subjects/S/erasure/reject", APPROVER),
             route("POST", "/api/v1/subjects/S/erasure/retry", APPROVER),

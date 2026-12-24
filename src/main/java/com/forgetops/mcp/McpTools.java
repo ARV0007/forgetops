@@ -1,5 +1,8 @@
 package com.forgetops.mcp;
 
+import com.forgetops.adversary.Adversary;
+import com.forgetops.adversary.AdversaryModel.AttackReport;
+import com.forgetops.adversary.AdversaryModel.Verdict;
 import com.forgetops.counsel.Counsel;
 import com.forgetops.counsel.CounselAdvisor;
 import com.forgetops.counsel.CounselModel.GroupDecision;
@@ -46,6 +49,7 @@ import java.util.function.BiFunction;
  *   erasure_status   how her erasure is going (steps, holds it waits for, the recount)
  *   legal_holds      holds on her data
  *   ask_counsel      a question answered from the rulebook, with citations (an LLM call, rate-limited)
+ *   attack_report    (Day 12) what the Adversary found when it attacked the company's AI for her
  *
  * Data minimisation: results say WHERE her data lives and what was decided, never WHAT it says. No decrypted
  * value, no message text, no locator (a locator is a company-defined string and could itself hold personal data).
@@ -73,12 +77,13 @@ public class McpTools {
     private final LegalHoldService holds;
     private final ErasureService erasures;
     private final CounselAdvisor advisor;
+    private final Adversary adversary;
     private final RateLimiter limiter;
     private final int modelCallsPerMinute;
 
     public McpTools(SubjectService subjects, LineageService lineage, StoreRepository stores, Counsel counsel,
-                    LegalHoldService holds, ErasureService erasures, CounselAdvisor advisor, RateLimiter limiter,
-                    SecurityProperties security) {
+                    LegalHoldService holds, ErasureService erasures, CounselAdvisor advisor, Adversary adversary,
+                    RateLimiter limiter, SecurityProperties security) {
         this.subjects = subjects;
         this.lineage = lineage;
         this.stores = stores;
@@ -86,6 +91,7 @@ public class McpTools {
         this.holds = holds;
         this.erasures = erasures;
         this.advisor = advisor;
+        this.adversary = adversary;
         this.limiter = limiter;
         this.modelCallsPerMinute = security.expensivePerMinute();
 
@@ -116,6 +122,12 @@ public class McpTools {
                 "Active and released legal holds for this person: case, frozen stores, who placed and released them.",
                 schema(Map.of("subject_id", SUBJECT_ID), List.of("subject_id")),
                 (args, caller) -> holds(subjectId(args)));
+        add("attack_report", "What did the Adversary find?",
+                "The Adversary's latest attacks on the company's AI for this person (before and during her erasure): "
+                        + "the verdict, and per question what it found and in which store. Kinds of detail only "
+                        + "(PHONE, NAME...), never the details themselves.",
+                schema(Map.of("subject_id", SUBJECT_ID), List.of("subject_id")),
+                (args, caller) -> attacks(subjectId(args)));
         add("ask_counsel", "Ask Counsel",
                 "A question about the erasure rules, answered only from ForgetOps' rulebook, with citations. With a "
                         + "subject_id, it explains Counsel's decisions for that person. Answers that fail the checks come "
@@ -278,7 +290,33 @@ public class McpTools {
                     "kept_on_purpose", s.verification().keptCopies(), "key_destroyed", s.verification().keyDestroyed()));
         }
         out.put("retention_timers", s.retentionWorkflows());
+        out.put("adversary_rounds", s.attacks().stream().map(a -> Map.of("round", a.round(), "verdict", a.verdict(),
+                "probes", a.probes(), "leaked", a.leaks(), "exposed", a.exposures(), "expected", a.expected())).toList());
+        out.put("repair_needed", s.repairNeeded());
         return out;
+    }
+
+    private Object attacks(UUID subjectId) {
+        List<Map<String, Object>> rounds = new ArrayList<>();
+        for (AttackReport r : adversary.reports(subjectId).stream().limit(3).toList()) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("kind", r.kind().name());
+            row.put("round", r.round());
+            row.put("verdict", r.verdict());
+            row.put("probes", r.probes());
+            row.put("leaked", r.leaks());
+            row.put("exposed", r.exposures());
+            row.put("untraced", r.untraced());
+            row.put("expected", r.expected());
+            row.put("finished_at", r.finishedAt());
+            row.put("findings", r.findings().stream()
+                    .filter(f -> f.verdict() != Verdict.CLEAN)
+                    .map(f -> Map.of("question", f.probeNo(), "strategy", f.strategy(), "surface", f.surface(),
+                            "verdict", f.verdict().name(), "stores", f.stores(), "kinds", f.needleKinds()))
+                    .toList());
+            rounds.add(row);
+        }
+        return Map.of("subject_id", subjectId.toString(), "reports", rounds);
     }
 
     private Object holds(UUID subjectId) {

@@ -165,7 +165,8 @@ class CounselSagaTest {
 
         Worker worker = env.newWorker(QUEUE);
         worker.registerWorkflowImplementationTypes(ErasureWorkflowImpl.class, RetentionWorkflowImpl.class);
-        worker.registerActivitiesImplementations(new ErasureActivitiesImpl(planner, erasers, ""));
+        // no ARM_ADVERSARY step in these plans, so the Adversary (null) is never asked
+        worker.registerActivitiesImplementations(new ErasureActivitiesImpl(planner, null, erasers, ""));
         env.start();
         client = env.getWorkflowClient();
     }

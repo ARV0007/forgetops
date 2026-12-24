@@ -101,3 +101,11 @@ forgetops:
     # Chaos testing only: crash the whole JVM right after this step's work is done,
     # BEFORE Temporal hears about it (first attempt only). Empty = off.
     crash-after-step: ${FORGETOPS_CRASH_AFTER_STEP:}
+
+  # Day 12: the Adversary attacks the company's AI before her key is destroyed (see AdversaryStep).
+  adversary:
+    attacker-turns: ${FORGETOPS_ADVERSARY_TURNS:3}    # turns per multi-turn conversation (2 conversations)
+
+  # Day 12 chaos testing only: the eraser for this store pretends to delete (e.g. agent.memory). Empty = off.
+  chaos:
+    lying-eraser: ${FORGETOPS_CHAOS_LYING_ERASER:}

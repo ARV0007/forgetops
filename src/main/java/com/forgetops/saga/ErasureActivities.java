@@ -1,5 +1,6 @@
 package com.forgetops.saga;
 
+import com.forgetops.adversary.AdversaryModel.AttackSummary;
 import com.forgetops.counsel.CounselModel.RequestKind;
 import com.forgetops.saga.ErasureModel.ErasurePlan;
 import com.forgetops.saga.ErasureModel.RetentionCheck;
@@ -32,6 +33,13 @@ public interface ErasureActivities {
 
     /** Recount: what is still LIVE that should be gone, what is kept on purpose, is the key gone? Read-only. */
     VerifyResult verify(UUID subjectId, RequestKind kind, List<String> purposes, boolean keyRequired);
+
+    /**
+     * Day 12: the Adversary attacks the company's AI with the kit taken before the erasure. Read-only for
+     * everything it attacks; stores its report (no personal data) and returns counts only. Idempotent:
+     * the same round twice returns the same report.
+     */
+    AttackSummary attack(UUID subjectId, String workflowId, int round);
 
     /** Day 10, for the retention timer: is this group still required by law, held, or due now? Read-only. */
     RetentionCheck recheckRetention(UUID subjectId, String store, String purpose, RequestKind kind,

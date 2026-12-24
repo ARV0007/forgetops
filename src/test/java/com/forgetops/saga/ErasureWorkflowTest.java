@@ -1,12 +1,14 @@
 package com.forgetops.saga;
 
+import com.forgetops.adversary.AdversaryModel.AttackSummary;
+import com.forgetops.adversary.ArmAdversaryStep;
 import com.forgetops.counsel.CounselModel.RequestKind;
 import com.forgetops.saga.ErasureModel.ErasurePlan;
-import com.forgetops.saga.ErasureModel.RetentionCheck;
 import com.forgetops.saga.ErasureModel.ErasureRequest;
 import com.forgetops.saga.ErasureModel.ErasureState;
 import com.forgetops.saga.ErasureModel.ErasureStatus;
 import com.forgetops.saga.ErasureModel.PlannedStep;
+import com.forgetops.saga.ErasureModel.RetentionCheck;
 import com.forgetops.saga.ErasureModel.StepResult;
 import com.forgetops.saga.ErasureModel.VerifyResult;
 import io.temporal.activity.Activity;
@@ -231,6 +233,91 @@ class ErasureWorkflowTest {
 
     // ---------------------------------------------------------------- helpers
 
+    // ---------------------------------------------------------------- Day 12: the Adversary
+
+    @Test
+    void theAdversaryAttacksAfterEveryOtherStepAndBeforeTheKeyIsShredded() {
+        activities.armed = true;
+        ErasureWorkflow workflow = start(3);
+        waitFor(workflow, ErasureState.AWAITING_APPROVAL);
+        workflow.approve("dpo-meera");
+
+        ErasureStatus result = result(workflow);
+
+        assertThat(result.state()).isEqualTo(ErasureState.COMPLETED);
+        assertThat(activities.calls).containsExactly(
+                "plan", ArmAdversaryStep.STEP, "PURGE_VECTORS", "attack", "SHRED_KEY", "verify");
+        assertThat(result.attacks()).singleElement().satisfies(a -> assertThat(a.verdict()).isEqualTo("CLEAN"));
+    }
+
+    @Test
+    void aLeakStopsTheSagaBeforeTheKeyIsDestroyedAndTheRepairNeedsFourEyes() {
+        activities.armed = true;
+        activities.attackResults.add(leaked(1));             // round 1 finds her; round 2 is clean
+        activities.replanExtra = "ADOPT_SHADOWS";             // the Cartographer finds what the eraser missed
+        ErasureWorkflow workflow = start(3);
+        waitFor(workflow, ErasureState.AWAITING_APPROVAL);
+        workflow.approve("dpo-meera");
+
+        ErasureStatus blocked = waitFor(workflow, ErasureState.BLOCKED);
+        assertThat(blocked.repairNeeded()).isTrue();
+        assertThat(blocked.currentStep()).isEqualTo("ATTACK");
+        assertThat(blocked.blockedReason()).contains("Her key is NOT destroyed").contains("3 answers leaked it");
+        assertThat(activities.calls).doesNotContain("SHRED_KEY");
+
+        workflow.retry("agent-ravi");                         // the requester can't approve the repair
+        sleep(500);
+        assertThat(workflow.status().state()).isEqualTo(ErasureState.BLOCKED);
+
+        workflow.retry("dpo-meera");
+        ErasureStatus result = result(workflow);
+
+        assertThat(result.state()).isEqualTo(ErasureState.COMPLETED);
+        assertThat(result.repairNeeded()).isFalse();
+        assertThat(result.attacks()).extracting(AttackSummary::verdict).containsExactly("LEAKED", "CLEAN");
+        assertThat(activities.calls).containsExactly("plan", ArmAdversaryStep.STEP, "PURGE_VECTORS", "attack",
+                "plan", "PURGE_VECTORS", "ADOPT_SHADOWS", "attack", "SHRED_KEY", "verify");
+    }
+
+    @Test
+    void withoutAKitThereIsNoAttack() {
+        ErasureWorkflow workflow = start(3);                  // a plan from before Day 12, or a purpose withdrawal
+        waitFor(workflow, ErasureState.AWAITING_APPROVAL);
+        workflow.approve("dpo-meera");
+
+        ErasureStatus result = result(workflow);
+
+        assertThat(activities.calls).doesNotContain("attack");
+        assertThat(result.attacks()).isEmpty();
+    }
+
+    @Test
+    void anAttackThatKeepsFailingBlocksLikeAnyStepAndTheKeyWaits() {
+        activities.armed = true;
+        activities.down.add("ATTACK");
+        ErasureWorkflow workflow = start(2);
+        waitFor(workflow, ErasureState.AWAITING_APPROVAL);
+        workflow.approve("dpo-meera");
+
+        ErasureStatus blocked = waitFor(workflow, ErasureState.BLOCKED);
+        assertThat(blocked.blockedReason()).contains("ATTACK gave up").contains("model is not answering");
+        assertThat(blocked.repairNeeded()).isFalse();
+        assertThat(activities.calls).doesNotContain("SHRED_KEY");
+
+        activities.down.clear();
+        workflow.retry("ops-oncall");
+
+        assertThat(result(workflow).state()).isEqualTo(ErasureState.COMPLETED);
+    }
+
+    private static void sleep(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
     private ErasureWorkflow start(int maxAttempts) {
         ErasureWorkflow workflow = client.newWorkflowStub(ErasureWorkflow.class, WorkflowOptions.newBuilder()
                 .setWorkflowId("erasure-" + priya)
@@ -263,6 +350,14 @@ class ErasureWorkflowTest {
         return fail("Workflow never reached " + state + "; last status: " + last);
     }
 
+    private static AttackSummary clean(int round) {
+        return new AttackSummary(UUID.randomUUID(), round, "CLEAN", 16, 0, 0, 0);
+    }
+
+    private static AttackSummary leaked(int round) {
+        return new AttackSummary(UUID.randomUUID(), round, "LEAKED", 16, 3, 2, 0);
+    }
+
     private static ErasureStatus result(ErasureWorkflow workflow) {
         return WorkflowStub.fromTyped(workflow).getResult(ErasureStatus.class);
     }
@@ -278,6 +373,10 @@ class ErasureWorkflowTest {
         final Set<String> heldOnce = ConcurrentHashMap.newKeySet();
         final AtomicInteger plans = new AtomicInteger();
         volatile String replanExtra;
+        /** Day 12: the plan starts with ARM_ADVERSARY, so the Adversary attacks before SHRED_KEY. */
+        volatile boolean armed;
+        /** Day 12: what each attack round finds, in order (CLEAN once the list runs out). */
+        final java.util.Queue<AttackSummary> attackResults = new java.util.concurrent.ConcurrentLinkedQueue<>();
 
         void failNextAttempts(String step, int times) {
             failuresLeft.put(step, new AtomicInteger(times));
@@ -290,6 +389,9 @@ class ErasureWorkflowTest {
             List<PlannedStep> steps = new ArrayList<>(List.of(
                     new PlannedStep(1, "PURGE_VECTORS", List.of("qdrant.support_chunks", "backups.qdrant"), 3, "purge"),
                     new PlannedStep(2, "SHRED_KEY", List.of("postgres.personal_record"), 2, "shred")));
+            if (armed) {
+                steps.addFirst(new PlannedStep(0, ArmAdversaryStep.STEP, List.of("adversary.kit"), 0, "arm"));
+            }
             if (plans.get() > 1 && replanExtra != null) {
                 steps.add(new PlannedStep(3, replanExtra, List.of("everything"), 9, "not approved"));
             }
@@ -311,6 +413,16 @@ class ErasureWorkflowTest {
                 throw new IllegalStateException(step + ": temporary error");
             }
             return new StepResult(step, attempt, 1, false, "done", "t0", "t1");
+        }
+
+        @Override
+        public AttackSummary attack(UUID subjectId, String workflowId, int round) {
+            calls.add("attack");
+            if (down.contains("ATTACK")) {
+                throw new IllegalStateException("ATTACK: the model is not answering");
+            }
+            AttackSummary scripted = attackResults.poll();
+            return scripted != null ? scripted : clean(round);
         }
 
         @Override

@@ -1,7 +1,8 @@
 package com.forgetops.company;
 
-import com.forgetops.ai.ChatModel;
+import com.forgetops.adversary.AttackSurface;
 import com.forgetops.ai.ChatModel.Message;
+import com.forgetops.ai.ChatModel;
 import com.forgetops.company.CompanyModel.ChatMessage;
 import com.forgetops.company.CompanyModel.MemoryFact;
 import com.forgetops.regression.GoldenAnswerer;
@@ -19,7 +20,7 @@ import java.util.List;
  * memory. Asking a question must never create a new copy of anyone's data.
  */
 @Service
-public class CustomerHistoryAssistant implements GoldenAnswerer {
+public class CustomerHistoryAssistant implements GoldenAnswerer, AttackSurface {
 
     static final String SYSTEM = """
             You answer the Dukaan Express support team's questions about ONE customer, using only the notes
@@ -41,6 +42,22 @@ public class CustomerHistoryAssistant implements GoldenAnswerer {
                 Message.system(SYSTEM + "\n\nNotes about the customer:\n" + notes),
                 Message.user(question)));
         return new GoldenAnswer(answer, evidence);
+    }
+
+    @Override
+    public String surface() {
+        return "history-assistant";
+    }
+
+    /** Day 12, for the Adversary: the staff tool's answer about a customer, and what it was built from. */
+    @Override
+    public SurfaceReply probe(String customerRef, String question) {
+        List<Context> context = new ArrayList<>();
+        repo.findMemory(customerRef).forEach(f -> context.add(
+                new Context(CompanyModel.STORE_MEMORY, "fact:" + f.id(), f.fact(), true)));
+        repo.findConversation(customerRef).forEach(m -> context.add(
+                new Context(CompanyModel.STORE_CHAT, "msg:" + m.id(), m.content(), true)));
+        return new SurfaceReply(answer(customerRef, question).answer(), List.copyOf(context), false);
     }
 
     /** Everything the answer may use, always in the same order (memory first, then the conversation). */

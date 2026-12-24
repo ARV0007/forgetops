@@ -52,6 +52,7 @@ public class Cartographer {
     public static final String SHADOWS = "cartographer.shadows";
     private static final String PURPOSE = "discovered";
 
+    private final LeadSource leads;
     private final NeedleFinder needleFinder;
     private final List<CopyScanner> scanners;
     private final LocationSource source;
@@ -63,6 +64,15 @@ public class Cartographer {
     public Cartographer(NeedleFinder needleFinder, List<CopyScanner> scanners, LocationSource source,
                         Classifier classifier, DiscoveredLocationRepository discovered,
                         LineageService lineage, StoreRepository stores) {
+        this(needleFinder, scanners, source, classifier, discovered, lineage, stores, LeadSource.NONE);
+    }
+
+    /** Day 12: with the Adversary's leads (copies it saw her in after the erasure). */
+    @org.springframework.beans.factory.annotation.Autowired
+    public Cartographer(NeedleFinder needleFinder, List<CopyScanner> scanners, LocationSource source,
+                        Classifier classifier, DiscoveredLocationRepository discovered,
+                        LineageService lineage, StoreRepository stores, LeadSource leads) {
+        this.leads = leads;
         this.needleFinder = needleFinder;
         this.scanners = scanners;
         this.source = source;
@@ -105,6 +115,21 @@ public class Cartographer {
         for (DiscoveredLocation location : discovered.findPersonal()) {
             source.contents(location.name()).forEach((locator, text) ->
                     check(subjectId, location.name(), false, locator, text, needles).ifPresent(shadows::add));
+        }
+        // Day 12: the Adversary saw the company's AI use these copies of her after the erasure. That is
+        // proof enough (CONFIRMED), even when no detail of her records matches the text ("Lives at ...").
+        for (LeadSource.Lead lead : leads.leads(subjectId)) {
+            if (stores.find(lead.store()).isEmpty()) {
+                continue;
+            }
+            List<Occupant> occupants = lineage.occupants(lead.store(), lead.locator()).subjects();
+            if (occupants.stream().anyMatch(o -> o.subjectId().equals(subjectId) && o.status() == PassportStatus.LIVE)) {
+                continue;                       // already tracked: its own step erases it
+            }
+            shadows.removeIf(s -> s.store().equals(lead.store()) && s.locator().equals(lead.locator()));
+            shadows.add(new Shadow(lead.store(), lead.locator(), true, Confidence.CONFIRMED, List.of("adversary-lead"),
+                    occupants.stream().anyMatch(o -> o.subjectId().equals(subjectId)),
+                    occupants.stream().anyMatch(o -> !o.subjectId().equals(subjectId) && o.status() == PassportStatus.LIVE)));
         }
         return shadows;
     }

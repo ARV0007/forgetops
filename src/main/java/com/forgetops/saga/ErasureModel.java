@@ -1,5 +1,6 @@
 package com.forgetops.saga;
 
+import com.forgetops.adversary.AdversaryModel.AttackSummary;
 import com.forgetops.counsel.CounselModel.Decision;
 import com.forgetops.counsel.CounselModel.GroupDecision;
 import com.forgetops.counsel.CounselModel.RequestKind;
@@ -177,21 +178,25 @@ public final class ErasureModel {
                                   String startedAt, String finishedAt) {
     }
 
-    /** What anyone can ask the workflow at any moment (a Temporal query). */
+    /**
+     * What anyone can ask the workflow at any moment (a Temporal query). Day 12: attacks are the Adversary's
+     * rounds (counts only); repairNeeded means it found her data, and the retry that repairs it needs four eyes.
+     */
     public record ErasureStatus(String workflowId, UUID subjectId, ErasureState state,
                                 String requestedBy, String reason, ErasurePlan plan,
                                 String decidedBy, String rejectionReason,
                                 String currentStep, String blockedReason,
                                 List<StepResult> steps, VerifyResult verification,
                                 String startedAt, String finishedAt,
-                                List<String> waitingFor, List<String> retentionWorkflows) {
+                                List<String> waitingFor, List<String> retentionWorkflows,
+                                List<AttackSummary> attacks, boolean repairNeeded) {
 
         public ErasureStatus(String workflowId, UUID subjectId, ErasureState state, String requestedBy, String reason,
                              ErasurePlan plan, String decidedBy, String rejectionReason, String currentStep,
                              String blockedReason, List<StepResult> steps, VerifyResult verification,
                              String startedAt, String finishedAt) {
             this(workflowId, subjectId, state, requestedBy, reason, plan, decidedBy, rejectionReason, currentStep,
-                    blockedReason, steps, verification, startedAt, finishedAt, List.of(), List.of());
+                    blockedReason, steps, verification, startedAt, finishedAt, List.of(), List.of(), List.of(), false);
         }
     }
 }

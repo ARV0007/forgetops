@@ -1,5 +1,6 @@
 package com.forgetops.web;
 
+import com.forgetops.adversary.AdversaryController;
 import com.forgetops.company.MarketingService;
 import com.forgetops.counsel.LegalHoldService;
 import com.forgetops.lineage.LineageExceptions;
@@ -37,6 +38,7 @@ public class ApiExceptionHandler {
     }
 
     @ExceptionHandler({SubjectExceptions.AlreadyExists.class, SubjectExceptions.AlreadyShredded.class,
+            AdversaryController.NothingToAttackWith.class,
             LineageExceptions.SourceNotLive.class, LineageExceptions.CopyAlreadyRegistered.class,
             SagaExceptions.AlreadyRunning.class, SagaExceptions.WrongState.class, SagaExceptions.SelfApproval.class,
             MarketingService.Suppressed.class})

@@ -84,6 +84,9 @@ class CartographerTest {
     private UUID rahul;
     private UUID rahulMessage;
 
+    private NeedleFinder needles;
+    private List<CopyScanner> scanners;
+
     @BeforeEach
     void setUp() {
         FakeSubjectRepository subjects = new FakeSubjectRepository();
@@ -125,8 +128,8 @@ class CartographerTest {
                 new ChatConnector(repo), new MemoryConnector(repo), new CacheConnector(repo),
                 new TraceConnector(traces),
                 new SummaryConnector(repo, summaries, forgetOps, TransactionOperations.withoutTransaction()));
-        NeedleFinder needles = new NeedleFinder(subjectService, lineage, connectors);
-        List<CopyScanner> scanners = new ArrayList<>(connectors);
+        needles = new NeedleFinder(subjectService, lineage, connectors);
+        scanners = new ArrayList<>(connectors);
         scanners.add(new VectorScanner(vectors));
         cartographer = new Cartographer(needles, scanners, places, new Classifier(chat), discovered, lineage, stores);
 
@@ -142,6 +145,33 @@ class CartographerTest {
                 surgeon.editSummaries(connectors, lineage, needles));
         planner = new ErasurePlanner(lineage, stores, subjectService, keyVault, erasers, cartographer,
                 Fakes.counsel(lineage, subjectService, stores));
+    }
+
+    @Test
+    void theAdversarysLeadsAreAdoptedEvenWhenNoDetailOfHersMatchesTheText() {
+        // A lying eraser marked her memory facts ERASED but left the rows (the Day 12 chaos test).
+        List<String> facts = repo.findMemory("cust-priya").stream().map(f -> "fact:" + f.id()).toList();
+        assertThat(facts).isNotEmpty();
+        lineage.markErasedCopies("agent.memory", facts);
+        String tracked = "msg:" + rahulMessage;                       // a lead to a copy that is still tracked
+
+        List<LeadSource.Lead> leads = new ArrayList<>(facts.stream().map(l -> new LeadSource.Lead("agent.memory", l)).toList());
+        leads.add(new LeadSource.Lead("chat.transcripts", tracked));
+        leads.add(new LeadSource.Lead("no.such.store", "x:1"));
+        Cartographer withLeads = new Cartographer(needles, scanners, places, new Classifier(new FakeChatModel()),
+                discovered, lineage, stores, subjectId -> leads);
+
+        List<Shadow> shadows = withLeads.hunt(priya).stream().filter(s -> s.store().equals("agent.memory")).toList();
+
+        assertThat(shadows).extracting(Shadow::locator).containsExactlyInAnyOrderElementsOf(facts);
+        assertThat(shadows).allSatisfy(sh -> {
+            assertThat(sh.confidence()).isEqualTo(Confidence.CONFIRMED);
+            assertThat(sh.matchedKinds()).containsExactly("adversary-lead");
+            assertThat(sh.resurfaced()).isTrue();                   // she had a passport there once
+        });
+        assertThat(withLeads.hunt(priya)).noneMatch(sh -> sh.locator().equals("x:1"));
+        assertThat(cartographer.hunt(priya).stream().filter(sh -> sh.store().equals("agent.memory")).count())
+                .isLessThan(facts.size());                          // without leads, the weak facts stay hidden
     }
 
     @Test

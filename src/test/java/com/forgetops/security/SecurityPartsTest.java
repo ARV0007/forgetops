@@ -133,12 +133,13 @@ class SecurityPartsTest {
                 .withProperty("forgetops.keyvault.openbao-token", ProductionSafetyCheck.DEV_BAO_TOKEN)
                 .withProperty("spring.datasource.password", ProductionSafetyCheck.DEV_DB_PASSWORD)
                 .withProperty("forgetops.company.suppression-pepper", ProductionSafetyCheck.DEV_PEPPER)
-                .withProperty("forgetops.saga.crash-after-step", "SHRED_KEY");
+                .withProperty("forgetops.saga.crash-after-step", "SHRED_KEY")
+                .withProperty("forgetops.chaos.lying-eraser", "agent.memory");      // Day 12
         dev.setActiveProfiles("prod");
 
         List<String> problems = ProductionSafetyCheck.problems(dev);
 
-        assertThat(problems).hasSize(6);
+        assertThat(problems).hasSize(7).anyMatch(p -> p.contains("FORGETOPS_CHAOS_LYING_ERASER"));
         assertThat(String.join("\n", problems)).doesNotContain(ProductionSafetyCheck.DEV_BAO_TOKEN,
                 ProductionSafetyCheck.DEV_PEPPER, "=forgetops");
         assertThatThrownBy(() -> new ProductionSafetyCheck(dev).check()).hasMessageContaining("Refusing to start");

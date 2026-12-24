@@ -69,6 +69,9 @@ public class ProductionSafetyCheck {
         if (!chaos.isBlank()) {
             problems.add("the chaos switch FORGETOPS_CRASH_AFTER_STEP must be off");
         }
+        if (!env.getProperty("forgetops.chaos.lying-eraser", "").isBlank()) {
+            problems.add("the chaos switch FORGETOPS_CHAOS_LYING_ERASER must be off");
+        }
         return problems;
     }
 }

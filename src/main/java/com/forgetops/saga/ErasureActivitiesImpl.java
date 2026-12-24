@@ -1,5 +1,10 @@
 package com.forgetops.saga;
 
+import com.forgetops.adversary.Adversary;
+import com.forgetops.adversary.AdversaryModel;
+import com.forgetops.adversary.AdversaryModel.AttackReport;
+import com.forgetops.adversary.AdversaryModel.AttackSummary;
+import com.forgetops.adversary.AdversaryModel.ReportKind;
 import com.forgetops.counsel.CounselModel.RequestKind;
 import com.forgetops.saga.ErasureModel.EraseOutcome;
 import com.forgetops.saga.ErasureModel.RetentionCheck;
@@ -45,13 +50,15 @@ public class ErasureActivitiesImpl implements ErasureActivities {
     private static final Duration HEARTBEAT_EVERY = Duration.ofSeconds(2);
 
     private final ErasurePlanner planner;
+    private final Adversary adversary;
     private final Map<String, StoreEraser> erasers;
     private final String crashAfterStep;
     private final ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor();
 
-    public ErasureActivitiesImpl(ErasurePlanner planner, List<StoreEraser> erasers,
+    public ErasureActivitiesImpl(ErasurePlanner planner, Adversary adversary, List<StoreEraser> erasers,
                                  @Value("${forgetops.saga.crash-after-step:}") String crashAfterStep) {
         this.planner = planner;
+        this.adversary = adversary;
         this.erasers = erasers.stream().collect(Collectors.toMap(StoreEraser::step, Function.identity()));
         this.crashAfterStep = crashAfterStep == null ? "" : crashAfterStep.trim();
         if (!this.crashAfterStep.isEmpty()) {
@@ -107,6 +114,14 @@ public class ErasureActivitiesImpl implements ErasureActivities {
     }
 
     @Override
+    public AttackSummary attack(UUID subjectId, String workflowId, int round) {
+        ActivityExecutionContext context = Activity.getExecutionContext();
+        log.info("Adversary round {} for subject {}: attempt {}", round, subjectId, context.getInfo().getAttempt());
+        Future<AttackReport> work = workers.submit(() -> adversary.attack(subjectId, ReportKind.ERASURE, workflowId, round));
+        return AdversaryModel.summary(waitWithHeartbeats(context, work, "ATTACK"));
+    }
+
+    @Override
     public VerifyResult verify(UUID subjectId, RequestKind kind, List<String> purposes, boolean keyRequired) {
         return planner.verify(subjectId, kind == null ? RequestKind.ERASE_ALL : kind,
                 purposes == null ? List.of() : purposes, keyRequired);
@@ -124,8 +139,7 @@ public class ErasureActivitiesImpl implements ErasureActivities {
         workers.shutdownNow();
     }
 
-    private static EraseOutcome waitWithHeartbeats(ActivityExecutionContext context, Future<EraseOutcome> work,
-                                                   String step) {
+    private static <T> T waitWithHeartbeats(ActivityExecutionContext context, Future<T> work, String step) {
         while (true) {
             try {
                 return work.get(HEARTBEAT_EVERY.toMillis(), TimeUnit.MILLISECONDS);

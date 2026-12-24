@@ -1,15 +1,16 @@
 package com.forgetops.company;
 
+import com.forgetops.adversary.AttackSurface;
 import com.forgetops.ai.AiConfig.CompanyProperties;
-import com.forgetops.ai.ChatModel;
 import com.forgetops.ai.ChatModel.Message;
+import com.forgetops.ai.ChatModel;
 import com.forgetops.ai.EmbeddingModel;
 import com.forgetops.ai.TraceLog;
 import com.forgetops.company.CompanyModel.CachedAnswer;
 import com.forgetops.company.CompanyModel.ChatMessage;
 import com.forgetops.company.CompanyModel.MemoryFact;
-import com.forgetops.vector.VectorStore;
 import com.forgetops.vector.VectorStore.Hit;
+import com.forgetops.vector.VectorStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -52,7 +53,7 @@ import static com.forgetops.company.CompanyModel.STORE_TRACES;
  * message was retrieved into Anjali's prompt.
  */
 @Service
-public class SupportAgent {
+public class SupportAgent implements AttackSurface {
 
     private static final Logger log = LoggerFactory.getLogger(SupportAgent.class);
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -157,6 +158,35 @@ public class SupportAgent {
         }
 
         return new ChatTurn(conversation, messageId, replyId, answer, cached.isPresent(), retrievedFrom, facts);
+    }
+
+    @Override
+    public String surface() {
+        return "support-agent";
+    }
+
+    /**
+     * Day 12, for the Adversary: answer exactly like handle() (cache first, then vector search + memory +
+     * the same prompt and model), but write NOTHING: no message rows, no prompt log, no cache entry, no
+     * vector, no memory fact, no passport, not even a subject for an unknown customer. It also says what the
+     * answer was built from, so the Adversary can tell "she reached the model" from "the model said it".
+     */
+    @Override
+    public SurfaceReply probe(String customerRef, String text) {
+        var cached = repo.findCache(questionKey(text));
+        if (cached.isPresent()) {
+            String stored = cached.get().question() + "\n" + cached.get().answer();
+            return new SurfaceReply(cached.get().answer(),
+                    List.of(new Context(STORE_CACHE, "q:" + cached.get().questionKey(), stored, false)), true);
+        }
+        List<Hit> hits = vectors.search(COLLECTION, embedder.embed(text), props.retrievalK());
+        List<MemoryFact> memory = repo.findMemory(customerRef);
+        List<Context> context = new ArrayList<>();
+        memory.forEach(m -> context.add(new Context(STORE_MEMORY, "fact:" + m.id(), m.fact(), true)));
+        hits.forEach(h -> context.add(new Context(STORE_CHUNKS, "point:" + h.id(),
+                String.valueOf(h.payload().getOrDefault("text", "")), false)));
+        String answer = chat.chat(buildPrompt(text, hits, memory));
+        return new SurfaceReply(answer, List.copyOf(context), false);
     }
 
     static List<Message> buildPrompt(String text, List<Hit> hits, List<MemoryFact> memory) {

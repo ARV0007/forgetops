@@ -123,6 +123,8 @@ public class SecurityConfig {
                         .requestMatchers("/mcp").hasAnyRole(AGENT.name(), OPERATOR.name())
                         .requestMatchers(HttpMethod.POST, "/api/v1/counsel/ask")
                         .hasAnyRole(OPERATOR.name(), APPROVER.name(), LEGAL.name())
+                        // Day 12: a baseline attack (many model calls) is an operator's tool; reports are readable.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/subjects/*/attacks").hasRole(OPERATOR.name())
 
                         // Read-only views.
                         .requestMatchers(HttpMethod.GET,
@@ -130,7 +132,7 @@ public class SecurityConfig {
                                 "/api/v1/subjects/*/lineage", "/api/v1/subjects/*/lineage.mmd",
                                 "/api/v1/subjects/*/erasure", "/api/v1/subjects/*/erasure/retention",
                                 "/api/v1/subjects/*/counsel", "/api/v1/subjects/*/holds",
-                                "/api/v1/subjects/*/shadows", "/api/v1/subjects/*/evidence",
+                                "/api/v1/subjects/*/shadows", "/api/v1/subjects/*/evidence", "/api/v1/subjects/*/attacks",
                                 "/api/v1/counsel/policy", "/api/v1/counsel/rulebook", "/api/v1/stores", "/api/v1/copies",
                                 "/api/v1/passports/*/descendants", "/api/v1/cartographer/locations")
                         .hasAnyRole(READERS)

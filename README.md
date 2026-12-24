@@ -55,8 +55,8 @@ Security audit: [docs/security-audit.md](docs/security-audit.md).
 
 ### Connecting an AI agent (MCP)
 
-ForgetOps is also an MCP server at `POST /mcp`: six read-only tools (`find_person`, `where_is`,
-`counsel_opinion`, `erasure_status`, `legal_holds`, `ask_counsel`) and the rulebook and policy as
+ForgetOps is also an MCP server at `POST /mcp`: seven read-only tools (`find_person`, `where_is`,
+`counsel_opinion`, `erasure_status`, `legal_holds`, `ask_counsel`, `attack_report`) and the rulebook and policy as
 resources. It speaks the current stateless revision (2026-07-28) and the older handshake ones, so most
 clients work. Give the agent its own key with the AGENT role; it can't reach the REST API.
 
@@ -85,7 +85,8 @@ npx @modelcontextprotocol/inspector   # Transport: Streamable HTTP, URL http://l
 | 10 | Counsel agent: policy as code, purpose withdrawal, legal holds, retention timers, marketing suppression | done |
 | S | Security day: 30-item audit ([report](docs/security-audit.md)), API keys with roles, rate/size limits, prod guard, localhost-only services | done |
 | 11 | Counsel explains from a versioned rulebook (CAG, checked citations) + MCP server for AI agents (both protocol eras, read-only tools) | done |
-| 12+ | See [docs/PLAN.md](docs/PLAN.md) | planned |
+| 12 | The Adversary: attacks the company's AI before the key shred (probing, injection, multi-turn); leaks block, the repair needs four eyes; attack report per erasure | done |
+| 13+ | See [docs/PLAN.md](docs/PLAN.md) | planned |
 
 ## Docs
 

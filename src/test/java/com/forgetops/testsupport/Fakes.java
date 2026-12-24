@@ -1,28 +1,29 @@
 package com.forgetops.testsupport;
 
+import com.forgetops.adversary.AdversaryModel.AttackReport;
+import com.forgetops.adversary.AttackRepository;
 import com.forgetops.counsel.Counsel;
 import com.forgetops.counsel.CounselModel.LegalHold;
 import com.forgetops.counsel.CounselModel.Policy;
 import com.forgetops.counsel.LegalHoldRepository;
 import com.forgetops.counsel.LegalHoldService;
 import com.forgetops.counsel.PolicyLoader;
-import com.forgetops.lineage.LineageService;
-import com.forgetops.subject.SubjectService;
-
-import com.forgetops.evidence.EvidenceRepository;
 import com.forgetops.evidence.EvidenceRepository.EvidenceRow;
+import com.forgetops.evidence.EvidenceRepository;
 import com.forgetops.lineage.LineageModel.DataStore;
 import com.forgetops.lineage.LineageModel.ErasureMethod;
 import com.forgetops.lineage.LineageModel.Passport;
 import com.forgetops.lineage.LineageModel.PassportStatus;
+import com.forgetops.lineage.LineageService;
 import com.forgetops.lineage.PassportRepository;
+import com.forgetops.lineage.StoreRepository;
 import com.forgetops.regression.GoldenModel.Result;
 import com.forgetops.regression.GoldenModel.Stored;
 import com.forgetops.regression.GoldenRepository;
-import com.forgetops.lineage.StoreRepository;
 import com.forgetops.subject.PersonalRecordRow;
 import com.forgetops.subject.Subject;
 import com.forgetops.subject.SubjectRepository;
+import com.forgetops.subject.SubjectService;
 import com.forgetops.subject.SubjectStatus;
 
 import java.time.Instant;
@@ -329,6 +330,28 @@ public final class Fakes {
         @Override
         public List<EvidenceRow> findBySubject(UUID subjectId) {
             return rows.stream().filter(r -> r.subjectId().equals(subjectId)).toList();
+        }
+    }
+
+    /** Day 12: attack reports in a list. */
+    public static class FakeAttackRepository extends AttackRepository {
+
+        public final List<AttackReport> saved = new ArrayList<>();
+
+        public FakeAttackRepository() {
+            super(null);
+        }
+
+        @Override
+        public void save(AttackReport report) {
+            saved.add(report);
+        }
+
+        @Override
+        public List<AttackReport> findBySubject(UUID subjectId) {
+            List<AttackReport> mine = new ArrayList<>(saved.stream().filter(r -> r.subjectId().equals(subjectId)).toList());
+            java.util.Collections.reverse(mine);       // newest first
+            return mine;
         }
     }
 

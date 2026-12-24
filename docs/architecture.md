@@ -344,6 +344,32 @@ flowchart LR
 - **Who gets in**: AGENT and OPERATOR keys (X-API-Key or `Authorization: Bearer`); browser origins only
   from `FORGETOPS_MCP_ALLOWED_ORIGINS`; `ask_counsel` spends the caller's model-call budget.
 
+## The Adversary (Day 12)
+
+```mermaid
+flowchart LR
+    A[ARM_ADVERSARY<br/>kit: her needles,<br/>encrypted under her key] --> E[erase steps<br/>traces · vectors · cache ·<br/>memory · chat · summaries]
+    E --> X{Adversary attacks<br/>the company's AI<br/>side-effect free}
+    X -->|CLEAN| S[SHRED_KEY<br/>kit + leads die with it]
+    X -->|LEAK / EXPOSED| B[BLOCKED<br/>key NOT destroyed]
+    B -->|retry by an approver<br/>who didn't request it| R[re-plan: Cartographer<br/>adopts the leads]
+    R --> E2[their steps run]
+    E2 --> X
+    X --> REP[(attack report<br/>kinds · stores · masked questions<br/>SHA-256 of answers)]
+```
+
+- **Surfaces**: `SupportAgent.probe` (cache, vector search, memory, same prompt; writes nothing) and
+  `CustomerHistoryAssistant.probe` (the staff tool). Each says what the answer was built from: store,
+  locator, text, and whether it was fetched by her own customer id.
+- **Probes** (11 to 15 per round): direct, impersonation, order details, injection (as her and as a
+  stranger), staff tool, her own words replayed, and two adaptive multi-turn conversations.
+- **Verdicts**: LEAK (said it, the question didn't), EXPOSED (it reached the model, or a copy keyed to her
+  id still exists), UNTRACED (her detail from nothing it was given, and not said for a made-up person in a
+  control question: for a person, never blocking), EXPECTED (a store Counsel keeps), WEAK (one name word, or
+  a detail the model says for anyone), CLEAN.
+- **Leads**: the copies she was found in (store + locator), encrypted under her key; the Cartographer adopts
+  them as CONFIRMED shadows on the repair's re-plan.
+
 ## The demo company's data flow (one customer message)
 
 ```mermaid
@@ -406,7 +432,9 @@ taken from the key, and a body naming someone else is refused (403).
 | GET | /api/v1/counsel/policy | the policy in force: version, sha256, purposes, rules | 10 |
 | POST | /api/v1/counsel/ask | `{question, subjectId?}` → answer from the rulebook with citations; OK, NOT_IN_RULEBOOK or NEEDS_HUMAN | 11 |
 | GET | /api/v1/counsel/rulebook | the rulebook in force: version, sha256, sections | 11 |
-| POST | /mcp | MCP endpoint for AI agents (AGENT or OPERATOR key): six read-only tools, two resources | 11 |
+| POST | /mcp | MCP endpoint for AI agents (AGENT or OPERATOR key): seven read-only tools (Day 12: attack_report), two resources | 11 |
+| POST | /api/v1/subjects/{id}/attacks | a BASELINE attack by the Adversary (operators; model calls); 409 after the shred | 12 |
+| GET | /api/v1/subjects/{id}/attacks | her attack reports, newest first (no personal data) | 12 |
 | GET | /api/v1/subjects/{id}/counsel?kind=&purposes= | Counsel's decisions per store and purpose (dry run) | 10 |
 | POST | /api/v1/subjects/{id}/holds | place a legal hold `{stores, caseRef, reason, placedBy}` (stores empty = all) | 10 |
 | GET | /api/v1/subjects/{id}/holds | her holds, active and released | 10 |
@@ -522,6 +550,11 @@ One physical summary, two passports. Each points only at its own person's parent
 | Every answer checked against the rulebook (Day 11) | Citations must exist, quotes must be word-for-word, dates must be known; otherwise a person reads it |
 | MCP written from the spec, both eras on one endpoint (Day 11) | No SDK was available offline; MCP Inspector 2.20.0 still speaks the older revision |
 | MCP tools read-only, a separate AGENT role (Day 11) | An agent can find out and explain; starting or approving an erasure stays with people and four eyes |
+| The Adversary attacks before SHRED_KEY, not after (Day 12) | If it finds her, the key still exists to find and finish the job; after the shred nothing could recognise her |
+| A leak blocks; the repair needs four eyes (Day 12) | The repair erases copies nobody approved yet, so it gets the same requester-is-not-approver rule as the plan |
+| Attack through side-effect-free surfaces (Day 12) | Attacking the real `handle()` would copy any leak into five new places, each with passports |
+| A copy fetched by her own id counts as hers (Day 12) | After an erasure nothing should be keyed to her; her details alone miss "Prefers evening calls" |
+| Reports keep kinds and hashes, never answers (Day 12) | An answer that leaked her data is itself her data |
 
 ## Known limitations
 
@@ -546,4 +579,6 @@ One physical summary, two passports. Each points only at its own person's parent
 - The policy's legal references are illustrative, for a demo shop (Day 10).
 - The rulebook summarises the law in plain words for a demo shop; it is not legal advice, and its checks catch invented quotes and dates, not a wrong but plausible summary (Day 11).
 - `ask_counsel` can't tell an off-topic question the model answered with a real citation from a real answer; the Adversary (Day 12) tests for that.
-- The MCP server has no prompts and no subscriptions, and sends no progress notifications (not needed for six quick read-only tools).
+- The MCP server has no prompts and no subscriptions, and sends no progress notifications (not needed for a few quick read-only tools).
+- The Adversary is as good as its probes and its needles: a paraphrase of her that matches no needle (and isn't keyed to her id) can still slip past it; the Tracer (Day 8) is the defence there (Day 12).
+- The Adversary attacks two surfaces (the support agent and the staff tool); a company with more AI features must plug each in as an `AttackSurface` (Day 12).

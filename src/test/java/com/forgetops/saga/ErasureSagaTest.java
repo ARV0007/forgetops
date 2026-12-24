@@ -148,7 +148,8 @@ class ErasureSagaTest {
                 new Classifier(chat), new InMemoryDiscoveredLocations(), lineage, stores);
         ErasurePlanner planner = new ErasurePlanner(lineage, stores, subjectService, keyVault, erasers, cartographer,
                 Fakes.counsel(lineage, subjectService, stores));
-        realActivities = new ErasureActivitiesImpl(planner, erasers, "");
+        // no ARM_ADVERSARY step in these plans, so the Adversary (null) is never asked
+        realActivities = new ErasureActivitiesImpl(planner, null, erasers, "");
     }
 
     @AfterEach
@@ -322,6 +323,11 @@ class ErasureSagaTest {
         @Override
         public ErasurePlan plan(UUID subjectId, RequestKind kind, List<String> purposes) {
             return real.plan(subjectId, kind, purposes);
+        }
+
+        @Override
+        public com.forgetops.adversary.AdversaryModel.AttackSummary attack(UUID subjectId, String workflowId, int round) {
+            return real.attack(subjectId, workflowId, round);
         }
 
         @Override

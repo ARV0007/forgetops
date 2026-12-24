@@ -6,7 +6,7 @@
 #  2. Counsel ANSWERS questions from its rulebook, with citations (whole rulebook in the prompt = CAG):
 #     a grounded answer, a question the rulebook doesn't cover, and an injected one (must go to a human).
 #     The second question should take most of its prompt from the model's cache (the rulebook prefix).
-#  3. MCP, the new way (2026-07-28, stateless): discover, the six tools (all read-only), and the PLAN's
+#  3. MCP, the new way (2026-07-28, stateless): discover, the tools (all read-only), and the PLAN's
 #     question "where is Priya's data?" in two tool calls, with no personal data in the answers.
 #  4. MCP, the old way (2025-11-25: initialize first), as MCP Inspector and most clients still speak it.
 #  5. The protocol's safety rules: headers must match the body, unknown versions are refused with the list
@@ -117,7 +117,7 @@ same "server/discover says resultType" complete "$(echo "$D" | pjs "d['result'][
 same "...and how long a client may cache it" "30000 private" "$(echo "$D" | pjs "str(d['result']['ttlMs']) + ' ' + d['result']['cacheScope']")"
 TL=$(mcp tools/list "" '{}')
 echo "$TL" | pj "'\n'.join('    tool %-16s %s' % (t['name'], t['title']) for t in d['result']['tools'])"
-same "Six tools" 6 "$(echo "$TL" | pjs "len(d['result']['tools'])")"
+same "Seven tools (Day 12 added attack_report)" 7 "$(echo "$TL" | pjs "len(d['result']['tools'])")"
 same "Every tool is read-only (none can start or approve an erasure)" "True" "$(echo "$TL" | pjs "all(t['annotations']['readOnlyHint'] and not t['annotations']['destructiveHint'] for t in d['result']['tools'])")"
 echo "  The PLAN's question: \"where is Priya's data?\""
 F=$(mcp tools/call find_person "$(printf '{"name":"find_person","arguments":{"query":"%s"}}' "$P")")
@@ -151,7 +151,7 @@ step "10/12 MCP, the old way (2025-11-25): initialize first, as most clients sti
 I=$(legacy '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"old-client","version":"1"}}}')
 same "initialize: we agree on the client's version" 2025-06-18 "$(echo "$I" | pjs "d['result']['protocolVersion']")"
 same "notifications/initialized: accepted, no body" 202 "$(mcp_raw -H "Authorization: Bearer $KEY_claude_agent" -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","method":"notifications/initialized"}')"
-same "tools/list without _meta" 6 "$(legacy '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' 2025-06-18 | pjs "len(d['result']['tools'])")"
+same "tools/list without _meta" 7 "$(legacy '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' 2025-06-18 | pjs "len(d['result']['tools'])")"
 same "where_is the old way: same stores" \
   "$(echo "$W" | pjs "sorted(s['store'] for s in d['result']['structuredContent']['stores'])")" \
   "$(legacy "$(printf '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"where_is","arguments":{"subject_id":"%s"}}}' "$PID")" 2025-06-18 | pjs "sorted(s['store'] for s in d['result']['structuredContent']['stores'])")"

@@ -124,6 +124,25 @@ class SurgeonEraserTest {
     }
 
     /** A store that is just a map: locator -> text. */
+    @Test
+    void theLyingEraserChaosSwitchOnlyWrapsTheStoreItNamesAndLiesOnce() {
+        MapConnector memory = new MapConnector("agent.memory");
+        memory.copies.put("fact:1", "Customer phone +91 98765 43210");
+        MapConnector chat = new MapConnector("chat.transcripts");
+
+        SurgeonConfig chaos = new SurgeonConfig("agent.memory");
+        CopyConnector lying = chaos.armed(memory);
+        assertThat(lying).isInstanceOf(LyingConnector.class);
+        assertThat(chaos.armed(chat)).isSameAs(chat);
+        assertThat(new SurgeonConfig().armed(memory)).isSameAs(memory);
+
+        assertThat(lying.delete(List.of("fact:1"))).isEqualTo(1);             // it says it deleted...
+        assertThat(memory.copies).containsKey("fact:1");                      // ...and didn't
+        assertThat(lying.read(List.of("fact:1"))).containsKey("fact:1");
+        lying.delete(List.of("fact:1"));                                      // the repair's delete is real
+        assertThat(memory.copies).doesNotContainKey("fact:1");
+    }
+
     static class MapConnector implements CopyConnector {
         final String store;
         final Map<String, String> copies = new LinkedHashMap<>();
