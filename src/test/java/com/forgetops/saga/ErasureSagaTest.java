@@ -100,6 +100,9 @@ class ErasureSagaTest {
     private UUID rahul;
     private UUID anjali;
 
+    private final com.forgetops.testsupport.Fakes.FakeCertificateRepository certificates =
+            new com.forgetops.testsupport.Fakes.FakeCertificateRepository();
+
     @BeforeEach
     void setUp() {
         subjects = new FakeSubjectRepository();
@@ -149,7 +152,8 @@ class ErasureSagaTest {
         ErasurePlanner planner = new ErasurePlanner(lineage, stores, subjectService, keyVault, erasers, cartographer,
                 Fakes.counsel(lineage, subjectService, stores));
         // no ARM_ADVERSARY step in these plans, so the Adversary (null) is never asked
-        realActivities = new ErasureActivitiesImpl(planner, null, erasers, "");
+        realActivities = new ErasureActivitiesImpl(planner, null, new com.forgetops.score.ForgetScoreService(
+                new com.forgetops.testsupport.Fakes.FakeAttackRepository(), lineage, certificates), erasers, "");
     }
 
     @AfterEach
@@ -328,6 +332,11 @@ class ErasureSagaTest {
         @Override
         public com.forgetops.adversary.AdversaryModel.AttackSummary attack(UUID subjectId, String workflowId, int round) {
             return real.attack(subjectId, workflowId, round);
+        }
+
+        @Override
+        public com.forgetops.score.ScoreModel.ScoreSummary score(com.forgetops.score.ScoreModel.ScoreRequest request) {
+            return real.score(request);
         }
 
         @Override

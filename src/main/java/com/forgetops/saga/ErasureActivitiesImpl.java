@@ -1,17 +1,20 @@
 package com.forgetops.saga;
 
 import com.forgetops.adversary.Adversary;
-import com.forgetops.adversary.AdversaryModel;
 import com.forgetops.adversary.AdversaryModel.AttackReport;
 import com.forgetops.adversary.AdversaryModel.AttackSummary;
 import com.forgetops.adversary.AdversaryModel.ReportKind;
+import com.forgetops.adversary.AdversaryModel;
 import com.forgetops.counsel.CounselModel.RequestKind;
 import com.forgetops.saga.ErasureModel.EraseOutcome;
-import com.forgetops.saga.ErasureModel.RetentionCheck;
-import com.forgetops.saga.ErasureModel.StepScope;
 import com.forgetops.saga.ErasureModel.ErasurePlan;
+import com.forgetops.saga.ErasureModel.RetentionCheck;
 import com.forgetops.saga.ErasureModel.StepResult;
+import com.forgetops.saga.ErasureModel.StepScope;
 import com.forgetops.saga.ErasureModel.VerifyResult;
+import com.forgetops.score.ForgetScoreService;
+import com.forgetops.score.ScoreModel.ScoreRequest;
+import com.forgetops.score.ScoreModel.ScoreSummary;
 import com.forgetops.subject.SubjectExceptions;
 import io.temporal.activity.Activity;
 import io.temporal.activity.ActivityExecutionContext;
@@ -51,14 +54,17 @@ public class ErasureActivitiesImpl implements ErasureActivities {
 
     private final ErasurePlanner planner;
     private final Adversary adversary;
+    private final ForgetScoreService scores;
     private final Map<String, StoreEraser> erasers;
     private final String crashAfterStep;
     private final ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor();
 
-    public ErasureActivitiesImpl(ErasurePlanner planner, Adversary adversary, List<StoreEraser> erasers,
+    public ErasureActivitiesImpl(ErasurePlanner planner, Adversary adversary, ForgetScoreService scores,
+                                 List<StoreEraser> erasers,
                                  @Value("${forgetops.saga.crash-after-step:}") String crashAfterStep) {
         this.planner = planner;
         this.adversary = adversary;
+        this.scores = scores;
         this.erasers = erasers.stream().collect(Collectors.toMap(StoreEraser::step, Function.identity()));
         this.crashAfterStep = crashAfterStep == null ? "" : crashAfterStep.trim();
         if (!this.crashAfterStep.isEmpty()) {
@@ -125,6 +131,11 @@ public class ErasureActivitiesImpl implements ErasureActivities {
     public VerifyResult verify(UUID subjectId, RequestKind kind, List<String> purposes, boolean keyRequired) {
         return planner.verify(subjectId, kind == null ? RequestKind.ERASE_ALL : kind,
                 purposes == null ? List.of() : purposes, keyRequired);
+    }
+
+    @Override
+    public ScoreSummary score(ScoreRequest request) {
+        return scores.certify(request);
     }
 
     @Override

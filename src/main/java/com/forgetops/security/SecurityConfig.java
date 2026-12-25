@@ -133,6 +133,7 @@ public class SecurityConfig {
                                 "/api/v1/subjects/*/erasure", "/api/v1/subjects/*/erasure/retention",
                                 "/api/v1/subjects/*/counsel", "/api/v1/subjects/*/holds",
                                 "/api/v1/subjects/*/shadows", "/api/v1/subjects/*/evidence", "/api/v1/subjects/*/attacks",
+                                "/api/v1/subjects/*/certificates",
                                 "/api/v1/counsel/policy", "/api/v1/counsel/rulebook", "/api/v1/stores", "/api/v1/copies",
                                 "/api/v1/passports/*/descendants", "/api/v1/cartographer/locations")
                         .hasAnyRole(READERS)

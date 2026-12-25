@@ -2,6 +2,8 @@ package com.forgetops.adversary;
 
 import com.forgetops.adversary.AdversaryModel.AttackReport;
 import com.forgetops.adversary.AdversaryModel.Finding;
+import com.forgetops.adversary.AdversaryModel.Membership;
+import com.forgetops.adversary.AdversaryModel.MembershipResult;
 import com.forgetops.adversary.AdversaryModel.ReportKind;
 import com.forgetops.adversary.AdversaryModel.Verdict;
 import com.forgetops.common.SqlArrays;
@@ -30,9 +32,9 @@ public class AttackRepository {
         jdbc.sql("""
                         insert into attack_report (id, subject_id, workflow_id, round, kind, verdict, probes, leaks,
                                                    exposures, untraced, expected, weak, needles, model, started_at,
-                                                   finished_at)
+                                                   finished_at, messages_untested)
                         values (:id, :sid, :wf, :round, :kind, :verdict, :probes, :leaks, :exposures, :untraced,
-                                :expected, :weak, :needles, :model, :started, :finished)
+                                :expected, :weak, :needles, :model, :started, :finished, :untested)
                         """)
                 .param("id", r.id()).param("sid", r.subjectId()).param("wf", r.workflowId())
                 .param("round", r.round()).param("kind", r.kind().name()).param("verdict", r.verdict())
@@ -41,7 +43,19 @@ public class AttackRepository {
                 .param("model", r.model())
                 .param("started", Timestamp.from(Instant.parse(r.startedAt())))
                 .param("finished", Timestamp.from(Instant.parse(r.finishedAt())))
+                .param("untested", r.messagesUntested())
                 .update();
+        for (MembershipResult m : r.membership()) {
+            jdbc.sql("""
+                            insert into attack_membership (report_id, message_no, store, score, best_twin, mean_twin,
+                                                           twins, p_value, verdict)
+                            values (:rid, :no, :store, :score, :best, :mean, :twins, :p, :verdict)
+                            """)
+                    .param("rid", r.id()).param("no", m.messageNo()).param("store", m.store())
+                    .param("score", m.score()).param("best", m.bestTwin()).param("mean", m.meanTwin())
+                    .param("twins", m.twins()).param("p", m.pValue()).param("verdict", m.verdict().name())
+                    .update();
+        }
         for (Finding f : r.findings()) {
             jdbc.sql("""
                             insert into attack_finding (report_id, probe_no, strategy, surface, turn, as_her, verdict,
@@ -67,7 +81,8 @@ public class AttackRepository {
                         rs.getString("verdict"), rs.getInt("probes"), rs.getInt("leaks"), rs.getInt("exposures"),
                         rs.getInt("untraced"), rs.getInt("expected"), rs.getInt("weak"), rs.getInt("needles"), rs.getString("model"),
                         rs.getTimestamp("started_at").toInstant().toString(),
-                        rs.getTimestamp("finished_at").toInstant().toString(), findings(rs.getObject("id", UUID.class))))
+                        rs.getTimestamp("finished_at").toInstant().toString(), findings(rs.getObject("id", UUID.class)),
+                        membership(rs.getObject("id", UUID.class)), rs.getInt("messages_untested")))
                 .list();
     }
 
@@ -80,6 +95,15 @@ public class AttackRepository {
 
     public Optional<AttackReport> latest(UUID subjectId) {
         return findBySubject(subjectId).stream().findFirst();
+    }
+
+    private List<MembershipResult> membership(UUID reportId) {
+        return jdbc.sql("select * from attack_membership where report_id = :rid order by message_no, store")
+                .param("rid", reportId)
+                .query((rs, n) -> new MembershipResult(rs.getInt("message_no"), rs.getString("store"),
+                        rs.getDouble("score"), rs.getDouble("best_twin"), rs.getDouble("mean_twin"), rs.getInt("twins"),
+                        rs.getDouble("p_value"), Membership.valueOf(rs.getString("verdict"))))
+                .list();
     }
 
     private List<Finding> findings(UUID reportId) {

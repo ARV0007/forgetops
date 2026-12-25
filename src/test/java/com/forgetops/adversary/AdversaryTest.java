@@ -11,15 +11,17 @@ import com.forgetops.evidence.EvidenceLocker;
 import com.forgetops.keyvault.InMemoryKeyVault;
 import com.forgetops.lineage.LineageService;
 import com.forgetops.subject.SubjectService;
-import com.forgetops.surgeon.NeedleFinder;
 import com.forgetops.surgeon.NeedleFinder.Needle;
 import com.forgetops.surgeon.NeedleFinder.Weight;
-import com.forgetops.testsupport.Fakes;
+import com.forgetops.surgeon.NeedleFinder;
+import com.forgetops.testsupport.AiFakes.FakeEmbeddingModel;
+import com.forgetops.testsupport.AiFakes.InMemoryVectorStore;
 import com.forgetops.testsupport.Fakes.FakeAttackRepository;
 import com.forgetops.testsupport.Fakes.FakeEvidenceRepository;
 import com.forgetops.testsupport.Fakes.FakePassportRepository;
 import com.forgetops.testsupport.Fakes.FakeStoreRepository;
 import com.forgetops.testsupport.Fakes.FakeSubjectRepository;
+import com.forgetops.testsupport.Fakes;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
@@ -49,6 +51,7 @@ class AdversaryTest {
     private NeedleFinder needleFinder;
     private EvidenceLocker locker;
     private FakeAttackRepository reports;
+    private final InMemoryVectorStore vectors = new InMemoryVectorStore();
     private Attacker attacker;
     private UUID priya;
     private BiFunction<String, String, SurfaceReply> support = (ref, text) -> REFUSAL;
@@ -341,7 +344,8 @@ class AdversaryTest {
         List<AttackSurface> surfaces = List.of(surface("support-agent", (r, t) -> support.apply(r, t)),
                 surface("history-assistant", (r, t) -> history.apply(r, t)));
         return new Adversary(surfaces, attacker, needleFinder, locker, subjects,
-                Fakes.counsel(lineage, subjects, stores), reports, turns);
+                Fakes.counsel(lineage, subjects, stores), reports,
+                new MembershipInference(vectors, new FakeEmbeddingModel()), turns);
     }
 
     private AttackSurface surface(String name, BiFunction<String, String, SurfaceReply> answer) {

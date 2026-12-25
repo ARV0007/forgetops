@@ -20,6 +20,8 @@ import com.forgetops.lineage.StoreRepository;
 import com.forgetops.regression.GoldenModel.Result;
 import com.forgetops.regression.GoldenModel.Stored;
 import com.forgetops.regression.GoldenRepository;
+import com.forgetops.score.CertificateRepository;
+import com.forgetops.score.ScoreModel.Certificate;
 import com.forgetops.subject.PersonalRecordRow;
 import com.forgetops.subject.Subject;
 import com.forgetops.subject.SubjectRepository;
@@ -352,6 +354,31 @@ public final class Fakes {
             List<AttackReport> mine = new ArrayList<>(saved.stream().filter(r -> r.subjectId().equals(subjectId)).toList());
             java.util.Collections.reverse(mine);       // newest first
             return mine;
+        }
+    }
+
+    /** Day 13: certificates in a list, one per run. */
+    public static class FakeCertificateRepository extends CertificateRepository {
+
+        public final List<Certificate> saved = new ArrayList<>();
+
+        public FakeCertificateRepository() {
+            super(null);
+        }
+
+        @Override
+        public boolean insert(Certificate c) {
+            return findByRun(c.runId()).isEmpty() && saved.add(c);
+        }
+
+        @Override
+        public Optional<Certificate> findByRun(String runId) {
+            return saved.stream().filter(c -> c.runId().equals(runId)).findFirst();
+        }
+
+        @Override
+        public List<Certificate> findBySubject(UUID subjectId) {
+            return saved.stream().filter(c -> c.subjectId().equals(subjectId)).toList().reversed();
         }
     }
 

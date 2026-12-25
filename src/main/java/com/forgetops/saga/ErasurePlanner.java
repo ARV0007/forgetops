@@ -1,7 +1,7 @@
 package com.forgetops.saga;
 
-import com.forgetops.cartographer.Cartographer;
 import com.forgetops.cartographer.Cartographer.Adoption;
+import com.forgetops.cartographer.Cartographer;
 import com.forgetops.cartographer.CartographerModel.Shadow;
 import com.forgetops.counsel.Counsel;
 import com.forgetops.counsel.CounselModel.Decision;

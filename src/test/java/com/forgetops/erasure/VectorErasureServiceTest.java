@@ -98,6 +98,24 @@ class VectorErasureServiceTest {
     }
 
     @Test
+    void theGhostVectorChaosPurgeFoolsEveryTextCheckAndTheNextPurgeIsReal() {
+        VectorErasureService careless = new VectorErasureService(vectors, lineage, new FakeEmbeddingModel(), true);
+        List<UUID> hers = lineage.liveCopies(priya, CHUNKS).stream().map(p -> UUID.fromString(p.locator().substring(6))).toList();
+
+        careless.erase(priya, CHUNKS, Mode.PURGE);
+
+        assertThat(lineage.liveCopies(priya, CHUNKS)).isEmpty();                    // the passports say ERASED
+        assertThat(vectors.retrieve(COLLECTION, hers)).hasSize(2)
+                .allSatisfy(h -> assertThat(h.payload()).isEmpty());                // no text left to find...
+        assertThat(vectors.vectorOf(COLLECTION, hers.getFirst()))                   // ...but the vector is still hers
+                .isEqualTo(new FakeEmbeddingModel().embed("Hi, I am Priya. Call me on +91 98765 43210. I live at 12 MG Road, Indore."));
+
+        hers.forEach(id -> lineage.adopt(priya, CHUNKS, "point:" + id, "support"));             // as the repair does
+        careless.erase(priya, CHUNKS, Mode.PURGE);
+        assertThat(vectors.retrieve(COLLECTION, hers)).isEmpty();
+    }
+
+    @Test
     void theReplacementBackupHoldsEveryoneExceptPriya() {
         VectorErasureResult result = erasure.erase(priya, CHUNKS, Mode.PURGE);
 

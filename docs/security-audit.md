@@ -345,3 +345,13 @@ several companies needs a tenant in the key and in every query; it is not built.
 | 8 Privilege, four eyes | The requester approves the repair of their own erasure | Retry after a leak refused for the requester (409, and the workflow ignores the signal) | ErasureWorkflowTest, day12-verify step 9 |
 | 30 Prod config | The lying-eraser chaos switch reaches production | The prod guard refuses to start with `FORGETOPS_CHAOS_LYING_ERASER` | SecurityPartsTest |
 | 10 LLM | A prompt injection in an attacker move reaches the target | That is the point: injections are probes. The target writes nothing, and the attacker never sees more than the target says | AdversaryTest |
+
+## 10. Day 13 addendum: Forget Score and membership inference
+
+| Item | What could go wrong | What stops it | Test |
+|------|---------------------|---------------|------|
+| 1 Access control | Anyone reads certificates | Operators, approvers, Legal, admins only; the company gets 403 | AccessControlTest row, day13-verify step 10 |
+| 13 Data exposure | The certificate or the scores become a copy of her | Ids, counts, store names and similarity scores only; never a message or a twin | ForgetScoreTest `theCertificateIsCanonical...`, day13-verify steps 7 and 10 |
+| 13 | A vector of hers survives with its text blanked | Membership test in every attack round; blocks the shred | MembershipInferenceTest, day13-verify step 8 |
+| 17 Integrity | A certificate is changed after the fact | SHA-256 over the exact stored bytes. That alone does not stop someone who can rewrite both; signing and the transparency log are Day 14 | day13-verify step 10 |
+| 30 Prod config | The ghost-vector chaos switch reaches production | The prod guard refuses to start with it | SecurityPartsTest |

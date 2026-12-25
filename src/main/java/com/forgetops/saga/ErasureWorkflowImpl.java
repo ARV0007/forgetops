@@ -11,11 +11,13 @@ import com.forgetops.saga.ErasureModel.Retained;
 import com.forgetops.saga.ErasureModel.RetentionRequest;
 import com.forgetops.saga.ErasureModel.StepResult;
 import com.forgetops.saga.ErasureModel.VerifyResult;
+import com.forgetops.score.ScoreModel.ScoreRequest;
+import com.forgetops.score.ScoreModel.ScoreSummary;
 import io.temporal.activity.ActivityOptions;
+import io.temporal.api.enums.v1.ParentClosePolicy;
 import io.temporal.common.RetryOptions;
 import io.temporal.failure.ActivityFailure;
 import io.temporal.failure.TemporalFailure;
-import io.temporal.api.enums.v1.ParentClosePolicy;
 import io.temporal.workflow.Async;
 import io.temporal.workflow.ChildWorkflowOptions;
 import io.temporal.workflow.Workflow;
@@ -70,6 +72,7 @@ public class ErasureWorkflowImpl implements ErasureWorkflow {
     private final List<AttackSummary> attacks = new ArrayList<>();
     private boolean repairNeeded;
     private boolean attacked;
+    private ScoreSummary forgetScore;
 
     /** If a "hold released" signal is ever lost, the saga still looks again once a day. */
     static final Duration RECHECK_HOLDS_EVERY = Duration.ofHours(24);
@@ -161,7 +164,23 @@ public class ErasureWorkflowImpl implements ErasureWorkflow {
         } else {
             state = retained.isEmpty() ? ErasureState.COMPLETED : ErasureState.COMPLETED_WITH_RETENTION;
         }
+
+        // 6. Day 13: one Forget Score per erasure, in its certificate (version-gated like the attack).
+        if (Workflow.getVersion("forget-score", Workflow.DEFAULT_VERSION, 1) >= 1) {
+            certify(activities);
+        }
         return finish();
+    }
+
+    /** The erasure itself is done: if scoring keeps failing, finish without a score rather than look unfinished. */
+    private void certify(ErasureActivities activities) {
+        try {
+            forgetScore = activities.score(new ScoreRequest(request.subjectId(), workflowId,
+                    Workflow.getInfo().getRunId(), request.kindOrDefault(), request.purposesOrEmpty(), state.name(),
+                    verification, startedAt));
+        } catch (ActivityFailure failure) {
+            log.error("Erasure {} is finished but has no certificate: {}", workflowId, reason(failure));
+        }
     }
 
     /**
@@ -206,7 +225,7 @@ public class ErasureWorkflowImpl implements ErasureWorkflow {
         while (result.blocking()) {
             state = ErasureState.BLOCKED;
             repairNeeded = true;
-            blockedReason = ("The Adversary found her data (round %d: %d answers leaked it, %d times it reached the AI). "
+            blockedReason = ("The Adversary found her data (round %d: %d answers leaked it, %d times it was still in reach of the AI or in the vector index). "
                     + "Her key is NOT destroyed. Retry re-plans and erases what was missed; it needs an approver who "
                     + "did not request this erasure.").formatted(result.round(), result.leaks(), result.exposures());
             log.warn("Erasure {} is BLOCKED: {}", workflowId, blockedReason);
@@ -337,7 +356,8 @@ public class ErasureWorkflowImpl implements ErasureWorkflow {
                 List.copyOf(waitingFor),
                 List.copyOf(retentionWorkflows),
                 List.copyOf(attacks),
-                repairNeeded);
+                repairNeeded,
+                forgetScore);
     }
 
     private ErasureStatus finish() {

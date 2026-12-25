@@ -109,3 +109,5 @@ forgetops:
   # Day 12 chaos testing only: the eraser for this store pretends to delete (e.g. agent.memory). Empty = off.
   chaos:
     lying-eraser: ${FORGETOPS_CHAOS_LYING_ERASER:}
+    # Day 13 chaos testing only: the first vector purge blanks her chunks' text but keeps their vectors.
+    ghost-vector: ${FORGETOPS_CHAOS_GHOST_VECTOR:false}

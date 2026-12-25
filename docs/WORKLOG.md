@@ -115,5 +115,12 @@
 - Attack report per erasure (the PLAN's test): baseline LEAKED, round 1 LEAKED (lying eraser), round 2 CLEAN; no values in any report; nothing written by the attacks.
 - Found on the Mac (first run): the attacker model's questions repeated details from leaky answers ("order 7731") that masking can't know about; they're no longer stored.
 - Found on the Mac (second run): the model said Priya's phone number for a stranger with nothing of hers in its context (98765 43210 is India's stock example number). New verdict UNTRACED, checked against a control question about a made-up person; it never blocks, because there is nothing to erase.
-- Tests: 201 → 229. Verify script: scripts/day12-verify.command.
+- Tests: 201 → 229. Verify script: scripts/day12-verify.command. Verified on the Mac on 25 Dec (third run, commit 7f809b1); the control question confirmed that the model writes 98765 43210 for a made-up person too.
 - Next: Day 13, Forget Score + membership inference on vectors.
+
+## 2026-12-25 (Day 13)
+- Membership inference on the vector index, inside every attack round: her message against 20 twins (same message, invented person). Finds a vector whose text was blanked, which every text check misses; blocks the shred like any other finding, and its point becomes a lead for the repair.
+- Forget Score: 0-100 per erasure from four measured checks; a hard failure caps it at 49, "not tested" scores zero. Stored in a certificate body (canonical JSON + SHA-256), unsigned until Day 14.
+- Chaos test: a careless purge that blanks the text and keeps the vector. In the workspace, 11 questions found nothing and the membership test found it.
+- Tests: 229 → 248. Verify script: scripts/day13-verify.command.
+- Next: Day 14, the Notary (Merkle transparency log + Ed25519-signed certificates).

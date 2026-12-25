@@ -2,9 +2,9 @@ package com.forgetops.saga;
 
 import com.forgetops.company.CompanyBackupService;
 import com.forgetops.company.CompanyModel;
-import com.forgetops.erasure.VectorErasureService;
 import com.forgetops.erasure.VectorErasureService.Mode;
 import com.forgetops.erasure.VectorErasureService.VectorErasureResult;
+import com.forgetops.erasure.VectorErasureService;
 import com.forgetops.saga.ErasureModel.EraseOutcome;
 import com.forgetops.surgeon.NeedleFinder;
 import com.forgetops.vector.VectorStore.PurgeReport;

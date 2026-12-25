@@ -98,7 +98,8 @@ class McpServerTest {
                         : new AttackSurface.SurfaceReply("I can't help with that.", List.of(), false);
             }
         }), new ScriptedModel(), new NeedleFinder(subjects, lineage, List.of()), locker, subjects, counsel,
-                attackReports, 1);
+                attackReports, new com.forgetops.adversary.MembershipInference(new com.forgetops.testsupport.AiFakes.InMemoryVectorStore(),
+                        new com.forgetops.testsupport.AiFakes.FakeEmbeddingModel()), 1);
         tools = new McpTools(subjects, lineage, stores, counsel, holds, noErasureYet, advisor, adversary,
                 new RateLimiter(Clock.systemUTC()), security);
         server = new McpServer(tools);

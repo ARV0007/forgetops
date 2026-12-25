@@ -370,6 +370,29 @@ flowchart LR
 - **Leads**: the copies she was found in (store + locator), encrypted under her key; the Cartographer adopts
   them as CONFIRMED shadows on the repair's re-plan.
 
+## The Forget Score and membership inference (Day 13)
+
+```mermaid
+flowchart LR
+    M[her message] --> E1[embed] --> Q1[best similarity<br/>in the vector index]
+    M --> T[20 twins<br/>same story,<br/>invented person] --> E2[embed] --> Q2[best similarity<br/>of each twin]
+    Q1 --> J{hers ≥ 0.999 and<br/>above every twin?}
+    Q2 --> J
+    J -->|yes: MEMBER| B[blocks the shred<br/>point becomes a lead]
+    J -->|no| C[NOT_A_MEMBER]
+    C --> S
+    R[recount 35] --> S[Forget Score<br/>hard failure: max 49<br/>not tested: 0 points]
+    A[last attack round 25] --> S
+    C2[membership 25] --> S
+    K[key destroyed 15] --> S
+    S --> CB[(certificate body<br/>canonical JSON + SHA-256<br/>signed on Day 14)]
+```
+
+- The membership test runs inside each attack round, before SHRED_KEY, with similarity scores only.
+- The score is plain arithmetic over stored measurements; no model decides any part of it. The certificate
+  carries every component, not just the total.
+- One certificate per erasure run (`run_id` is unique), so a repeated activity cannot issue two.
+
 ## The demo company's data flow (one customer message)
 
 ```mermaid
@@ -435,6 +458,7 @@ taken from the key, and a body naming someone else is refused (403).
 | POST | /mcp | MCP endpoint for AI agents (AGENT or OPERATOR key): seven read-only tools (Day 12: attack_report), two resources | 11 |
 | POST | /api/v1/subjects/{id}/attacks | a BASELINE attack by the Adversary (operators; model calls); 409 after the shred | 12 |
 | GET | /api/v1/subjects/{id}/attacks | her attack reports, newest first (no personal data) | 12 |
+| GET | /api/v1/subjects/{id}/certificates | her Forget Score(s) and certificate bodies, newest first; unsigned until Day 14 | 13 |
 | GET | /api/v1/subjects/{id}/counsel?kind=&purposes= | Counsel's decisions per store and purpose (dry run) | 10 |
 | POST | /api/v1/subjects/{id}/holds | place a legal hold `{stores, caseRef, reason, placedBy}` (stores empty = all) | 10 |
 | GET | /api/v1/subjects/{id}/holds | her holds, active and released | 10 |
@@ -555,6 +579,9 @@ One physical summary, two passports. Each points only at its own person's parent
 | Attack through side-effect-free surfaces (Day 12) | Attacking the real `handle()` would copy any leak into five new places, each with passports |
 | A copy fetched by her own id counts as hers (Day 12) | After an erasure nothing should be keyed to her; her details alone miss "Prefers evening calls" |
 | Reports keep kinds and hashes, never answers (Day 12) | An answer that leaked her data is itself her data |
+| Membership is judged against twins, not a fixed threshold alone (Day 13) | Same topic on both sides, so an innocent similar message can't look like her |
+| A hard failure caps the Forget Score at 49; "not tested" scores zero (Day 13) | An average would hide one live phone number behind three perfect checks |
+| The certificate body is stored as text and hashed byte for byte (Day 13) | jsonb would rewrite it and break the hash that Day 14 signs |
 
 ## Known limitations
 
@@ -581,4 +608,6 @@ One physical summary, two passports. Each points only at its own person's parent
 - `ask_counsel` can't tell an off-topic question the model answered with a real citation from a real answer; the Adversary (Day 12) tests for that.
 - The MCP server has no prompts and no subscriptions, and sends no progress notifications (not needed for a few quick read-only tools).
 - The Adversary is as good as its probes and its needles: a paraphrase of her that matches no needle (and isn't keyed to her id) can still slip past it; the Tracer (Day 8) is the defence there (Day 12).
+- Membership inference finds her exact vector (or a very close one). A vector made from someone else's paraphrase of her is outside it; so is an index built with an embedding model ForgetOps can't call (Day 13).
+- The Forget Score's weights are a judgement, and it covers what was measured: the registered stores, the plugged-in AI features, the vector index. It is evidence, not a legal finding (Day 13).
 - The Adversary attacks two surfaces (the support agent and the staff tool); a company with more AI features must plug each in as an `AttackSurface` (Day 12).

@@ -108,6 +108,9 @@ class CounselSagaTest {
     private UUID priya;
     private UUID rahul;
 
+    private final com.forgetops.testsupport.Fakes.FakeCertificateRepository certificates =
+            new com.forgetops.testsupport.Fakes.FakeCertificateRepository();
+
     @BeforeEach
     void setUp() {
         env = TestWorkflowEnvironment.newInstance();
@@ -166,7 +169,8 @@ class CounselSagaTest {
         Worker worker = env.newWorker(QUEUE);
         worker.registerWorkflowImplementationTypes(ErasureWorkflowImpl.class, RetentionWorkflowImpl.class);
         // no ARM_ADVERSARY step in these plans, so the Adversary (null) is never asked
-        worker.registerActivitiesImplementations(new ErasureActivitiesImpl(planner, null, erasers, ""));
+        worker.registerActivitiesImplementations(new ErasureActivitiesImpl(planner, null, new com.forgetops.score.ForgetScoreService(
+                new com.forgetops.testsupport.Fakes.FakeAttackRepository(), lineage, certificates), erasers, ""));
         env.start();
         client = env.getWorkflowClient();
     }

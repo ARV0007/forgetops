@@ -6,6 +6,8 @@ import com.forgetops.saga.ErasureModel.ErasurePlan;
 import com.forgetops.saga.ErasureModel.RetentionCheck;
 import com.forgetops.saga.ErasureModel.StepResult;
 import com.forgetops.saga.ErasureModel.VerifyResult;
+import com.forgetops.score.ScoreModel.ScoreRequest;
+import com.forgetops.score.ScoreModel.ScoreSummary;
 import io.temporal.activity.ActivityInterface;
 
 import java.util.List;
@@ -40,6 +42,12 @@ public interface ErasureActivities {
      * the same round twice returns the same report.
      */
     AttackSummary attack(UUID subjectId, String workflowId, int round);
+
+    /**
+     * Day 13: when the erasure ends, score what was measured and store the certificate body. No personal data.
+     * Idempotent: the same erasure run always gets the same certificate.
+     */
+    ScoreSummary score(ScoreRequest request);
 
     /** Day 10, for the retention timer: is this group still required by law, held, or due now? Read-only. */
     RetentionCheck recheckRetention(UUID subjectId, String store, String purpose, RequestKind kind,

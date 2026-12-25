@@ -26,7 +26,7 @@ Stretch items are marked (stretch) and get cut first if a day runs long.
 | S | 23 Dec ✅ | Security day: audit against the 30-item "Vibe Coding Security Audit" checklist, fix what applies, regression test per fix (uses the Day 25 buffer) | Audit report with evidence per item ([security-audit.md](security-audit.md)); every attack in security-verify fails |
 | 11 | 23 Dec ✅ | CAG rulebook for Counsel + MCP server exposing ForgetOps tools | MCP Inspector can ask "where is Priya's data?" |
 | 12 | 24 Dec ✅ | Adversary agent: probing, multi-turn extraction, prompt injection | Attack report per erasure |
-| 13 | 1 Jan | Forget Score + membership inference on vectors | One score per erasure, stored with the certificate |
+| 13 | 25 Dec ✅ | Forget Score + membership inference on vectors | One score per erasure, stored with the certificate |
 
 ## Phase 3: Proof (Days 14–19)
 

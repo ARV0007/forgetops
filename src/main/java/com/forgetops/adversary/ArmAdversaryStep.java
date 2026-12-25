@@ -4,8 +4,8 @@ import com.forgetops.evidence.EvidenceLocker;
 import com.forgetops.saga.ErasureModel.EraseOutcome;
 import com.forgetops.saga.StoreEraser;
 import com.forgetops.subject.SubjectService;
-import com.forgetops.surgeon.NeedleFinder;
 import com.forgetops.surgeon.NeedleFinder.Needle;
+import com.forgetops.surgeon.NeedleFinder;
 import org.springframework.stereotype.Component;
 
 import java.util.List;

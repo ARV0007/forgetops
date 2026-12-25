@@ -2689,3 +2689,168 @@ controlled experiment: if the detail stays, it isn't about her; if it disappears
 look. The same idea as a placebo group.
 </details>
 
+## Chapter 13: The Forget Score and membership inference (Day 13)
+
+Two questions today. First: **can a database remember her after every word of hers is gone?** Second: when
+Priya, or an auditor, asks "so, was I forgotten?", **what single number can we honestly give?**
+
+### 13.1 A vector is not anonymous
+
+Day 3 turned her message into a vector: 768 numbers that say where the message sits in "meaning space". It
+looks like noise, so teams often blank the text next to it and keep the vector. ("We nulled the text column,
+the personal data is gone.")
+
+It isn't:
+
+- Anyone who guesses the message can check the guess: embed it, search, and a similarity of 1.0 says "yes,
+  this exact message was here".
+- Researchers have gone further and rebuilt the text from the vector alone (Morris et al., "Text Embeddings
+  Reveal (Almost) As Much As Text", EMNLP 2023), including people's names.
+
+None of the checks so far can see such a leftover. The Cartographer reads text: there is none. The Adversary
+reads what the AI was given: an empty line. The passport says ERASED.
+
+### 13.2 Membership inference: was she in there?
+
+A *membership inference attack* asks "was this record in your data?" using only the system's reactions. For a
+vector index, the reaction is the similarity score.
+
+The simple version: embed her message, search, and call it a match if the score is high. But how high? Rahul's
+or Anita's message about a wrong-sized kurta is also very similar. "High" could just mean "same topic".
+
+So each message of hers gets **20 twins**: the same message about an invented person.
+
+> *Hers:* Hi, I am Priya Sharma. My blue kurta (order 7731) arrived in the wrong size...
+> *Twin:* Hi, I am Kavya Bose. My blue kurta (order 4052) arrived in the wrong size...
+
+- Her vector is still there: she scores about 1.0 and the twins less. **MEMBER.**
+- It isn't: she is just one more message about a kurta, no closer than her twins. **NOT_A_MEMBER.**
+
+The twins cancel out the topic; only *her* is left. It's Day 12's control question (Kavya Iyer) with numbers.
+
+| Verdict | Meaning | Blocks the shred? |
+|---|---|---|
+| MEMBER | her exact vector is in the index | yes, and its point is a lead for the repair |
+| SUSPECT | not exact, but far closer than every twin (an edited copy?) | no: a person looks, and the score drops |
+| KEPT | it is, in a store Counsel keeps on purpose | no |
+| NOT_A_MEMBER | no closer than her twins | no |
+| NOT_IDENTIFYING | the message has nothing of hers in it ("Where is my order?"), so its twins are identical | no: the test can't say anything |
+
+### 13.3 Why not just say "p < 0.05"?
+
+The report shows a p-value: how often a message that is *not* in the index would rank this high among its
+twins. With 20 twins the smallest possible value is 1 in 21, about 0.048. So a rule "block when p < 0.05"
+would block about 1 innocent message in 21, for ever, with nothing to repair. That's why blocking needs the
+exact match, and the p-value is there to read, not to decide.
+
+### 13.4 The planted bug
+
+`FORGETOPS_CHAOS_GHOST_VECTOR=true` makes the first vector purge do what a careless team would: blank the
+text, the customer id and the passports next to the vector, and keep the vector. Then:
+
+1. Every step says it worked, and the passport says ERASED.
+2. The Adversary asks its 11 questions. Nothing.
+3. The membership test: hers 1.0, the twins clearly less. MEMBER. The saga stops with her key intact.
+4. Meera approves the repair; the Cartographer adopts that exact point; a real purge removes it; round 2 is
+   clean; then the key goes.
+
+### 13.5 One number: the Forget Score
+
+| Check | Weight | Passes when |
+|---|---|---|
+| COPIES | 35 | the recount finds no live copy that should be gone |
+| ADVERSARY | 25 | the last attack round found nothing of hers |
+| MEMBERSHIP | 25 | no vector of hers is left in the index |
+| KEY | 15 | her encryption key is destroyed |
+
+A single number is dangerous, because it can hide things. Three rules stop that:
+
+1. **A hard failure caps it at 49.** 19 of 20 copies gone and everything else perfect averages 98. But one live
+   phone number is not "98% forgotten".
+2. **"Not tested" scores zero.** If the Adversary never ran, those 25 points are lost. "We didn't look" must
+   never look like "we found nothing". (*Not applicable* is different: a customer who never wrote a message
+   has no vectors, so that weight is left out.)
+3. **Rounded down.** 98.75 is 98.
+
+The grade says it in words: FORGOTTEN, NOT_PROVEN, NOT_FORGOTTEN, or WITHDRAWAL_DONE when someone only stopped
+some uses. Rahul stopping marketing gets 100 points for doing that properly, but never the word "forgotten".
+
+### 13.6 The certificate body
+
+The score goes into a small JSON document with everything behind it: each check, the notes, the counts, the
+ids of the attack reports. Two properties matter for Day 14, which will sign it:
+
+- **Canonical**: keys sorted, no spaces, no decimals. The same facts always give the same bytes, in any
+  language. The verify script proves it: Python re-writes the document and gets the identical text.
+- **Hashed as stored**: SHA-256 over exactly those bytes. PostgreSQL's jsonb type would re-order and re-space
+  the document, and the hash would stop matching; so the column is plain text.
+
+A hash alone doesn't prove much: whoever can change the body can recompute the hash. That's Day 14's job.
+
+### Counter-questions
+
+<details><summary>1. We deleted the text and kept only the vector. Why is that still personal data?</summary>
+
+It was computed from her message and still points back to it. Anyone with a guess can confirm it (similarity
+1.0), and short texts have been rebuilt from vectors directly.
+</details>
+
+<details><summary>2. Why compare her message with twins, and not with random other messages?</summary>
+
+Random messages differ in topic too. "Hers scores higher than random ones" could just mean the index is full of
+kurta complaints. Twins share everything except who she is, so any difference is about her.
+</details>
+
+<details><summary>3. Why couldn't the Adversary's questions find the leftover vector?</summary>
+
+They judge text: the answer, and the text the AI was given. The chunk's text was blank. The vector was found by
+the search and then showed the AI an empty line.
+</details>
+
+<details><summary>4. What does NOT_IDENTIFYING protect against?</summary>
+
+A false claim in either direction. "Where is my order?" may well be in the index, from anyone. Finding it doesn't
+show she is there, and not finding it doesn't show she is gone.
+</details>
+
+<details><summary>5. Why doesn't SUSPECT block?</summary>
+
+It isn't proof, and there may be nothing of hers to erase (Day 12's lesson). It costs points, holds the grade at
+NOT_PROVEN, and a person looks.
+</details>
+
+<details><summary>6. All checks are perfect except one live copy. The average is 98. Why show 49?</summary>
+
+Because she isn't forgotten. An average suits things that make up for each other; a perfect key shred doesn't
+make up for a phone number still in a table.
+</details>
+
+<details><summary>7. What's the difference between NOT_TESTED and NOT_APPLICABLE?</summary>
+
+NOT_TESTED: there was something to check and nobody did; zero points. NOT_APPLICABLE: there was nothing to check;
+its weight is left out of the total.
+</details>
+
+<details><summary>8. Who decided 35/25/25/15?</summary>
+
+A judgement, not a law of nature. That's why the certificate carries every component: someone who disagrees can
+recompute it. The cap matters more than the weights.
+</details>
+
+<details><summary>9. If scoring fails, why does the erasure still finish as COMPLETED?</summary>
+
+The erasing really is done, and forward-only: there is nothing to undo. Showing it as unfinished would be false.
+It ends without a certificate, and the log says so.
+</details>
+
+<details><summary>10. Why must the certificate have no decimals?</summary>
+
+Languages write them differently (0.1 or 0.10 or 1e-1), so the bytes, and the hash, could differ for the same
+facts. Whole numbers have one spelling.
+</details>
+
+<details><summary>11. Does 100 mean she is forgotten everywhere?</summary>
+
+It means every check ForgetOps ran came back clean: the registered stores, the plugged-in AI features, the vector
+index, her key. A chatbot nobody registered isn't covered, and the known limitations in architecture.md say so.
+</details>

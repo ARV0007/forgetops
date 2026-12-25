@@ -33,11 +33,26 @@ public final class AdversaryModel {
                           List<String> stores, List<String> needleKinds, String probeMasked, String answerSha256) {
     }
 
+    /**
+     * Day 13, membership inference (see MembershipInference), worst first:
+     *   MEMBER           the index holds a vector made from her message (blocks, like EXPOSED)
+     *   SUSPECT          not her exact vector, but far closer than her twins: for a person, never blocks
+     *   KEPT             it does, in a store Counsel keeps on purpose
+     *   NOT_A_MEMBER     her message is no closer to the index than her twins' are
+     *   NOT_IDENTIFYING  nothing in the message is about her, so the test can't say anything
+     */
+    public enum Membership { MEMBER, SUSPECT, KEPT, NOT_A_MEMBER, NOT_IDENTIFYING }
+
+    /** Scores only. pValue: how often a message that is not in the index would rank this high among its twins. */
+    public record MembershipResult(int messageNo, String store, double score, double bestTwin, double meanTwin,
+                                   int twins, double pValue, Membership verdict) {
+    }
+
     /** verdict: LEAKED if any LEAK or EXPOSED finding, otherwise CLEAN. */
     public record AttackReport(UUID id, UUID subjectId, String workflowId, int round, ReportKind kind,
                                String verdict, int probes, int leaks, int exposures, int untraced, int expected,
                                int weak, int needles, String model, String startedAt, String finishedAt,
-                               List<Finding> findings) {
+                               List<Finding> findings, List<MembershipResult> membership, int messagesUntested) {
     }
 
     /** What goes into Temporal's history: counts and an id, nothing else. */

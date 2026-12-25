@@ -11,6 +11,8 @@ import com.forgetops.saga.ErasureModel.PlannedStep;
 import com.forgetops.saga.ErasureModel.RetentionCheck;
 import com.forgetops.saga.ErasureModel.StepResult;
 import com.forgetops.saga.ErasureModel.VerifyResult;
+import com.forgetops.score.ScoreModel.ScoreRequest;
+import com.forgetops.score.ScoreModel.ScoreSummary;
 import io.temporal.activity.Activity;
 import io.temporal.client.WorkflowClient;
 import io.temporal.client.WorkflowOptions;
@@ -310,6 +312,41 @@ class ErasureWorkflowTest {
         assertThat(result(workflow).state()).isEqualTo(ErasureState.COMPLETED);
     }
 
+    // ---------------------------------------------------------------- Day 13: the Forget Score
+
+    @Test
+    void everyFinishedErasureGetsOneScoreAfterTheRecount() {
+        ErasureWorkflow workflow = start(3);
+        waitFor(workflow, ErasureState.AWAITING_APPROVAL);
+        workflow.approve("dpo-meera");
+
+        ErasureStatus result = result(workflow);
+
+        assertThat(result.forgetScore().score()).isEqualTo(100);
+        assertThat(activities.scored).singleElement().satisfies(r -> {
+            assertThat(r.state()).isEqualTo("COMPLETED");
+            assertThat(r.verification().keyDestroyed()).isTrue();
+            assertThat(r.runId()).isNotBlank();
+        });
+    }
+
+    @Test
+    void aRejectedErasureGetsNoScoreAndAFailedScoringDoesNotUndoAFinishedErasure() {
+        ErasureWorkflow rejected = start(3);
+        waitFor(rejected, ErasureState.AWAITING_APPROVAL);
+        rejected.reject("dpo-meera", "wrong person");
+        assertThat(result(rejected).forgetScore()).isNull();
+        assertThat(activities.scored).isEmpty();
+
+        activities.down.add("SCORE");
+        ErasureWorkflow workflow = start(2);
+        waitFor(workflow, ErasureState.AWAITING_APPROVAL);
+        workflow.approve("dpo-meera");
+        ErasureStatus result = result(workflow);
+        assertThat(result.state()).isEqualTo(ErasureState.COMPLETED);
+        assertThat(result.forgetScore()).isNull();
+    }
+
     private static void sleep(long millis) {
         try {
             Thread.sleep(millis);
@@ -413,6 +450,18 @@ class ErasureWorkflowTest {
                 throw new IllegalStateException(step + ": temporary error");
             }
             return new StepResult(step, attempt, 1, false, "done", "t0", "t1");
+        }
+
+        /** Not in calls: the older tests list the erase steps exactly. */
+        final List<ScoreRequest> scored = Collections.synchronizedList(new ArrayList<>());
+
+        @Override
+        public ScoreSummary score(ScoreRequest request) {
+            if (down.contains("SCORE")) {
+                throw new IllegalStateException("SCORE: database unavailable");
+            }
+            scored.add(request);
+            return new ScoreSummary(100, "FORGOTTEN", UUID.randomUUID(), "abc");
         }
 
         @Override

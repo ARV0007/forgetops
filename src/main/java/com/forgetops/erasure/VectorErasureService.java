@@ -5,10 +5,14 @@ import com.forgetops.lineage.LineageModel.Passport;
 import com.forgetops.lineage.LineageModel.PassportStatus;
 import com.forgetops.lineage.LineageService;
 import com.forgetops.surgeon.Redaction;
-import com.forgetops.vector.VectorStore;
 import com.forgetops.vector.VectorStore.Hit;
 import com.forgetops.vector.VectorStore.PurgeReport;
 import com.forgetops.vector.VectorStore.Replacement;
+import com.forgetops.vector.VectorStore;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -19,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Erases one person from a vector store. Two modes, on purpose:
@@ -38,6 +43,8 @@ import java.util.UUID;
  */
 @Service
 public class VectorErasureService {
+
+    private static final Logger log = LoggerFactory.getLogger(VectorErasureService.class);
 
     /** ForgetOps store name -> the logical vector collection it lives in. */
     static final Map<String, String> VECTOR_STORES = Map.of("qdrant.support_chunks", "support_chunks");
@@ -60,8 +67,20 @@ public class VectorErasureService {
     private final VectorStore vectors;
     private final LineageService lineage;
     private final EmbeddingModel embedder;
+    /** Day 13 chaos test: the first purge blanks her chunks but leaves their vectors. */
+    private final AtomicBoolean leaveGhostVectors;
 
     public VectorErasureService(VectorStore vectors, LineageService lineage, EmbeddingModel embedder) {
+        this(vectors, lineage, embedder, false);
+    }
+
+    @Autowired
+    public VectorErasureService(VectorStore vectors, LineageService lineage, EmbeddingModel embedder,
+                                @Value("${forgetops.chaos.ghost-vector:false}") boolean ghostVector) {
+        this.leaveGhostVectors = new AtomicBoolean(ghostVector);
+        if (ghostVector) {
+            log.warn("CHAOS TEST ARMED: the first vector purge will blank her chunks' text and keep their vectors");
+        }
         this.vectors = vectors;
         this.lineage = lineage;
         this.embedder = embedder;
@@ -125,7 +144,12 @@ public class VectorErasureService {
             }
         }
 
-        PurgeReport report = remove.isEmpty() && repair.isEmpty() ? null : vectors.purge(collection, remove, repair);
+        PurgeReport report;
+        if (!remove.isEmpty() && leaveGhostVectors.compareAndSet(true, false)) {
+            report = purgeButKeepVectors(collection, remove, repair, existing);
+        } else {
+            report = remove.isEmpty() && repair.isEmpty() ? null : vectors.purge(collection, remove, repair);
+        }
 
         // Read back: the repaired points must not contain any of her details.
         if (!repair.isEmpty()) {
@@ -160,6 +184,21 @@ public class VectorErasureService {
         int visible = vectors.retrieve(collection, remove).size();
         return new VectorErasureResult(subjectId, store, mode, pointIds.size(), repair.size(), visible, erased,
                 report, null);
+    }
+
+    /**
+     * CHAOS TEST ONLY (Day 13): a purge as a careless team would write it. Text, customer id and passports are
+     * blanked, so every text search finds nothing; the vector computed from her message stays. Once.
+     */
+    private PurgeReport purgeButKeepVectors(String collection, List<UUID> remove, Map<UUID, Replacement> repair,
+                                            Map<UUID, Hit> existing) {
+        log.error("CHAOS: blanking {} chunk(s) of hers but keeping their vectors", remove.size());
+        Map<UUID, Replacement> all = new LinkedHashMap<>(repair);
+        for (UUID id : remove) {
+            String text = String.valueOf(existing.get(id).payload().getOrDefault("text", ""));
+            all.put(id, new Replacement(embedder.embed(text), Map.of()));
+        }
+        return vectors.purge(collection, List.of(), all);
     }
 
     /** Someone else (still LIVE) is in this chunk too. */
