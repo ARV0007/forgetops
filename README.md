@@ -87,7 +87,8 @@ npx @modelcontextprotocol/inspector   # Transport: Streamable HTTP, URL http://l
 | 11 | Counsel explains from a versioned rulebook (CAG, checked citations) + MCP server for AI agents (both protocol eras, read-only tools) | done |
 | 12 | The Adversary: attacks the company's AI before the key shred (probing, injection, multi-turn); leaks block, the repair needs four eyes; attack report per erasure | done |
 | 13 | Forget Score per erasure in a hashed certificate body (hard failures cap it, "not tested" scores zero) + membership inference: does the vector index still hold a vector of hers? | done |
-| 14+ | See [docs/PLAN.md](docs/PLAN.md) | planned |
+| 14 | Notary: Ed25519-signed certificates (key inside OpenBao) in a Merkle transparency log; receipts with inclusion proofs, consistency proofs, an audit, and an offline verifier in plain Python | done |
+| 15+ | See [docs/PLAN.md](docs/PLAN.md) | planned |
 
 ## Docs
 

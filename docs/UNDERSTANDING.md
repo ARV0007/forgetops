@@ -2854,3 +2854,163 @@ facts. Whole numbers have one spelling.
 It means every check ForgetOps ran came back clean: the registered stores, the plugged-in AI features, the vector
 index, her key. A chatbot nobody registered isn't covered, and the known limitations in architecture.md say so.
 </details>
+
+## Chapter 14: The Notary (Day 14)
+
+Day 13 ended with a problem: the certificate has a hash, but whoever can change the certificate can also
+recompute the hash. Today it becomes something an outsider can check **without trusting us**.
+
+### 14.1 Step one: a signature
+
+Think of a wax seal. Everyone can look at it; only the owner of the ring can make it.
+
+**Ed25519** works with two keys that belong together:
+
+- The **private key** makes the seal. It lives inside OpenBao. ForgetOps sends the certificate's bytes in and
+  gets 64 bytes back; it never sees the key. OpenBao is told not to export or delete it.
+- The **public key** checks the seal. Everybody may have it.
+
+Change one character of the certificate and the seal no longer fits. You can't make a new one without the
+private key.
+
+ForgetOps also checks every signature it gets back before using it. A vault that returns nonsense should fail
+today, not in two years when an auditor looks.
+
+### 14.2 Why a signature isn't enough
+
+The seal stops outsiders. But the *company itself* owns the ring. It could:
+
+- issue a second, nicer certificate and pretend the first never existed;
+- say "we never issued that one" about an embarrassing one.
+
+Both seals would be perfectly genuine. What's missing is a **public order of events**.
+
+### 14.3 Step two: a logbook you can't tear a page from
+
+Every signed certificate becomes one line of a log, and the log is a **Merkle tree**. That's a tree of hashes:
+
+```
+              root
+            /      \
+         h01        h23
+        /   \      /   \
+       h0   h1    h2   h3        h0 = hash of certificate 0, and so on
+```
+
+Each hash is made from the two below it. So the root, 32 bytes, depends on *every* certificate and on their
+order. Change, remove or swap one, and the root changes.
+
+After each new line the Notary signs a **head**: "at this moment the log had 4 lines and this root".
+
+It's the design that keeps the web's certificates honest (Certificate Transparency, RFC 9162). I used the
+standard's exact hashing, so the tests can compare with its published test values.
+
+### 14.4 Two short proofs
+
+**Inclusion: "my certificate is in the log."** To prove h2 is in the tree you don't need the other
+certificates. You need h3 and h01: combine h2+h3, then h01 with that, and compare with the root. For a million
+certificates that's about 20 hashes.
+
+**Consistency: "the log only grew."** Given an old head and a new one, a few hashes show that the new tree
+starts with exactly the old tree. If someone rewrote line 0 in between, no such proof exists.
+
+### 14.5 The receipt
+
+`GET /api/v1/certificates/{id}/receipt` puts everything into one file: the certificate, its signature, the
+public key, the inclusion proof, the signed head. No personal data.
+
+`scripts/verify_receipt.py` checks it **offline**. It's plain Python with no libraries and shares no code with
+ForgetOps, on purpose: if the same code made and checked the proof, one bug could hide in both.
+
+It asks for `--key`, the Notary's key id, because a receipt that brings its own key proves little: anyone can
+make a key pair. Know the ring before you trust the seal.
+
+### 14.6 Three cheaters
+
+The verify script plays them all:
+
+| Cheater | What they do | Caught by |
+|---|---|---|
+| 1. Has a receipt file | changes the score in it | hash, signature and inclusion proof fail offline |
+| 2. Owns the database | switches the protections off, edits a certificate, recomputes its hash | the audit: the signature doesn't fit |
+| 3. Owns the database **and the signing key** | rebuilds the whole log without Rahul | *nothing inside.* Only the head we saved earlier |
+
+Read the third one twice. The audit says "all perfect", and it's right: the new log agrees with itself. It just
+isn't the old log. **A transparency log protects you only if somebody outside keeps the heads.** So heads are
+tiny, signed, and part of every receipt: each customer who keeps a receipt is a witness.
+
+There's a cheater between 2 and 3: one who re-signs everything with *their own* key and puts that key in the
+database. All signatures fit. The audit asks the vault which key is really the Notary's and warns.
+
+### 14.7 In the saga
+
+Notarising is the last step, after the score. If OpenBao is down, the erasure still finishes and the
+certificate stays unsigned; an admin signs the leftovers later with `POST /api/v1/log/pending`. Asking twice
+never signs or logs twice.
+
+### Counter-questions
+
+<details><summary>1. Hash or signature: what does each one prove?</summary>
+
+A hash proves two texts are the same. It says nothing about who wrote them, and anyone can compute it. A
+signature proves the holder of the private key approved exactly these bytes.
+</details>
+
+<details><summary>2. Every certificate is signed. Why also keep a log?</summary>
+
+Because the signer may cheat. They can sign two different versions, or deny one. The log gives each certificate
+one place in one history, and rewriting that history changes the root.
+</details>
+
+<details><summary>3. How do you prove something is in a log of a million lines without sending a million lines?</summary>
+
+Send the neighbour hash at each level of the tree, about 20 of them. The checker rebuilds the path up to the
+root and compares it with the signed root.
+</details>
+
+<details><summary>4. Why is a leaf hashed with 0x00 in front and an inner node with 0x01?</summary>
+
+So one can't pose as the other. Without it, someone could present two glued-together hashes (an inner node) as
+if they were a certificate in the log.
+</details>
+
+<details><summary>5. The company owns the database and the key, and rewrites everything. Who notices?</summary>
+
+Anyone who kept an old head or receipt: its root isn't part of the new log. If nobody outside kept one, nobody
+notices. That's the honest limit.
+</details>
+
+<details><summary>6. The database triggers forbid changes. Why do we need the cryptography?</summary>
+
+Triggers stop mistakes. The database's owner can switch them off in one line, and the verify script does.
+</details>
+
+<details><summary>7. Why does the verifier want --key?</summary>
+
+The receipt contains a public key, but a forger would put their own in. You must know the right key id from
+somewhere else, for example the company's website or an older receipt.
+</details>
+
+<details><summary>8. Why write the verifier again in another language?</summary>
+
+Independence. Two separate implementations agreeing is evidence that both follow the standard. One checking
+itself is not.
+</details>
+
+<details><summary>9. The Notary's key changes. Are old certificates worthless now?</summary>
+
+No. Each certificate names its key, and the old public keys are kept. The audit mentions them as a warning, so a
+real key change and a forger's key both get looked at.
+</details>
+
+<details><summary>10. Does the signature prove that Priya was really forgotten?</summary>
+
+No. It proves what ForgetOps measured and when, and that nobody changed it since. If the measurement missed a
+store, the signature faithfully protects an incomplete statement.
+</details>
+
+<details><summary>11. The log can never be deleted from. Isn't that a privacy problem itself?</summary>
+
+It would be if it held personal data. Log lines are a hash and a signature, and the certificate has ids, counts
+and scores only. That's why the "none of her details" check runs on the receipt.
+</details>

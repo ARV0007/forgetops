@@ -35,7 +35,7 @@ import java.util.UUID;
  *
  * The body is canonical JSON: keys sorted, no spaces, only strings, whole numbers, booleans, lists and
  * objects (no decimals, whose spelling differs between languages). The same facts always give the same
- * bytes, so the SHA-256 can be recomputed anywhere. Day 14 signs that hash; until then it is UNSIGNED.
+ * bytes, so the SHA-256 can be recomputed anywhere. The Notary signs those bytes next (Day 14).
  * It holds no personal data: ids, counts, store names, verdicts.
  */
 @Service
@@ -75,11 +75,11 @@ public class ForgetScoreService {
         String issuedAt = Instant.now().truncatedTo(ChronoUnit.SECONDS).toString();
         String body = JSON.writeValueAsString(body(id, issuedAt, request, score, rounds, foundBefore, erased));
         Certificate certificate = new Certificate(id, request.subjectId(), request.workflowId(), request.runId(),
-                score.value(), score.grade().name(), body, sha256(body), null, issuedAt);
+                score.value(), score.grade().name(), body, sha256(body), null, null, issuedAt);
         if (!certificates.insert(certificate)) {
             return summary(certificates.findByRun(request.runId()).orElseThrow());    // another attempt was faster
         }
-        log.info("Forget Score for {}: {} {} (certificate {}, unsigned)", request.subjectId(), score.value(),
+        log.info("Forget Score for {}: {} {} (certificate {})", request.subjectId(), score.value(),
                 score.grade(), id);
         return summary(certificate);
     }

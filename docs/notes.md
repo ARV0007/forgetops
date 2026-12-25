@@ -312,10 +312,30 @@ Audit against the 30 items of the "Vibe Coding Security Audit" guide; full repor
 - Saga: a scoring activity after the recount (`getVersion("forget-score")`). If it keeps failing, the erasure still finishes, without a score: the erasing is done and must not look undone.
 - API: `GET /api/v1/subjects/{id}/certificates`; `forgetScore` in the erasure status; `forget_score` in the MCP tool `erasure_status`. V9.
 - Chaos: `FORGETOPS_CHAOS_GHOST_VECTOR=true` (first purge blanks the payload, keeps the vector); refused by the production guard.
-- Tests: 229 → 248. Live in the workspace with a stand-in embedder: her message 1.0000 against a closest twin of 0.7735 before and in round 1; 0.0658 against 0.0692 after the repair. Real nomic-embed-text numbers come from the Mac run.
+- Tests: 229 → 248. Live in the workspace with a stand-in embedder: her message 1.0000 against a closest twin of 0.7735 before and in round 1; 0.0658 against 0.0692 after the repair. Real nomic-embed-text on the Mac: 1.0000 against a closest twin of **0.9867** before and in round 1; 0.6576 against 0.6709 after the repair. Score 100, FORGOTTEN.
 
 **Gotchas**
 - **One message can't give strong statistics.** With 20 twins the smallest possible p-value is 1/21 = 0.048, so blocking on "p < 0.05" would raise false alarms for about 1 innocent message in 21. The p-value is reported, but MEMBER needs an exact-vector match.
 - **Similar topic is not membership.** Anita's word-for-word complaint about the same kurta is very close to Priya's. Comparing with twins instead of random messages cancels the topic.
+- **A fixed cut-off would have failed on the real model.** Invented twins score 0.98-0.99 there, so "above 0.95 = she is in it" would flag everybody. Comparing with the twins is what makes the test work.
 - **An average hides a disaster.** 19 of 20 copies gone and everything else perfect averages 98. Hence the cap.
 - jsonb would reorder and re-space the certificate, and the hash would no longer match.
+
+## Day 14 (25 Dec 2026): the Notary
+
+**Built**
+- `notary` package. `MerkleTree` (pure; RFC 9162 hashing, inclusion and consistency proofs + verification), `Ed25519` (JDK), `NotarySigner` (OpenBao Transit key `forgetops-notary`, type ed25519, not exportable, not deletable; or in-memory), `Notary`, `NotaryRepository`, `NotaryController`.
+- What is signed: the certificate body's exact bytes. Leaf = `"{body sha256}.{signature}"`. Head = the text `forgetops-log/1`, size, root, time, one per line; the first line keeps a head from passing as a certificate.
+- Key id = fingerprint of the public key. Public keys are stored for ever, so old certificates stay checkable after a key change.
+- V10: `notary_key`, `notary_log`, `notary_head` are append-only by trigger; a certificate may change once, to get its signature. Appends take a Postgres advisory lock.
+- API: `GET /certificates/{id}/receipt`, `GET /log/head`, `GET /log/consistency?first=&second=`, `GET /log/audit`, `POST /log/pending` (admin).
+- Saga: `notarize` after the score (`getVersion("notary")`). Vault down = the erasure finishes and the certificate stays unsigned until `/log/pending`.
+- `scripts/verify_receipt.py`: independent offline verifier, Python standard library only, with its own RFC 8032 Ed25519 check.
+- Tests: 248 → 261. Workspace run against real Postgres, Qdrant and OpenBao 2.4.4 (the Mac uses 2.7.4), with a stand-in language model.
+
+**Gotchas**
+- **The audit can't trust keys from the database it is auditing.** First version: a forger could replace the log *and* the key table and pass. Now it asks the vault which key is the Notary's and warns about any other.
+- **A log can be internally perfect and still be a rewrite.** Only a head kept outside shows it (NotaryTest `aWholeNewLogSignedWithTheRealKey...`, verify step 11).
+- The consistency check must also verify the newer head's signature, or the company could later deny having shown it.
+- OpenBao runs in dev mode and forgets its keys on restart, so a restart means a new Notary key and an audit warning (persistent storage: Day 20).
+- Ed25519 signatures are deterministic: rebuilding the log with the same certificates in the same order gives the same root.

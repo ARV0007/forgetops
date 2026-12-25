@@ -6,6 +6,7 @@ import com.forgetops.saga.ErasureModel.ErasurePlan;
 import com.forgetops.saga.ErasureModel.RetentionCheck;
 import com.forgetops.saga.ErasureModel.StepResult;
 import com.forgetops.saga.ErasureModel.VerifyResult;
+import com.forgetops.notary.NotaryModel.NotarySummary;
 import com.forgetops.score.ScoreModel.ScoreRequest;
 import com.forgetops.score.ScoreModel.ScoreSummary;
 import io.temporal.activity.ActivityInterface;
@@ -48,6 +49,9 @@ public interface ErasureActivities {
      * Idempotent: the same erasure run always gets the same certificate.
      */
     ScoreSummary score(ScoreRequest request);
+
+    /** Day 14: sign the certificate and append it to the transparency log. Idempotent: signed and logged once. */
+    NotarySummary notarize(UUID certificateId);
 
     /** Day 10, for the retention timer: is this group still required by law, held, or due now? Read-only. */
     RetentionCheck recheckRetention(UUID subjectId, String store, String purpose, RequestKind kind,

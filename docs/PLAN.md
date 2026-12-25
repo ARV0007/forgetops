@@ -32,7 +32,7 @@ Stretch items are marked (stretch) and get cut first if a day runs long.
 
 | Day | Date | Goal | Proof it works |
 |----|------|------|----------------|
-| 14 | 2 Jan | Notary: Merkle transparency log + Ed25519-signed certificates | Inclusion proof verifies; tampering is detected |
+| 14 | 25 Dec ✅ | Notary: Merkle transparency log + Ed25519-signed certificates | Inclusion proof verifies; tampering is detected |
 | 15 | 3 Jan | Public verifier page for receipts | Priya checks her own receipt |
 | 16 | 4 Jan | SISA exact unlearning for a small classifier (stretch) | Retrain one shard only; membership test passes |
 | 17 | 5 Jan | Kafka/Redpanda lineage events + outbox pattern | Passports created from events, exactly once |

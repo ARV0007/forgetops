@@ -12,6 +12,8 @@ import com.forgetops.saga.ErasureModel.RetentionCheck;
 import com.forgetops.saga.ErasureModel.StepResult;
 import com.forgetops.saga.ErasureModel.StepScope;
 import com.forgetops.saga.ErasureModel.VerifyResult;
+import com.forgetops.notary.Notary;
+import com.forgetops.notary.NotaryModel.NotarySummary;
 import com.forgetops.score.ForgetScoreService;
 import com.forgetops.score.ScoreModel.ScoreRequest;
 import com.forgetops.score.ScoreModel.ScoreSummary;
@@ -55,16 +57,19 @@ public class ErasureActivitiesImpl implements ErasureActivities {
     private final ErasurePlanner planner;
     private final Adversary adversary;
     private final ForgetScoreService scores;
+    private final Notary notary;
     private final Map<String, StoreEraser> erasers;
     private final String crashAfterStep;
     private final ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor();
 
     public ErasureActivitiesImpl(ErasurePlanner planner, Adversary adversary, ForgetScoreService scores,
+                                 Notary notary,
                                  List<StoreEraser> erasers,
                                  @Value("${forgetops.saga.crash-after-step:}") String crashAfterStep) {
         this.planner = planner;
         this.adversary = adversary;
         this.scores = scores;
+        this.notary = notary;
         this.erasers = erasers.stream().collect(Collectors.toMap(StoreEraser::step, Function.identity()));
         this.crashAfterStep = crashAfterStep == null ? "" : crashAfterStep.trim();
         if (!this.crashAfterStep.isEmpty()) {
@@ -136,6 +141,11 @@ public class ErasureActivitiesImpl implements ErasureActivities {
     @Override
     public ScoreSummary score(ScoreRequest request) {
         return scores.certify(request);
+    }
+
+    @Override
+    public NotarySummary notarize(UUID certificateId) {
+        return notary.notarize(certificateId);
     }
 
     @Override

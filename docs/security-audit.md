@@ -355,3 +355,17 @@ several companies needs a tenant in the key and in every query; it is not built.
 | 13 | A vector of hers survives with its text blanked | Membership test in every attack round; blocks the shred | MembershipInferenceTest, day13-verify step 8 |
 | 17 Integrity | A certificate is changed after the fact | SHA-256 over the exact stored bytes. That alone does not stop someone who can rewrite both; signing and the transparency log are Day 14 | day13-verify step 10 |
 | 30 Prod config | The ghost-vector chaos switch reaches production | The prod guard refuses to start with it | SecurityPartsTest |
+
+## 11. Day 14 addendum: the Notary
+
+| Item | What could go wrong | What stops it | Test |
+|------|---------------------|---------------|------|
+| 1 Access control | Anyone reads receipts or makes the Notary sign | Receipts and log: operators, approvers, Legal, admins. Signing leftovers: admins only | AccessControlTest rows, day14-verify step 7 |
+| 12 Secrets | The signing key leaks from the app | It stays in OpenBao Transit, not exportable, not deletable; the app only sends bytes to sign | day14-verify step 6 |
+| 13 Data exposure | The permanent log becomes a copy of her | Lines are a hash and a signature; certificates hold ids, counts and scores | day14-verify step 7 |
+| 17 Integrity | A certificate or log line is edited in the database | Signatures, Merkle roots and signed heads, all recomputed by the audit; triggers against mistakes | NotaryTest `theAuditCatchesEveryEdit...`, day14-verify step 10 |
+| 17 | A forger re-signs the log with their own key | The audit asks the vault which key is the Notary's | NotaryTest `aLogReSignedWithAForgersOwnKey...` |
+| 17 | An insider with the signing key rebuilds the log | Not preventable from inside. Detectable by anyone holding an older head or receipt | NotaryTest `aWholeNewLog...`, day14-verify step 11 |
+
+**Open:** nobody outside collects the heads automatically yet, and the OpenBao dev server loses the signing key
+when it restarts (persistent storage is planned for Day 20).

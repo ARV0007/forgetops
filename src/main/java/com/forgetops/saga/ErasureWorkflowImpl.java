@@ -11,6 +11,7 @@ import com.forgetops.saga.ErasureModel.Retained;
 import com.forgetops.saga.ErasureModel.RetentionRequest;
 import com.forgetops.saga.ErasureModel.StepResult;
 import com.forgetops.saga.ErasureModel.VerifyResult;
+import com.forgetops.notary.NotaryModel.NotarySummary;
 import com.forgetops.score.ScoreModel.ScoreRequest;
 import com.forgetops.score.ScoreModel.ScoreSummary;
 import io.temporal.activity.ActivityOptions;
@@ -73,6 +74,7 @@ public class ErasureWorkflowImpl implements ErasureWorkflow {
     private boolean repairNeeded;
     private boolean attacked;
     private ScoreSummary forgetScore;
+    private NotarySummary notarized;
 
     /** If a "hold released" signal is ever lost, the saga still looks again once a day. */
     static final Duration RECHECK_HOLDS_EVERY = Duration.ofHours(24);
@@ -169,6 +171,10 @@ public class ErasureWorkflowImpl implements ErasureWorkflow {
         if (Workflow.getVersion("forget-score", Workflow.DEFAULT_VERSION, 1) >= 1) {
             certify(activities);
         }
+        // 7. Day 14: sign that certificate and put it in the transparency log.
+        if (Workflow.getVersion("notary", Workflow.DEFAULT_VERSION, 1) >= 1 && forgetScore != null) {
+            notarize(activities);
+        }
         return finish();
     }
 
@@ -180,6 +186,15 @@ public class ErasureWorkflowImpl implements ErasureWorkflow {
                     verification, startedAt));
         } catch (ActivityFailure failure) {
             log.error("Erasure {} is finished but has no certificate: {}", workflowId, reason(failure));
+        }
+    }
+
+    /** The vault may be down: the certificate then stays unsigned until POST /api/v1/log/pending. */
+    private void notarize(ErasureActivities activities) {
+        try {
+            notarized = activities.notarize(forgetScore.certificateId());
+        } catch (ActivityFailure failure) {
+            log.error("Certificate {} is not signed yet: {}", forgetScore.certificateId(), reason(failure));
         }
     }
 
@@ -357,7 +372,8 @@ public class ErasureWorkflowImpl implements ErasureWorkflow {
                 List.copyOf(retentionWorkflows),
                 List.copyOf(attacks),
                 repairNeeded,
-                forgetScore);
+                forgetScore,
+                notarized);
     }
 
     private ErasureStatus finish() {

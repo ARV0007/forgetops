@@ -123,4 +123,13 @@
 - Forget Score: 0-100 per erasure from four measured checks; a hard failure caps it at 49, "not tested" scores zero. Stored in a certificate body (canonical JSON + SHA-256), unsigned until Day 14.
 - Chaos test: a careless purge that blanks the text and keeps the vector. In the workspace, 11 questions found nothing and the membership test found it.
 - Tests: 229 → 248. Verify script: scripts/day13-verify.command.
+- Verified on the Mac on the first run (commit 46303b2, 248 tests): 11 questions leaked nothing, the membership test found the planted vector, score 100 after the repair.
 - Next: Day 14, the Notary (Merkle transparency log + Ed25519-signed certificates).
+
+## 2026-12-25 (Day 14)
+- The Notary: every certificate is signed (Ed25519, key inside OpenBao) and appended to a Merkle transparency log with signed heads.
+- Receipts with inclusion proofs, consistency proofs between heads, a full audit, and an independent offline verifier in plain Python.
+- Three cheaters in the verify script: an edited receipt, an edited database, and an insider with the signing key who rebuilds the log. The last one is caught only by a head saved outside.
+- Closed a gap found while building: the audit trusted the public keys in the database it was auditing; it now asks the vault.
+- Tests: 248 → 261. Verify script: scripts/day14-verify.command.
+- Next: Day 15, the public verifier page (Priya checks her own receipt in the browser).

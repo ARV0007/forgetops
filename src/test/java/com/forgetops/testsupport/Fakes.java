@@ -20,6 +20,10 @@ import com.forgetops.lineage.StoreRepository;
 import com.forgetops.regression.GoldenModel.Result;
 import com.forgetops.regression.GoldenModel.Stored;
 import com.forgetops.regression.GoldenRepository;
+import com.forgetops.notary.NotaryModel.LogEntry;
+import com.forgetops.notary.NotaryModel.NotaryKey;
+import com.forgetops.notary.NotaryModel.TreeHead;
+import com.forgetops.notary.NotaryRepository;
 import com.forgetops.score.CertificateRepository;
 import com.forgetops.score.ScoreModel.Certificate;
 import com.forgetops.subject.PersonalRecordRow;
@@ -377,8 +381,78 @@ public final class Fakes {
         }
 
         @Override
+        public Optional<Certificate> find(UUID id) {
+            return saved.stream().filter(c -> c.id().equals(id)).findFirst();
+        }
+
+        @Override
+        public void sign(UUID id, String signature, String keyId) {
+            saved.replaceAll(c -> !c.id().equals(id) || c.signature() != null ? c : new Certificate(c.id(), c.subjectId(),
+                    c.workflowId(), c.runId(), c.score(), c.grade(), c.body(), c.bodySha256(), signature, keyId, c.issuedAt()));
+        }
+
+        @Override
+        public List<UUID> unsigned() {
+            return saved.stream().filter(c -> c.signature() == null).map(Certificate::id).toList();
+        }
+
+        @Override
+        public List<Certificate> all() {
+            return List.copyOf(saved);
+        }
+
+        @Override
         public List<Certificate> findBySubject(UUID subjectId) {
             return saved.stream().filter(c -> c.subjectId().equals(subjectId)).toList().reversed();
+        }
+    }
+
+    /** Day 14: the log in lists (public, so tests can tamper with it like an attacker with database access). */
+    public static class FakeNotaryRepository extends NotaryRepository {
+
+        public final List<NotaryKey> keys = new ArrayList<>();
+        public final List<LogEntry> entries = new ArrayList<>();
+        public final List<TreeHead> heads = new ArrayList<>();
+
+        public FakeNotaryRepository() {
+            super(null, null);
+        }
+
+        @Override
+        public synchronized <T> T exclusively(java.util.function.Supplier<T> work) {
+            return work.get();
+        }
+
+        @Override
+        public void saveKey(NotaryKey k) {
+            if (keys.stream().noneMatch(x -> x.keyId().equals(k.keyId()))) {
+                keys.add(k);
+            }
+        }
+
+        @Override
+        public List<NotaryKey> keys() {
+            return List.copyOf(keys);
+        }
+
+        @Override
+        public void append(LogEntry e) {
+            entries.add(e);
+        }
+
+        @Override
+        public List<LogEntry> entries() {
+            return List.copyOf(entries);
+        }
+
+        @Override
+        public void saveHead(TreeHead h) {
+            heads.add(h);
+        }
+
+        @Override
+        public List<TreeHead> heads() {
+            return List.copyOf(heads);
         }
     }
 

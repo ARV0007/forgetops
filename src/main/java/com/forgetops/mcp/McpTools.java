@@ -295,7 +295,7 @@ public class McpTools {
         out.put("repair_needed", s.repairNeeded());
         if (s.forgetScore() != null) {
             out.put("forget_score", Map.of("score", s.forgetScore().score(), "grade", s.forgetScore().grade(),
-                    "certificate_id", s.forgetScore().certificateId().toString(), "signed", false));
+                    "certificate_id", s.forgetScore().certificateId().toString(), "signed", s.notarized() != null));
         }
         return out;
     }

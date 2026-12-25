@@ -101,6 +101,8 @@ public class SecurityConfig {
                         // Break-glass: these bypass the saga (no plan, no four-eyes approval).
                         .requestMatchers(HttpMethod.POST, "/api/v1/subjects/*/shred", "/api/v1/subjects/*/erase/vectors",
                                 "/api/v1/forensics/ghost-scan").hasRole(ADMIN.name())
+                        // Day 14: sign certificates that were issued while the vault was down.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/log/pending").hasRole(ADMIN.name())
 
                         // Four-eyes: only approvers decide (and never on their own request: ErasureService).
                         .requestMatchers(HttpMethod.POST, "/api/v1/subjects/*/erasure/approve",
@@ -133,7 +135,8 @@ public class SecurityConfig {
                                 "/api/v1/subjects/*/erasure", "/api/v1/subjects/*/erasure/retention",
                                 "/api/v1/subjects/*/counsel", "/api/v1/subjects/*/holds",
                                 "/api/v1/subjects/*/shadows", "/api/v1/subjects/*/evidence", "/api/v1/subjects/*/attacks",
-                                "/api/v1/subjects/*/certificates",
+                                "/api/v1/subjects/*/certificates", "/api/v1/certificates/*/receipt",
+                                "/api/v1/log/head", "/api/v1/log/consistency", "/api/v1/log/audit",
                                 "/api/v1/counsel/policy", "/api/v1/counsel/rulebook", "/api/v1/stores", "/api/v1/copies",
                                 "/api/v1/passports/*/descendants", "/api/v1/cartographer/locations")
                         .hasAnyRole(READERS)

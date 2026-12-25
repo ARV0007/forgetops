@@ -144,7 +144,7 @@ else
   same "Grade" FORGOTTEN "$GRADE"
 fi
 same "The erasure's status carries the same score" "$SCORE" "$(echo "$ST" | pjs "d['forgetScore']['score']")"
-same "Unsigned until the Notary (Day 14)" None "$(echo "$CERTS" | pjs "d[0]['signature']")"
+same "Signed by the Notary (since Day 14)" True "$(echo "$CERTS" | pjs "d[0]['signature'] is not None")"
 same "None of her details in the certificate" 0 "$(her_details "$CERTS")"
 same "The company can't read certificates" 403 "$(as_code dukaan-express GET "/api/v1/subjects/$PID/certificates")"
 MC=$(curl -s -X POST "$APP/mcp" -H "Authorization: Bearer $KEY_claude_agent" -H 'Content-Type: application/json' \

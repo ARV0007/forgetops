@@ -39,6 +39,27 @@ public class CertificateRepository {
                 .query(CertificateRepository::map).optional();
     }
 
+    public Optional<Certificate> find(UUID id) {
+        return jdbc.sql("select * from erasure_certificate where id = :id").param("id", id)
+                .query(CertificateRepository::map).optional();
+    }
+
+    /** Day 14: the one change a certificate ever gets (V10's trigger refuses any other). */
+    public void sign(UUID id, String signature, String keyId) {
+        jdbc.sql("update erasure_certificate set signature = :sig, key_id = :key where id = :id and signature is null")
+                .param("sig", signature).param("key", keyId).param("id", id).update();
+    }
+
+    /** Oldest first. */
+    public List<UUID> unsigned() {
+        return jdbc.sql("select id from erasure_certificate where signature is null order by issued_at")
+                .query((rs, n) -> rs.getObject("id", UUID.class)).list();
+    }
+
+    public List<Certificate> all() {
+        return jdbc.sql("select * from erasure_certificate order by issued_at").query(CertificateRepository::map).list();
+    }
+
     /** Newest first. */
     public List<Certificate> findBySubject(UUID subjectId) {
         return jdbc.sql("select * from erasure_certificate where subject_id = :sid order by issued_at desc")
@@ -48,7 +69,7 @@ public class CertificateRepository {
     private static Certificate map(java.sql.ResultSet rs, int n) throws java.sql.SQLException {
         return new Certificate(rs.getObject("id", UUID.class), rs.getObject("subject_id", UUID.class),
                 rs.getString("workflow_id"), rs.getString("run_id"), rs.getInt("score"), rs.getString("grade"),
-                rs.getString("body"), rs.getString("body_sha256"), rs.getString("signature"),
+                rs.getString("body"), rs.getString("body_sha256"), rs.getString("signature"), rs.getString("key_id"),
                 rs.getTimestamp("issued_at").toInstant().toString());
     }
 }

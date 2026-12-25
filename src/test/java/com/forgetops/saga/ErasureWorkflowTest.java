@@ -11,6 +11,7 @@ import com.forgetops.saga.ErasureModel.PlannedStep;
 import com.forgetops.saga.ErasureModel.RetentionCheck;
 import com.forgetops.saga.ErasureModel.StepResult;
 import com.forgetops.saga.ErasureModel.VerifyResult;
+import com.forgetops.notary.NotaryModel.NotarySummary;
 import com.forgetops.score.ScoreModel.ScoreRequest;
 import com.forgetops.score.ScoreModel.ScoreSummary;
 import io.temporal.activity.Activity;
@@ -323,6 +324,7 @@ class ErasureWorkflowTest {
         ErasureStatus result = result(workflow);
 
         assertThat(result.forgetScore().score()).isEqualTo(100);
+        assertThat(result.notarized().certificateId()).isEqualTo(result.forgetScore().certificateId());
         assertThat(activities.scored).singleElement().satisfies(r -> {
             assertThat(r.state()).isEqualTo("COMPLETED");
             assertThat(r.verification().keyDestroyed()).isTrue();
@@ -345,6 +347,18 @@ class ErasureWorkflowTest {
         ErasureStatus result = result(workflow);
         assertThat(result.state()).isEqualTo(ErasureState.COMPLETED);
         assertThat(result.forgetScore()).isNull();
+    }
+
+    @Test
+    void withTheVaultDownTheErasureFinishesWithAnUnsignedCertificate() {
+        activities.down.add("NOTARY");
+        ErasureWorkflow workflow = start(2);
+        waitFor(workflow, ErasureState.AWAITING_APPROVAL);
+        workflow.approve("dpo-meera");
+        ErasureStatus result = result(workflow);
+        assertThat(result.state()).isEqualTo(ErasureState.COMPLETED);
+        assertThat(result.forgetScore()).isNotNull();
+        assertThat(result.notarized()).isNull();
     }
 
     private static void sleep(long millis) {
@@ -462,6 +476,14 @@ class ErasureWorkflowTest {
             }
             scored.add(request);
             return new ScoreSummary(100, "FORGOTTEN", UUID.randomUUID(), "abc");
+        }
+
+        @Override
+        public NotarySummary notarize(UUID certificateId) {
+            if (down.contains("NOTARY")) {
+                throw new IllegalStateException("NOTARY: key vault unavailable");
+            }
+            return new NotarySummary(certificateId, "ed25519:test", 0, 1, "root");
         }
 
         @Override

@@ -170,7 +170,9 @@ class CounselSagaTest {
         worker.registerWorkflowImplementationTypes(ErasureWorkflowImpl.class, RetentionWorkflowImpl.class);
         // no ARM_ADVERSARY step in these plans, so the Adversary (null) is never asked
         worker.registerActivitiesImplementations(new ErasureActivitiesImpl(planner, null, new com.forgetops.score.ForgetScoreService(
-                new com.forgetops.testsupport.Fakes.FakeAttackRepository(), lineage, certificates), erasers, ""));
+                new com.forgetops.testsupport.Fakes.FakeAttackRepository(), lineage, certificates),
+                new com.forgetops.notary.Notary(new com.forgetops.notary.InMemoryNotarySigner(),
+                        new com.forgetops.testsupport.Fakes.FakeNotaryRepository(), certificates), erasers, ""));
         env.start();
         client = env.getWorkflowClient();
     }

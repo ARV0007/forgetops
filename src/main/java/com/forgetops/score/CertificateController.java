@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 import java.util.UUID;
 
-/** Day 13: GET /api/v1/subjects/{id}/certificates: her Forget Score(s), newest first. Unsigned until Day 14. */
+/** Day 13: GET /api/v1/subjects/{id}/certificates: her Forget Score(s), newest first. Proofs: see NotaryController. */
 @RestController
 public class CertificateController {
 

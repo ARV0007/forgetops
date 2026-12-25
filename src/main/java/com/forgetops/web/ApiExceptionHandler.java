@@ -4,6 +4,7 @@ import com.forgetops.adversary.AdversaryController;
 import com.forgetops.company.MarketingService;
 import com.forgetops.counsel.LegalHoldService;
 import com.forgetops.lineage.LineageExceptions;
+import com.forgetops.notary.Notary;
 import com.forgetops.saga.SagaExceptions;
 import com.forgetops.security.Caller;
 import com.forgetops.security.RequestSizeFilter;
@@ -27,7 +28,8 @@ import java.util.List;
 public class ApiExceptionHandler {
 
     @ExceptionHandler({SubjectExceptions.NotFound.class, LineageExceptions.PassportNotFound.class,
-            SagaExceptions.NoErasure.class, LegalHoldService.NoSuchHold.class})
+            SagaExceptions.NoErasure.class, LegalHoldService.NoSuchHold.class,
+            Notary.NoSuchCertificate.class, Notary.EmptyLog.class})
     ProblemDetail notFound(RuntimeException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
     }
@@ -41,7 +43,7 @@ public class ApiExceptionHandler {
             AdversaryController.NothingToAttackWith.class,
             LineageExceptions.SourceNotLive.class, LineageExceptions.CopyAlreadyRegistered.class,
             SagaExceptions.AlreadyRunning.class, SagaExceptions.WrongState.class, SagaExceptions.SelfApproval.class,
-            MarketingService.Suppressed.class})
+            MarketingService.Suppressed.class, Notary.NotLoggedYet.class})
     ProblemDetail conflict(RuntimeException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
     }

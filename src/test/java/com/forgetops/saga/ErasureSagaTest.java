@@ -153,7 +153,9 @@ class ErasureSagaTest {
                 Fakes.counsel(lineage, subjectService, stores));
         // no ARM_ADVERSARY step in these plans, so the Adversary (null) is never asked
         realActivities = new ErasureActivitiesImpl(planner, null, new com.forgetops.score.ForgetScoreService(
-                new com.forgetops.testsupport.Fakes.FakeAttackRepository(), lineage, certificates), erasers, "");
+                new com.forgetops.testsupport.Fakes.FakeAttackRepository(), lineage, certificates),
+                new com.forgetops.notary.Notary(new com.forgetops.notary.InMemoryNotarySigner(),
+                        new com.forgetops.testsupport.Fakes.FakeNotaryRepository(), certificates), erasers, "");
     }
 
     @AfterEach
@@ -337,6 +339,11 @@ class ErasureSagaTest {
         @Override
         public com.forgetops.score.ScoreModel.ScoreSummary score(com.forgetops.score.ScoreModel.ScoreRequest request) {
             return real.score(request);
+        }
+
+        @Override
+        public com.forgetops.notary.NotaryModel.NotarySummary notarize(UUID certificateId) {
+            return real.notarize(certificateId);
         }
 
         @Override

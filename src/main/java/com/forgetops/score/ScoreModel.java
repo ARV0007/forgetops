@@ -38,8 +38,9 @@ public final class ScoreModel {
     public record ScoreSummary(int score, String grade, UUID certificateId, String bodySha256) {
     }
 
-    /** body: canonical JSON, exactly the bytes behind bodySha256. signature: null until Day 14. */
+    /** body: canonical JSON, exactly the bytes behind bodySha256. signature, keyId: null until the Notary signs (Day 14). */
     public record Certificate(UUID id, UUID subjectId, String workflowId, String runId, int score, String grade,
-                              String body, String bodySha256, String signature, String issuedAt) {
+                              String body, String bodySha256, String signature, String keyId,
+                              String issuedAt) {
     }
 }

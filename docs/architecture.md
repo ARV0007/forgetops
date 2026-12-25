@@ -385,13 +385,35 @@ flowchart LR
     A[last attack round 25] --> S
     C2[membership 25] --> S
     K[key destroyed 15] --> S
-    S --> CB[(certificate body<br/>canonical JSON + SHA-256<br/>signed on Day 14)]
+    S --> CB[(certificate body<br/>canonical JSON + SHA-256<br/>signed by the Notary)]
 ```
 
 - The membership test runs inside each attack round, before SHRED_KEY, with similarity scores only.
 - The score is plain arithmetic over stored measurements; no model decides any part of it. The certificate
   carries every component, not just the total.
 - One certificate per erasure run (`run_id` is unique), so a repeated activity cannot issue two.
+
+## The Notary (Day 14)
+
+```mermaid
+flowchart LR
+    C[(certificate body)] -->|exact bytes| V[OpenBao Transit<br/>Ed25519 key, never leaves]
+    V -->|signature, re-checked| L[log line<br/>body sha256 . signature]
+    L --> M[Merkle tree<br/>RFC 9162 hashing]
+    M -->|size + root| V2[OpenBao signs the head]
+    V2 --> H[(signed heads)]
+    C --> R[receipt:<br/>body, signature, key,<br/>inclusion proof, head]
+    H --> R
+    R --> P[verify_receipt.py<br/>offline, separate code]
+    H -->|kept by customers<br/>and auditors| W[consistency check:<br/>did the log only grow?]
+```
+
+- Last step of the saga, in its own activity. If the vault is down, the erasure still finishes; the certificate
+  waits for `POST /api/v1/log/pending`.
+- The audit recomputes every body hash, signature, line, root and head from the stored rows, and asks the vault
+  which key is really the Notary's.
+- Trust ends where the outside begins: someone with both the database and the signing key can build a new,
+  perfectly consistent log. Heads kept elsewhere are what exposes that.
 
 ## The demo company's data flow (one customer message)
 
@@ -458,7 +480,12 @@ taken from the key, and a body naming someone else is refused (403).
 | POST | /mcp | MCP endpoint for AI agents (AGENT or OPERATOR key): seven read-only tools (Day 12: attack_report), two resources | 11 |
 | POST | /api/v1/subjects/{id}/attacks | a BASELINE attack by the Adversary (operators; model calls); 409 after the shred | 12 |
 | GET | /api/v1/subjects/{id}/attacks | her attack reports, newest first (no personal data) | 12 |
-| GET | /api/v1/subjects/{id}/certificates | her Forget Score(s) and certificate bodies, newest first; unsigned until Day 14 | 13 |
+| GET | /api/v1/subjects/{id}/certificates | her Forget Score(s) and certificate bodies, newest first | 13 |
+| GET | /api/v1/certificates/{id}/receipt | everything to check one certificate offline; 409 while it is unsigned | 14 |
+| GET | /api/v1/log/head | the latest signed head: size, root, time, signature | 14 |
+| GET | /api/v1/log/consistency?first=&second= | proof that the log of size `second` starts with the log of size `first` | 14 |
+| GET | /api/v1/log/audit | recompute the whole log: problems and warnings | 14 |
+| POST | /api/v1/log/pending | sign certificates issued while the vault was down (admin) | 14 |
 | GET | /api/v1/subjects/{id}/counsel?kind=&purposes= | Counsel's decisions per store and purpose (dry run) | 10 |
 | POST | /api/v1/subjects/{id}/holds | place a legal hold `{stores, caseRef, reason, placedBy}` (stores empty = all) | 10 |
 | GET | /api/v1/subjects/{id}/holds | her holds, active and released | 10 |
@@ -500,6 +527,8 @@ One physical summary, two passports. Each points only at its own person's parent
 - `company_invoice`, `company_marketing_contact`, `company_marketing_suppression` (fingerprint only) and stores
   `billing.invoices`, `marketing.audience` (Day 10, V7).
 - `legal_hold` (Day 10): subject, stores (empty = all), case reference, reason, placed/released by and when.
+- `erasure_certificate` (Day 13; V10 adds `key_id`): one per erasure run. May change once, to get its signature.
+- `notary_key`, `notary_log`, `notary_head` (Day 14, V10): public keys, log lines, signed heads. Append-only.
 - `data_passport`: one row per (person, copy).
   - Unique on (subject, store, locator).
   - Indexed on (store, locator) for reverse lookup.
@@ -582,6 +611,10 @@ One physical summary, two passports. Each points only at its own person's parent
 | Membership is judged against twins, not a fixed threshold alone (Day 13) | Same topic on both sides, so an innocent similar message can't look like her |
 | A hard failure caps the Forget Score at 49; "not tested" scores zero (Day 13) | An average would hide one live phone number behind three perfect checks |
 | The certificate body is stored as text and hashed byte for byte (Day 13) | jsonb would rewrite it and break the hash that Day 14 signs |
+| Certificates are signed *and* logged (Day 14) | A signature stops outsiders; the log stops the signer from issuing two versions or denying one |
+| Standard Merkle hashing (RFC 9162), not our own (Day 14) | Published test values, known proofs, and any other verifier can check us |
+| The offline verifier is separate code in another language (Day 14) | A bug shared by maker and checker would stay invisible |
+| A failed notarisation doesn't fail the erasure (Day 14) | The data is gone either way; signing can be repeated, erasing can't be undone |
 
 ## Known limitations
 
@@ -610,4 +643,8 @@ One physical summary, two passports. Each points only at its own person's parent
 - The Adversary is as good as its probes and its needles: a paraphrase of her that matches no needle (and isn't keyed to her id) can still slip past it; the Tracer (Day 8) is the defence there (Day 12).
 - Membership inference finds her exact vector (or a very close one). A vector made from someone else's paraphrase of her is outside it; so is an index built with an embedding model ForgetOps can't call (Day 13).
 - The Forget Score's weights are a judgement, and it covers what was measured: the registered stores, the plugged-in AI features, the vector index. It is evidence, not a legal finding (Day 13).
+- The log can't stop an insider who holds both the database and the signing key; it only makes the rewrite visible to someone who kept an older head. Nobody outside collects heads automatically yet (Day 14).
+- OpenBao runs in dev mode: a restart loses the signing key. Old receipts stay valid (public keys are kept), but the audit warns about the change (Day 14; persistent storage is Day 20).
+- A signature proves what ForgetOps measured, not that the measurement saw everything (Day 14).
+- Every append and receipt reads the whole log. Fine for thousands of certificates, not for millions (Day 14).
 - The Adversary attacks two surfaces (the support agent and the staff tool); a company with more AI features must plug each in as an `AttackSurface` (Day 12).
