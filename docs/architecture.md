@@ -415,6 +415,23 @@ flowchart LR
 - Trust ends where the outside begins: someone with both the database and the signing key can build a new,
   perfectly consistent log. Heads kept elsewhere are what exposes that.
 
+## The public receipt checker (Day 15)
+
+```mermaid
+sequenceDiagram
+    participant P as Priya's browser
+    participant F as ForgetOps
+    P->>F: GET /verify
+    F-->>P: one page + policy (only this script, by hash)
+    Note over P: she chooses the file: hash, signature,<br/>place in the log. Nothing is sent.
+    P->>F: GET /api/v1/public/log?since=2 (she clicks Compare)
+    F-->>P: public keys, today's head, consistency proof
+    Note over P: proof checked against the root<br/>in HER file, not the server's
+```
+
+- Three independent implementations of the same standards: Java issues, Python and JavaScript check.
+- Green needs a confirmed signer. Intact alone is amber, because a receipt brings its own key.
+
 ## The demo company's data flow (one customer message)
 
 ```mermaid
@@ -482,6 +499,8 @@ taken from the key, and a body naming someone else is refused (403).
 | GET | /api/v1/subjects/{id}/attacks | her attack reports, newest first (no personal data) | 12 |
 | GET | /api/v1/subjects/{id}/certificates | her Forget Score(s) and certificate bodies, newest first | 13 |
 | GET | /api/v1/certificates/{id}/receipt | everything to check one certificate offline; 409 while it is unsigned | 14 |
+| GET | /verify | the public receipt checker (no key; limited per address) | 15 |
+| GET | /api/v1/public/log?since= | public keys, latest head, proof that the log still starts with its first `since` entries (no key) | 15 |
 | GET | /api/v1/log/head | the latest signed head: size, root, time, signature | 14 |
 | GET | /api/v1/log/consistency?first=&second= | proof that the log of size `second` starts with the log of size `first` | 14 |
 | GET | /api/v1/log/audit | recompute the whole log: problems and warnings | 14 |
@@ -614,6 +633,8 @@ One physical summary, two passports. Each points only at its own person's parent
 | Certificates are signed *and* logged (Day 14) | A signature stops outsiders; the log stops the signer from issuing two versions or denying one |
 | Standard Merkle hashing (RFC 9162), not our own (Day 14) | Published test values, known proofs, and any other verifier can check us |
 | The offline verifier is separate code in another language (Day 14) | A bug shared by maker and checker would stay invisible |
+| The receipt is checked in the visitor's browser, not on our server (Day 15) | Otherwise the company would be vouching for itself |
+| Own JavaScript for hashing and signature checks (Day 15) | Works offline and in older browsers, no libraries to trust; public data only, never for secrets |
 | A failed notarisation doesn't fail the erasure (Day 14) | The data is gone either way; signing can be repeated, erasing can't be undone |
 
 ## Known limitations
@@ -643,8 +664,10 @@ One physical summary, two passports. Each points only at its own person's parent
 - The Adversary is as good as its probes and its needles: a paraphrase of her that matches no needle (and isn't keyed to her id) can still slip past it; the Tracer (Day 8) is the defence there (Day 12).
 - Membership inference finds her exact vector (or a very close one). A vector made from someone else's paraphrase of her is outside it; so is an index built with an embedding model ForgetOps can't call (Day 13).
 - The Forget Score's weights are a judgement, and it covers what was measured: the registered stores, the plugged-in AI features, the vector index. It is evidence, not a legal finding (Day 13).
-- The log can't stop an insider who holds both the database and the signing key; it only makes the rewrite visible to someone who kept an older head. Nobody outside collects heads automatically yet (Day 14).
+- The log can't stop an insider who holds both the database and the signing key; it only makes the rewrite visible to someone who kept an older head. Receipt holders can now check that themselves (Day 15), but nobody outside collects heads automatically.
 - OpenBao runs in dev mode: a restart loses the signing key. Old receipts stay valid (public keys are kept), but the audit warns about the change (Day 14; persistent storage is Day 20).
+- The checker page is served by the company it checks. Use a saved copy, one hosted elsewhere, or `verify_receipt.py` for real independence (Day 15).
+- A receipt names nobody. Its owner has to compare the reference number, or the company could hand her somebody else's (Day 15).
 - A signature proves what ForgetOps measured, not that the measurement saw everything (Day 14).
 - Every append and receipt reads the whole log. Fine for thousands of certificates, not for millions (Day 14).
 - The Adversary attacks two surfaces (the support agent and the staff tool); a company with more AI features must plug each in as an `AttackSurface` (Day 12).

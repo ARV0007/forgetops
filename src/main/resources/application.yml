@@ -40,6 +40,7 @@ forgetops:
     api-keys: ${FORGETOPS_API_KEYS:}
     expensive-per-minute: ${FORGETOPS_LLM_CALLS_PER_MINUTE:30}
     default-per-minute: ${FORGETOPS_CALLS_PER_MINUTE:600}
+    public-per-minute: ${FORGETOPS_PUBLIC_CALLS_PER_MINUTE:30}   # per client address, no key needed (Day 15)
     failed-keys-per-minute: 10
     max-body-bytes: 65536
 

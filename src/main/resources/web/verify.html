@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Check your erasure receipt</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  --paper: #e9f0ec; --sheet: #fbfdfc; --ink: #232a5c; --soft: #5a6088; --line: #c3d1ca;
+  --teal: #2a7a74; --rose: #b0406a; --good: #17603f; --bad: #9c2317; --unsure: #7a5200;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--paper); color: var(--ink);
+  font: 1.0625rem/1.55 Optima, Candara, "Noto Sans", "Segoe UI", sans-serif;
+}
+main { max-width: 43rem; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+h1 { font-size: clamp(1.9rem, 6vw, 2.7rem); line-height: 1.12; font-weight: 600; margin: 0 0 .75rem; letter-spacing: -.01em; }
+h2 { font-size: 1.25rem; line-height: 1.3; font-weight: 600; margin: 2.25rem 0 .5rem; }
+p { margin: 0 0 1rem; max-width: 36rem; }
+a { color: inherit; }
+.quiet { color: var(--soft); }
+button, .pick {
+  font: inherit; font-weight: 600; color: #fff; background: var(--ink); border: 0; border-radius: 4px;
+  padding: .7rem 1.15rem; cursor: pointer; display: inline-block;
+}
+button:disabled { background: var(--soft); cursor: progress; }
+:focus-visible, .pick:focus-within { outline: 3px solid var(--teal); outline-offset: 3px; }
+#drop { margin: 1.75rem 0 1rem; padding: 1.75rem 1.25rem; border: 2px dashed var(--teal); background: var(--sheet); }
+#drop.over { background: #dcebe5; border-style: solid; }
+#drop p { margin: .85rem 0 0; }
+.pick input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+details { margin: 0 0 1rem; }
+summary { cursor: pointer; }
+label[for=key] { display: block; margin: .75rem 0 .25rem; }
+#key { font: inherit; width: 100%; padding: .55rem .7rem; color: inherit; background: var(--sheet); border: 1px solid var(--soft); border-radius: 4px; }
+#result { margin-top: 2rem; background: var(--sheet); border-top: 6px solid var(--soft); padding: 1.75rem 1.25rem 2rem; }
+#result:focus { outline: none; }
+#result.good { border-color: var(--good); }
+#result.bad { border-color: var(--bad); }
+#result.unsure { border-color: var(--unsure); }
+.verdict { display: flex; gap: 1.5rem; align-items: center; flex-wrap: wrap-reverse; }
+.verdict > div { flex: 1 1 16rem; }
+.verdict h2 { font-size: 1.7rem; line-height: 1.18; margin: 0 0 .5rem; }
+.good .verdict h2 { color: var(--good); }
+.bad .verdict h2 { color: var(--bad); }
+.unsure .verdict h2 { color: var(--unsure); }
+.verdict p { margin: 0; }
+svg.seal { width: 9.5rem; height: 9.5rem; flex: none; overflow: visible; }
+svg.seal path { fill: none; stroke-width: .7; }
+svg.seal .a { stroke: var(--teal); }
+svg.seal .b { stroke: var(--rose); }
+svg.seal .c { stroke: var(--ink); }
+svg.seal .half { transition: transform .5s ease-out; }
+svg.seal.broken .left { transform: translate(-7px, 5px) rotate(-7deg); }
+svg.seal.broken .right { transform: translate(7px, -4px) rotate(6deg); }
+svg.seal.broken path { stroke: var(--soft); }
+ul.checks { list-style: none; margin: .75rem 0 1rem; padding: 0; }
+ul.checks li { padding: .6rem 0 .6rem 2rem; border-top: 1px solid var(--line); position: relative; }
+ul.checks li::before { position: absolute; left: .2rem; font-weight: 700; }
+ul.checks li.ok::before { content: "\2713"; color: var(--good); }
+ul.checks li.no::before { content: "\2717"; color: var(--bad); }
+ul.checks li.no { color: var(--bad); }
+ul.checks li.open::before { content: "?"; color: var(--unsure); }
+dl { display: grid; grid-template-columns: minmax(8rem, auto) 1fr; gap: .35rem 1.25rem; margin: .75rem 0 1rem; }
+dt { color: var(--soft); }
+dd { margin: 0; }
+#result { overflow-wrap: anywhere; }
+pre { white-space: pre-wrap; font-size: .85rem; line-height: 1.45; background: var(--paper); padding: .9rem; margin: .75rem 0 0; }
+#compare { margin: 1.25rem 0 .75rem; }
+@media (max-width: 30rem) { dl { grid-template-columns: 1fr; gap: 0; } dd { margin-bottom: .6rem; } }
+@media (prefers-reduced-motion: reduce) { svg.seal .half { transition: none; } }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Check your erasure receipt</h1>
+  <p>You asked a company to erase your data and it sent you a receipt file. Find out here if that receipt is
+    genuine and what it really says.</p>
+  <div id="drop">
+    <label class="pick">Choose receipt file<input id="file" type="file" accept=".json,application/json"></label>
+    <p class="quiet">Or drop it here. The file stays on this device: your browser does the checking.</p>
+  </div>
+  <details>
+    <summary>I know the company's signing key id</summary>
+    <label for="key">Key id, from the company's website or an older receipt. It starts with ed25519:</label>
+    <input id="key" type="text" autocomplete="off" spellcheck="false" maxlength="100">
+  </details>
+  <noscript><p>This page needs JavaScript, because the checking happens in your browser.</p></noscript>
+  <section id="result" tabindex="-1" aria-live="polite" hidden></section>
+</main>
+<script>
+"use strict";
+/* ForgetOps receipt checker (Day 15). No libraries, and no code shared with ForgetOps' Java or the Python
+   verifier. Everything down to the hashing is here, so it works offline and in any browser with BigInt.
+   ReceiptCheck is pure (text in, findings out); the page below it only shows the findings. */
+var ReceiptCheck = (function () {
+  // ---- bytes
+  function utf8(s) { return Uint8Array.from(unescape(encodeURIComponent(s)), function (c) { return c.charCodeAt(0); }); }
+  function hex(b) { return Array.from(b, function (x) { return x.toString(16).padStart(2, "0"); }).join(""); }
+  function unhex(s) {
+    if (typeof s !== "string" || !/^[0-9a-f]{64}$/.test(s)) throw new Error("not a SHA-256 hash");
+    return Uint8Array.from(s.match(/../g), function (h) { return parseInt(h, 16); });
+  }
+  function unbase64(s) {
+    if (typeof s !== "string" || !/^[A-Za-z0-9+/]*={0,2}$/.test(s) || s.length % 4) throw new Error("not Base64");
+    var abc = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", out = [], bits = 0, n = 0;
+    for (var c of s.replace(/=+$/, "")) {
+      bits = (bits << 6 | abc.indexOf(c)) & 0xffff; n += 6;
+      if (n >= 8) { n -= 8; out.push(bits >> n & 255); }
+    }
+    return Uint8Array.from(out);
+  }
+  function concat() {
+    var out = [];
+    for (var part of arguments) for (var x of part) out.push(x);
+    return Uint8Array.from(out);
+  }
+  function same(a, b) { return hex(a) === hex(b); }
+
+  // ---- SHA-256 and SHA-512 (FIPS 180-4). Their constants are the first bits of square and cube roots of primes.
+  function root(value, k) {                       // the largest r with r^k <= value
+    var lo = 0n, hi = 1n << BigInt(Math.ceil(value.toString(2).length / Number(k)) + 1);
+    while (hi - lo > 1n) { var mid = (lo + hi) >> 1n; if (mid ** k <= value) lo = mid; else hi = mid; }
+    return lo;
+  }
+  var primes = [];
+  for (var i = 2; primes.length < 80; i++) if (primes.every(function (p) { return i % p; })) primes.push(i);
+  var M64 = (1n << 64n) - 1n;
+  var H = primes.slice(0, 8).map(function (p) { return root(BigInt(p) << 128n, 2n) & M64; });
+  var K = primes.map(function (p) { return root(BigInt(p) << 192n, 3n) & M64; });
+
+  function sha(data, w, rounds, S0, S1, s0, s1) {
+    var mask = (1n << w) - 1n, word = Number(w) / 8, block = word * 16;
+    var rot = function (x, n) { return (x >> n | x << w - n) & mask; };
+    var big = function (x, r) { return rot(x, r[0]) ^ rot(x, r[1]) ^ rot(x, r[2]); };
+    var small = function (x, r) { return rot(x, r[0]) ^ rot(x, r[1]) ^ x >> r[2]; };
+    var length = Math.ceil((data.length + 1 + 2 * word) / block) * block, m = new Uint8Array(length);
+    m.set(data); m[data.length] = 0x80;
+    for (var i = 1, n = data.length * 8; n > 0; i++, n = Math.floor(n / 256)) m[length - i] = n % 256;
+    var h = H.map(function (x) { return x >> 64n - w; });
+    for (var at = 0; at < length; at += block) {
+      var W = [];
+      for (var t = 0; t < rounds; t++) {
+        if (t < 16) {
+          var x = 0n;
+          for (var j = 0; j < word; j++) x = x << 8n | BigInt(m[at + t * word + j]);
+          W.push(x);
+        } else W.push(small(W[t - 2], s1) + W[t - 7] + small(W[t - 15], s0) + W[t - 16] & mask);
+      }
+      var v = h.slice();
+      for (t = 0; t < rounds; t++) {
+        var t1 = v[7] + big(v[4], S1) + (v[4] & v[5] ^ (v[4] ^ mask) & v[6]) + (K[t] >> 64n - w) + W[t];
+        var t2 = big(v[0], S0) + (v[0] & v[1] ^ v[0] & v[2] ^ v[1] & v[2]);
+        v = [t1 + t2 & mask, v[0], v[1], v[2], v[3] + t1 & mask, v[4], v[5], v[6]];
+      }
+      h = h.map(function (x, i) { return x + v[i] & mask; });
+    }
+    var text = h.map(function (x) { return x.toString(16).padStart(word * 2, "0"); }).join("");
+    return Uint8Array.from(text.match(/../g), function (b) { return parseInt(b, 16); });
+  }
+  function sha256(d) { return sha(d, 32n, 64, [2n, 13n, 22n], [6n, 11n, 25n], [7n, 18n, 3n], [17n, 19n, 10n]); }
+  function sha512(d) { return sha(d, 64n, 80, [28n, 34n, 39n], [14n, 18n, 41n], [1n, 8n, 7n], [19n, 61n, 6n]); }
+
+  // ---- Ed25519 verification (RFC 8032)
+  var P = 2n ** 255n - 19n, L = 2n ** 252n + 27742317777372353535851937790883648493n;
+  function mod(x) { x %= P; return x < 0n ? x + P : x; }
+  function pow(b, e) { var r = 1n; for (b = mod(b); e; e >>= 1n) { if (e & 1n) r = r * b % P; b = b * b % P; } return r; }
+  var D = mod(-121665n * pow(121666n, P - 2n)), ROOT = pow(2n, (P - 1n) / 4n);
+  function little(b) { return BigInt("0x" + (hex(Uint8Array.from(b).reverse()) || "0")); }
+  function point(y, sign) {                       // the curve point with this y, or null
+    if (y >= P) return null;
+    var x2 = mod((y * y - 1n) * pow(D * y * y + 1n, P - 2n)), x = pow(x2, (P + 3n) / 8n);
+    if (x2 === 0n) return sign ? null : [0n, y, 1n, 0n];
+    if (mod(x * x - x2)) x = x * ROOT % P;
+    if (mod(x * x - x2)) return null;
+    if ((x & 1n) !== sign) x = P - x;
+    return [x, y, 1n, x * y % P];
+  }
+  function decode(b) { var n = little(b); return point(n & (1n << 255n) - 1n, n >> 255n); }
+  function add(p, q) {
+    var a = mod((p[1] - p[0]) * (q[1] - q[0])), b = mod((p[1] + p[0]) * (q[1] + q[0]));
+    var c = mod(2n * p[3] * q[3] * D), d = mod(2n * p[2] * q[2]), e = b - a, f = d - c, g = d + c, h = b + a;
+    return [mod(e * f), mod(g * h), mod(f * g), mod(e * h)];
+  }
+  function times(n, p) { var r = [0n, 1n, 1n, 0n]; for (; n; n >>= 1n) { if (n & 1n) r = add(r, p); p = add(p, p); } return r; }
+  var BASE = point(mod(4n * pow(5n, P - 2n)), 0n);
+  function signed(publicKey, text, signature) {
+    var key = unbase64(publicKey), sig = unbase64(signature);
+    if (key.length !== 32 || sig.length !== 64) return false;
+    var A = decode(key), R = decode(sig.slice(0, 32)), s = little(sig.slice(32));
+    if (!A || !R || s >= L) return false;
+    var k = little(sha512(concat(sig.slice(0, 32), key, utf8(text)))) % L;
+    var l = times(s, BASE), r = add(R, times(k, A));
+    return mod(l[0] * r[2] - r[0] * l[2]) === 0n && mod(l[1] * r[2] - r[1] * l[2]) === 0n;
+  }
+  function keyId(publicKey) { return "ed25519:" + hex(sha256(unbase64(publicKey))).slice(0, 32); }
+
+  // ---- Merkle proofs (RFC 9162, 2.1.3.2 and 2.1.4.2)
+  function node(l, r) { return sha256(concat([1], l, r)); }
+  function whole(n) { if (!Number.isSafeInteger(n) || n < 0) throw new Error("not a whole number"); return n; }
+  function half(n) { return Math.floor(n / 2); }
+  function hashes(proof) {
+    if (!Array.isArray(proof) || proof.length > 60) throw new Error("not a proof");
+    return proof.map(unhex);
+  }
+  function included(index, size, leaf, proof, rootHash) {
+    if (index >= size) return false;
+    var fn = index, sn = size - 1, r = leaf;
+    for (var p of proof) {
+      if (sn === 0) return false;
+      if (fn % 2 || fn === sn) {
+        r = node(p, r);
+        while (fn % 2 === 0 && fn) { fn = half(fn); sn = half(sn); }
+      } else r = node(r, p);
+      fn = half(fn); sn = half(sn);
+    }
+    return sn === 0 && same(r, rootHash);
+  }
+  function grew(first, second, root1, root2, proof) {
+    if (first < 1 || first > second) return false;
+    if (first === second) return proof.length === 0 && same(root1, root2);
+    var path = Number.isInteger(Math.log2(first)) ? [root1].concat(proof) : proof;
+    if (!path.length) return false;
+    var fn = first - 1, sn = second - 1;
+    while (fn % 2) { fn = half(fn); sn = half(sn); }
+    var fr = path[0], sr = path[0];
+    for (var c of path.slice(1)) {
+      if (sn === 0) return false;
+      if (fn % 2 || fn === sn) {
+        fr = node(c, fr); sr = node(c, sr);
+        while (fn % 2 === 0 && fn) { fn = half(fn); sn = half(sn); }
+      } else sr = node(sr, c);
+      fn = half(fn); sn = half(sn);
+    }
+    return sn === 0 && same(fr, root1) && same(sr, root2);
+  }
+  function headSigned(head, publicKey) {
+    var note = "forgetops-log/1\n" + whole(head.treeSize) + "\n" + head.rootHash + "\n" + head.signedAt + "\n";
+    return note === head.note && signed(publicKey, note, head.signature);
+  }
+
+  /* One receipt, offline. ok = nothing is wrong with it; WHO signed it is a separate question (signer). */
+  function receipt(text, expectedKey) {
+    var out = { readable: false, ok: false, checks: [], signer: "unknown" };
+    try {
+      var r = JSON.parse(text), body = r.certificateBody;
+      if (r.format !== "forgetops-receipt/1" || typeof body !== "string") return out;
+      var digest = hex(sha256(utf8(body)));
+      var ids = [keyId(r.key.publicKey), keyId(r.headKey.publicKey)];
+      var leaf = sha256(concat([0], utf8(digest + "." + r.signature)));
+      var checks = [
+        { id: "signature", ok: digest === r.bodySha256 && ids[0] === r.key.keyId && signed(r.key.publicKey, body, r.signature) },
+        { id: "logged", ok: included(whole(r.leafIndex), whole(r.head.treeSize), leaf, hashes(r.inclusionProof), unhex(r.head.rootHash)) },
+        { id: "head", ok: ids[1] === r.head.keyId && headSigned(r.head, r.headKey.publicKey) }];
+      out.readable = true;
+      out.checks = checks;
+      out.digest = digest;
+      out.keyIds = ids;
+      out.size = r.head.treeSize;
+      out.root = r.head.rootHash;
+      out.entry = r.leafIndex;
+      out.ok = checks.every(function (c) { return c.ok; });
+      if (expectedKey) out.signer = ids[0] === expectedKey && ids[1] === expectedKey ? "confirmed" : "other";
+      if (out.ok) out.certificate = JSON.parse(body);      // never repeat what a bad receipt claims
+      return out;
+    } catch (e) {
+      return { readable: false, ok: false, checks: [], signer: "unknown" };
+    }
+  }
+
+  /* A good receipt against the company's log today (GET /api/v1/public/log?since=size). The root compared is
+     the one in the visitor's own receipt, not one the company sends along. */
+  function log(mine, answer) {
+    var known = false, head = false, kept = false;
+    try {
+      var keys = answer.keys.map(function (k) { return { id: keyId(k.publicKey), publicKey: k.publicKey }; });
+      var has = function (id) { return keys.some(function (k) { return k.id === id; }); };
+      known = mine.keyIds.every(has);
+      if (answer.head) {
+        var key = keys.find(function (k) { return k.id === answer.head.keyId; });
+        head = !!key && headSigned(answer.head, key.publicKey);
+        kept = head && answer.proof !== null && grew(mine.size, whole(answer.head.treeSize), unhex(mine.root),
+          unhex(answer.head.rootHash), hashes(answer.proof));
+      }
+    } catch (e) { /* an answer we can't read proves nothing: the checks that didn't pass stay false */ }
+    return { ok: known && head && kept, size: answer && answer.head ? answer.head.treeSize : 0,
+      checks: [{ id: "known", ok: known }, { id: "today", ok: head }, { id: "kept", ok: kept }] };
+  }
+  return { receipt: receipt, log: log, sha256: function (s) { return hex(sha256(utf8(s))); },
+    sha512: function (s) { return hex(sha512(utf8(s))); }, signed: signed };
+})();
+
+if (typeof document !== "undefined") (function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var result = $("result"), current = null, text = null;
+  var SVG = "http://www.w3.org/2000/svg";
+
+  // Receipts are files from strangers: everything is shown with textContent, never as HTML.
+  function el(tag, content, cls) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    for (var c of [].concat(content === undefined ? [] : content)) e.append(c);
+    return e;
+  }
+  function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
+  function day(iso) {
+    var d = new Date(iso);
+    return isNaN(d) ? String(iso) : d.toLocaleString(undefined, { dateStyle: "long", timeStyle: "short" });
+  }
+
+  /* A banknote-style rosette whose shape is computed from the certificate's hash: the same certificate always
+     gives the same seal, and one changed letter gives a different one. */
+  function seal(digest, broken) {
+    var svg = document.createElementNS(SVG, "svg");
+    svg.setAttribute("viewBox", "-52 -52 104 104");
+    svg.setAttribute("class", "seal");
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", broken ? "A broken seal" : "The seal drawn from this certificate");
+    var b = digest.match(/../g).map(function (h) { return parseInt(h, 16); });
+    var halves = broken ? [["left", "-52,-60 6,-60 -8,-18 9,12 -4,60 -52,60"], ["right", "52,-60 6,-60 -8,-18 9,12 -4,60 52,60"]] : [["whole"]];
+    halves.forEach(function (side) {
+      var g = document.createElementNS(SVG, "g");
+      g.setAttribute("class", "half " + side[0]);
+      if (side[1]) {
+        var clip = document.createElementNS(SVG, "clipPath"), poly = document.createElementNS(SVG, "polygon");
+        clip.id = "clip-" + side[0];
+        poly.setAttribute("points", side[1]);
+        clip.append(poly);
+        svg.append(clip);
+        g.setAttribute("clip-path", "url(#clip-" + side[0] + ")");
+      }
+      [["a", 38, 0], ["b", 26, 8], ["c", 13, 16]].forEach(function (ring) {
+        var o = ring[2], k = 5 + b[o] % 9, m = 11 + b[o + 1] % 14, amp = 4 + b[o + 2] % 5, amp2 = 1.5 + b[o + 3] % 4;
+        for (var line = 0; line < 5; line++) {
+          var d = "", shift = line * Math.PI / 5 + b[o + 4] / 40;
+          for (var s = 0; s <= 360; s++) {
+            var t = s * Math.PI / 180, r = ring[1] + amp * Math.sin(k * t + shift) + amp2 * Math.sin(m * t - shift + b[o + 5] / 40);
+            d += (s ? "L" : "M") + (r * Math.cos(t)).toFixed(2) + " " + (r * Math.sin(t)).toFixed(2);
+          }
+          var path = document.createElementNS(SVG, "path");
+          path.setAttribute("d", d + "Z");
+          path.setAttribute("class", ring[0]);
+          g.append(path);
+        }
+      });
+      svg.append(g);
+    });
+    if (broken) requestAnimationFrame(function () { requestAnimationFrame(function () { svg.classList.add("broken"); }); });
+    return svg;
+  }
+
+  var WORDS = {
+    signature: ["The certificate is exactly as it was signed", "The certificate was changed after it was signed, or was never signed"],
+    logged: ["It has its own numbered place in the company's log", "It doesn't belong to the log this receipt points to"],
+    head: ["That state of the log is signed", "The signature on the log is not valid"],
+    known: ["Signed with a key this site publishes as the company's", "Not signed with any key this site publishes as the company's"],
+    today: ["The log's state today is signed by the company", "The company shows no validly signed log today"],
+    kept: ["The log still contains everything it had when you got this receipt", "The log no longer matches the one your receipt came from"]
+  };
+  var GRADES = {
+    FORGOTTEN: "Your data was erased, and no check found it again.",
+    NOT_PROVEN: "Your data was erased, but at least one check could not confirm it.",
+    NOT_FORGOTTEN: "The company's own checks say that you are not fully forgotten.",
+    WITHDRAWAL_DONE: "The uses you objected to were stopped. This does not mean that you were forgotten."
+  };
+  // The certificate words its details for engineers. These say the same to the person it is about; the signed
+  // text itself is always one click away. [passed, partly passed, failed, not applicable, not tested]
+  var ORDER = ["PASS", "PARTIAL", "FAIL", "NOT_APPLICABLE", "NOT_TESTED"];
+  var PARTS = {
+    COPIES: ["Your data", "Counted again after erasing: no copy is left that should be gone.", "Some copies that should be gone are still there.",
+      "The copies that should be gone are still there.", "Nothing to count.", "Not counted."],
+    ADVERSARY: ["The company's AI", "Attacked with questions to make it talk about you. It gave nothing away.",
+      "Attacked with questions to make it talk about you. Some answers were doubtful.",
+      "Attacked with questions to make it talk about you. It gave something away.", "Not attacked, because you only stopped some uses.", "Not attacked, so nobody knows."],
+    MEMBERSHIP: ["The AI's search index", "Your messages left no trace in it.", "Part of the check was missing or doubtful.",
+      "It still holds a trace of your messages.", "Not checked: no message of yours could be recognised, or you only stopped some uses.", "Not checked, so nobody knows."],
+    KEY: ["The key to your records", "Destroyed. Any encrypted leftovers can't be read any more.", "Partly destroyed.", "It still exists.",
+      "Kept, because the company still holds data about you on purpose.", "Not checked."]
+  };
+
+  function checkItems(checks) {
+    return checks.map(function (c) { return el("li", WORDS[c.id][c.ok ? 0 : 1], c.ok ? "ok" : "no"); });
+  }
+
+  function verdict(r, compared) {
+    if (!r.readable) return ["bad", "This isn't a receipt we can read",
+      "Choose the .json file exactly as the company sent it. If it came inside an email, save the attachment first."];
+    if (!r.ok) return ["bad", "Don't trust this receipt",
+      "It was changed, or the company's log never contained it. Ask the company for the original file."];
+    if (r.signer === "other") return ["bad", "Signed by someone else",
+      "The file is intact, but it was not signed with the key id you entered. Anyone can make a key, so check that id again before you trust this receipt."];
+    if (compared && !compared.checks[0].ok) return ["bad", "Not signed by this company",
+      "The file is intact, but its signature was made with a key this site doesn't know."];
+    if (compared && !compared.ok) return ["bad", "The company's log has been rewritten",
+      "Your receipt is intact and carries the company's signature, but the log it came from is no longer there. Keep this file: it's your evidence. Ask the company, or your data protection authority, to explain."];
+    if (compared || r.signer === "confirmed") return ["good", "This receipt is genuine",
+      compared ? "The company signed it, and it's still part of the company's log today." : "It was signed with the key you entered and hasn't been changed since."];
+    return ["unsure", "Intact, but who signed it?",
+      "Nothing in this file was changed. It names its own signing key, though, and anyone can make a key. Compare it with the company's log to find out."];
+  }
+
+  function show(compared, problem) {
+    var r = current, v = verdict(r, compared);
+    result.className = v[0];
+    result.replaceChildren();
+    var top = el("div", el("div", [el("h2", v[1]), el("p", v[2])]), "verdict");
+    if (r.digest) top.append(seal(r.digest, v[0] === "bad"));
+    result.append(top);
+    if (!r.readable) return;
+    if (r.ok && r.signer !== "other" && location.protocol.indexOf("http") === 0) {
+      var b = el("button", compared || problem ? "Compare again" : "Compare with the company's log");
+      b.id = "compare";
+      b.addEventListener("click", function () { compare(b); });
+      result.append(b);
+      if (problem) result.append(el("p", problem));
+      result.append(el("p", "This asks this site for its log. It sends one number, the size of the log when you got your receipt (" + r.size + "), not the receipt.", "quiet"));
+    }
+    if (r.ok && v[0] !== "bad") contents(r.certificate);
+    result.append(el("h2", "What was checked"));
+    var list = el("ul", checkItems(r.checks), "checks");
+    if (r.signer !== "unknown") list.append(el("li", r.signer === "confirmed" ? "Signed with the key id you entered" : "Not signed with the key id you entered", r.signer === "confirmed" ? "ok" : "no"));
+    if (compared) list.append.apply(list, checkItems(compared.checks));
+    else if (r.ok) list.append(el("li", "Not compared with the company's log yet", "open"));
+    result.append(list);
+    if (r.ok) {
+      result.append(el("h2", "What a receipt can't tell you"));
+      result.append(el("p", "It proves what the company measured and that nobody changed it since. It can't prove that the company looked everywhere. And this page comes from the company too: for full independence, check the file with a copy of this page, or another tool, from someone you trust."));
+      result.append(el("p", ["Signing key id: ", r.keyIds[0], ". Note it down for next time."], "quiet"));
+    }
+  }
+
+  function contents(c) {
+    result.append(el("h2", "What it says"));
+    result.append(el("p", Object.prototype.hasOwnProperty.call(GRADES, c.score.grade) ? GRADES[c.score.grade] : String(c.score.grade)));
+    var dl = el("dl");
+    var row = function (k, v) { dl.append(el("dt", k), el("dd", v)); };
+    row("Forget Score", c.score.value + " out of 100");
+    row("Issued", day(c.issuedAt));
+    row("Your reference", String(c.subjectId));
+    var purposes = c.request && Array.isArray(c.request.purposes) ? c.request.purposes : [];
+    if (purposes.length) row("You asked to stop", purposes.join(", "));
+    c.score.components.forEach(function (p) {
+      var words = Object.prototype.hasOwnProperty.call(PARTS, p.name) ? PARTS[p.name] : null;
+      var said = words && words[1 + ORDER.indexOf(p.status)];
+      row(words ? words[0] : String(p.name), said && ORDER.indexOf(p.status) >= 0 ? said : String(p.detail));
+    });
+    var kept = Object.values((c.copies || {}).keptOnPurpose || {}).reduce(function (a, b) { return a + Number(b); }, 0);
+    if (kept) row("Kept on purpose", plural(kept, "copy", "copies") + ", because of a law or a use you didn't object to. Ask the company which.");
+    result.append(dl);
+    result.append(el("p", "A receipt never contains your name. Make sure the reference is the one the company gave you: otherwise this could be someone else's receipt.", "quiet"));
+    result.append(el("details", [el("summary", "Show the signed text word for word"), el("pre", JSON.stringify(c, null, 2))]));
+  }
+
+  function compare(button) {
+    button.disabled = true;
+    button.textContent = "Comparing…";
+    var mine = current;
+    fetch("/api/v1/public/log?since=" + mine.size, { credentials: "omit" })
+      .then(function (res) { if (!res.ok) throw new Error(res.status === 429 ? "busy" : "down"); return res.json(); })
+      .then(function (answer) { if (mine === current) show(ReceiptCheck.log(mine, answer)); })
+      .catch(function (e) {
+        if (mine === current) show(null, e.message === "busy" ? "Too many requests from your network. Wait a minute, then compare again."
+          : "The company's log didn't answer. Your receipt hasn't changed; try again later.");
+      });
+  }
+
+  function check() {
+    if (text === null) return;
+    current = ReceiptCheck.receipt(text, $("key").value.trim());
+    result.hidden = false;
+    show(null);
+    result.focus({ preventScroll: true });
+    result.scrollIntoView({ block: "start" });
+  }
+  function open(file) {
+    if (!file) return;
+    if (file.size > 1000000) { text = ""; check(); return; }     // receipts are a few kilobytes
+    file.text().then(function (t) { text = t; check(); });
+  }
+  $("file").addEventListener("change", function (e) { open(e.target.files[0]); e.target.value = ""; });
+  $("key").addEventListener("change", check);
+  var drop = $("drop");
+  document.addEventListener("dragover", function (e) { e.preventDefault(); drop.classList.add("over"); });
+  document.addEventListener("dragleave", function (e) { if (!e.relatedTarget) drop.classList.remove("over"); });
+  document.addEventListener("drop", function (e) { e.preventDefault(); drop.classList.remove("over"); open(e.dataTransfer.files[0]); });
+})();
+</script>
+</body>
+</html>

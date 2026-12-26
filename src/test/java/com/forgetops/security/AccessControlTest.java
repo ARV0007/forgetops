@@ -71,8 +71,8 @@ class AccessControlTest {
             StringBuilder config = new StringBuilder();
             KEYS.forEach((name, key) -> config.append(name).append(':').append(ROLE_OF.get(name)).append(':')
                     .append(ApiKeyRegistry.sha256Hex(key)).append(','));
-            // tiny limits so the tests can hit them: 3 LLM calls, 200 others, 3 wrong keys a minute, 1 KB bodies
-            return new SecurityProperties(config.toString(), 3, 200, 3, 1024);
+            // tiny limits so the tests can hit them: 3 LLM calls, 200 others, 4 public calls, 3 wrong keys a minute, 1 KB bodies
+            return new SecurityProperties(config.toString(), 3, 200, 4, 3, 1024);
         }
     }
 
@@ -287,6 +287,31 @@ class AccessControlTest {
         assertThat(status(call("POST", llm, "agent-ravi"))).isEqualTo(200);                      // per caller
         // Day 11: asking Counsel is a model call too, and shares the same budget
         assertThat(status(call("POST", "/api/v1/counsel/ask", "legal-asha"))).isEqualTo(429);
+    }
+
+    @Test
+    void thePublicReceiptCheckerNeedsNoKeyButHasALimitPerAddress() throws Exception {
+        assertThat(status(call("GET", "/verify", null))).isEqualTo(200);
+        assertThat(status(call("GET", "/api/v1/public/log?since=1", null))).isEqualTo(200);
+        // only these two, only GET
+        assertThat(status(call("POST", "/api/v1/public/log", null).with(r -> address(r, "203.0.113.10")))).isEqualTo(401);
+        assertThat(status(call("GET", "/api/v1/public/other", null))).isEqualTo(401);
+        assertThat(status(call("GET", "/verify/x", null))).isEqualTo(401);
+        for (int i = 0; i < 2; i++) {
+            assertThat(status(call("GET", "/verify", null).with(r -> address(r, "203.0.113.9")))).isEqualTo(200);
+        }
+        assertThat(status(call("GET", "/api/v1/public/log?since=1", null))).isEqualTo(200);
+        assertThat(status(call("GET", "/verify", null))).isEqualTo(200);
+        MvcResult limited = send(call("GET", "/verify", null));
+        assertThat(limited.getResponse().getStatus()).isEqualTo(429);
+        assertThat(limited.getResponse().getHeader("Retry-After")).isNotBlank();
+        assertThat(status(call("GET", "/verify", null).with(r -> address(r, "203.0.113.9")))).isEqualTo(200);   // someone else
+    }
+
+    private static org.springframework.mock.web.MockHttpServletRequest address(
+            org.springframework.mock.web.MockHttpServletRequest r, String ip) {
+        r.setRemoteAddr(ip);
+        return r;
     }
 
     @Test

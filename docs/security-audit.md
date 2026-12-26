@@ -369,3 +369,17 @@ several companies needs a tenant in the key and in every query; it is not built.
 
 **Open:** nobody outside collects the heads automatically yet, and the OpenBao dev server loses the signing key
 when it restarts (persistent storage is planned for Day 20).
+
+## 12. Day 15 addendum: the public receipt checker
+
+| Item | What could go wrong | What stops it | Test |
+|------|---------------------|---------------|------|
+| 1 Access control | The public door opens more than intended | One list of two GET routes; everything else still needs a key | AccessControlTest `thePublicReceiptChecker...`, day15-verify step 6 |
+| 11 XSS | A receipt file smuggles in a script | textContent only; content policy with script hash and Trusted Types | ReceiptCheckerTest `thePagesPolicy...`; injection tried in Chrome |
+| 13 Data exposure | The public endpoint leaks who was erased | Hashes, signatures and public keys only. It does show how many certificates exist | ReceiptCheckerTest `thePublicLog...`, day15-verify step 9 |
+| 16 Rate limits | Anonymous flooding (each call reads the log) | 30 a minute per address, then 429 | AccessControlTest, day15-verify step 12 |
+| 17 Integrity | A forged receipt looks convincing | All checks in the browser; a failed receipt's claims are not shown; amber until the signer is confirmed | ReceiptCheckerTest, day15-verify steps 9 and 11 |
+
+**Open:** the page is served by the company it checks, so a dishonest company could serve a dishonest page. A
+saved or independently hosted copy, or `verify_receipt.py`, avoids that. A receipt has a reference number, not a
+name, so its owner must compare the number. The per-address limit needs forwarded headers behind a proxy.

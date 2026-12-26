@@ -80,7 +80,7 @@ class McpServerTest {
             }
         };
         // one model call a minute, so the budget test can reach it
-        SecurityProperties security = new SecurityProperties("unused", 1, 600, 10, 65536);
+        SecurityProperties security = new SecurityProperties("unused", 1, 600, 30, 10, 65536);
         attackReports = new FakeAttackRepository();
         EvidenceLocker locker = new EvidenceLocker(new FakeEvidenceRepository(), subjects, keyVault, lineage);
         adversary = new Adversary(List.of(new AttackSurface() {

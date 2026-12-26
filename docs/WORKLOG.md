@@ -132,4 +132,13 @@
 - Three cheaters in the verify script: an edited receipt, an edited database, and an insider with the signing key who rebuilds the log. The last one is caught only by a head saved outside.
 - Closed a gap found while building: the audit trusted the public keys in the database it was auditing; it now asks the vault.
 - Tests: 248 → 261. Verify script: scripts/day14-verify.command.
+- Verified on the Mac on the first run (commit 8541953, 261 tests, OpenBao 2.7.4): both certificates signed and logged, all three cheaters caught.
 - Next: Day 15, the public verifier page (Priya checks her own receipt in the browser).
+
+## 2026-12-26 (Day 15)
+- The public receipt checker at /verify: Priya drops her receipt file, her browser checks it, nothing is sent.
+- "Compare with the company's log": her receipt's own root against today's log. It exposes an insider's rewrite that the company's audit can't see, so every receipt holder is a witness.
+- A public door needs locks: content policy by script hash, Trusted Types, a limit per address, nothing personal in the public endpoint.
+- A third independent verifier (JavaScript, after Java and Python).
+- Tests: 261 → 267. Verify script: scripts/day15-verify.command (pauses twice so you can try the page).
+- Next: Day 16, SISA exact unlearning for a small classifier (stretch).

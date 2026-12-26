@@ -10,12 +10,14 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
  * Per-caller limits, after authentication. Routes that call the LLM (slow, and a cost in production)
- * get their own, much smaller budget. Unauthenticated requests are not counted here: they get 401 anyway,
- * and wrong keys are limited per address by ApiKeyAuthenticationFilter.
+ * get their own, much smaller budget. Requests without a key are limited per address on the public receipt
+ * checker (Day 15); everywhere else they get 401 anyway, and wrong keys are limited by ApiKeyAuthenticationFilter.
+ * Behind a reverse proxy, configure server.forward-headers-strategy, or everyone shares the proxy's address.
  */
 public class RateLimitFilter extends OncePerRequestFilter {
 
@@ -31,14 +33,20 @@ public class RateLimitFilter extends OncePerRequestFilter {
             Pattern.compile("GET /api/v1/subjects/[^/]+/paraphrases"),
             Pattern.compile("POST /api/v1/forensics/ghost-scan"));
 
+    /** Reachable without a key. SecurityConfig permits exactly these. */
+    static final Set<String> PUBLIC = Set.of("/verify", "/api/v1/public/log");
+
     private final RateLimiter limiter;
     private final int expensivePerMinute;
     private final int defaultPerMinute;
+    private final int publicPerMinute;
 
-    public RateLimitFilter(RateLimiter limiter, int expensivePerMinute, int defaultPerMinute) {
+    public RateLimitFilter(RateLimiter limiter, int expensivePerMinute, int defaultPerMinute,
+                           int publicPerMinute) {
         this.limiter = limiter;
         this.expensivePerMinute = expensivePerMinute;
         this.defaultPerMinute = defaultPerMinute;
+        this.publicPerMinute = publicPerMinute;
     }
 
     static boolean expensive(String method, String path) {
@@ -51,6 +59,14 @@ public class RateLimitFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !auth.isAuthenticated() || "anonymousUser".equals(auth.getPrincipal())) {
+            if (PUBLIC.contains(request.getRequestURI())) {
+                RateLimiter.Decision d = limiter.acquire("public:" + request.getRemoteAddr(), publicPerMinute);
+                if (!d.allowed()) {
+                    response.setHeader("Retry-After", String.valueOf(d.retryAfterSeconds()));
+                    Problems.write(response, 429, "Too Many Requests", "Too many requests this minute; try again later");
+                    return;
+                }
+            }
             chain.doFilter(request, response);
             return;
         }

@@ -3014,3 +3014,133 @@ store, the signature faithfully protects an incomplete statement.
 It would be if it held personal data. Log lines are a hash and a signature, and the certificate has ids, counts
 and scores only. That's why the "none of her details" check runs on the receipt.
 </details>
+
+## Chapter 15: Priya checks her own receipt (Day 15)
+
+Until today only people with an API key and a terminal could check anything. Priya has neither. She has a phone
+and a file the company mailed her. Today she gets a page: `http://localhost:8085/verify`.
+
+### 15.1 Who does the checking?
+
+The obvious design: she uploads the receipt, the server checks it and answers "genuine!". That's worthless. She'd
+be asking the company whether the company is honest.
+
+So the page does all the maths **in her browser**: SHA-256, the Ed25519 signature, the Merkle proof. Choosing a
+file causes no network request at all. (Try it: open the browser's Network tab.)
+
+It's like testing a gold ring at home with your own kit, instead of asking the shop that sold it.
+
+### 15.2 The third verifier
+
+There are now three separate implementations: Java makes receipts, Python checks them, JavaScript checks them.
+They share no code. If one of them misread the standard, the others would disagree. The tests run the page's own
+script against receipts from the real Notary, and against forgeries.
+
+The script needs no libraries, so there's no supply chain to trust either. It's one file: you can save it, open
+it offline, or let somebody else host it.
+
+### 15.3 "Intact" is not "genuine"
+
+After choosing the file, the page says **"Intact, but who signed it?"** in amber, not in green. Why so careful?
+
+A receipt names its own signing key, and anyone can make a key. A forger's receipt would be perfectly intact. So
+green needs one more thing:
+
+- she types a key id she knows from elsewhere, or
+- she clicks **Compare with the company's log**.
+
+### 15.4 Every customer is a witness
+
+That button is the most important part. Chapter 14 ended with an insider who rebuilds the whole log with the real
+key, and only a head saved *outside* exposes it. Who keeps such heads? **Everyone with a receipt.** Each receipt
+has one inside.
+
+The button sends the server one number: the size of the log when she got her receipt. It gets back today's signed
+head and a consistency proof. Her browser then checks that proof against the root **in her own file**. If the log
+was rewritten, it can't fit:
+
+> **The company's log has been rewritten.** Keep this file: it's your evidence.
+
+The company's own audit says "all fine" at that same moment.
+
+### 15.5 A public page is a new door
+
+Everything so far needed a key. A public page needs its own protection:
+
+| Risk | What stops it |
+|---|---|
+| A receipt file with a hidden script inside (XSS) | everything is shown as plain text, never as HTML; and the content policy allows only the page's own script, identified by its hash |
+| Someone hammers the public endpoint | 30 requests a minute per address, then 429 |
+| The endpoint leaks something | it returns hashes, signatures and public keys; no ids, no certificates |
+| A forged receipt impresses people anyway | when a check fails, the page doesn't repeat what the receipt claims |
+
+About the **hash in the policy**: the server sends the browser the fingerprint of the one script it may run. An
+attacker's script has another fingerprint, so the browser refuses it. I tried it in Chrome: blocked.
+
+### 15.6 What stays open
+
+- The page itself comes from the company. A dishonest company could serve a page that always says "genuine".
+  That's why it can be saved or hosted elsewhere, and why the Python script exists. The page says so itself.
+- A receipt has no name in it, only a reference number. The company could send Priya *Rahul's* receipt. She has to
+  compare the reference with the one she was given.
+
+### Counter-questions
+
+<details><summary>1. Why not check the receipt on the server? It would be much less code.</summary>
+
+Then the company would be checking itself, and Priya would only see its opinion. In her browser, the maths runs
+on her side, on code she can read, save, or get from someone else.
+</details>
+
+<details><summary>2. All three offline checks pass. Why does the page not say "genuine"?</summary>
+
+They show that nothing was changed since signing. They don't show who signed. The key comes with the file, and
+anyone can create a key.
+</details>
+
+<details><summary>3. What exactly leaves her device when she clicks "Compare"?</summary>
+
+One number: how many entries the log had when she got the receipt. Not the file, not the reference.
+</details>
+
+<details><summary>4. Why does the browser use the root in her file, and not one sent by the server?</summary>
+
+A company that rewrote its log would send a matching new root too. Only the root it can't change any more, the
+one in her file, exposes the rewrite.
+</details>
+
+<details><summary>5. How can a customer catch something that the company's own audit misses?</summary>
+
+The audit compares the log with itself, and a complete rewrite agrees with itself. The customer compares it with
+the past.
+</details>
+
+<details><summary>6. What is a Content Security Policy with a script hash?</summary>
+
+A rule the server sends along: "run only the script with this fingerprint". Any injected script has a different
+one, so the browser won't run it.
+</details>
+
+<details><summary>7. The page shows text from a stranger's file. How is that safe?</summary>
+
+It's put on the page with textContent, so `<script>` stays the literal characters. The policy is a second lock in
+case somebody forgets that one day.
+</details>
+
+<details><summary>8. Why hide the content of a receipt that failed?</summary>
+
+People remember the big "100, FORGOTTEN" and forget the small warning next to it. If it can't be trusted, it
+shouldn't be shown.
+</details>
+
+<details><summary>9. Why did we write SHA-256 ourselves when browsers have it built in?</summary>
+
+The built-in one is only there on secure pages, and Ed25519 is missing in older browsers. For *checking* public
+data, own code is acceptable, and it's tested against Python. For signing or secret keys, never do this.
+</details>
+
+<details><summary>10. Is the seal drawing a security feature?</summary>
+
+No, it's a memory aid. It's drawn from the certificate's hash, so another certificate gives another pattern, but
+a similar-looking one could be found. The checks decide, not the picture.
+</details>

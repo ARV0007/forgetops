@@ -88,7 +88,8 @@ npx @modelcontextprotocol/inspector   # Transport: Streamable HTTP, URL http://l
 | 12 | The Adversary: attacks the company's AI before the key shred (probing, injection, multi-turn); leaks block, the repair needs four eyes; attack report per erasure | done |
 | 13 | Forget Score per erasure in a hashed certificate body (hard failures cap it, "not tested" scores zero) + membership inference: does the vector index still hold a vector of hers? | done |
 | 14 | Notary: Ed25519-signed certificates (key inside OpenBao) in a Merkle transparency log; receipts with inclusion proofs, consistency proofs, an audit, and an offline verifier in plain Python | done |
-| 15+ | See [docs/PLAN.md](docs/PLAN.md) | planned |
+| 15 | Public receipt checker at `/verify`: the customer's own browser checks the receipt, and comparing it with today's log exposes a rewritten history | done |
+| 16+ | See [docs/PLAN.md](docs/PLAN.md) | planned |
 
 ## Docs
 

@@ -37,6 +37,14 @@ public final class NotaryModel {
     }
 
     /**
+     * Day 15: what anyone may ask the log, without a key. For someone holding a receipt from when the log had
+     * {@code since} entries: the public keys, today's head, and the proof that the log still starts with theirs.
+     * proof is null when the log can't have been their log (it is smaller, or empty).
+     */
+    public record PublicLog(List<NotaryKey> keys, TreeHead head, long since, List<String> proof) {
+    }
+
+    /**
      * ok: no problems. Every entry, signature, head and root was recomputed from the stored rows.
      * warnings: signatures by a key the vault doesn't hold (any more). That is normal after a key change, and
      * also what a forger with a key of their own looks like: compare the key id with one saved elsewhere.

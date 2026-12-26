@@ -33,8 +33,9 @@ import static com.forgetops.security.Role.OPERATOR;
  *  - Stateless: no session, no cookie. So there is no ambient credential a malicious site could ride on,
  *    which is what CSRF needs; CSRF protection is therefore off, on purpose (and tested).
  *  - CORS stays closed: no Access-Control-Allow-Origin is ever sent, so browsers on other sites can't read
- *    responses. There is no browser front end yet; when there is, it gets an explicit origin allowlist.
- *  - Strict security headers on every response (the API returns JSON, never HTML).
+ *    responses. The one page (/verify, Day 15) comes from this same origin and needs no exception.
+ *  - Strict security headers on every response. /verify replaces the content policy with its own, which
+ *    allows exactly its own script and style, by hash (VerifyPageController).
  */
 @Configuration
 @EnableWebSecurity
@@ -85,12 +86,15 @@ public class SecurityConfig {
                                 Problems.write(res, 403, "Forbidden", "Your API key does not allow this action")))
                 .addFilterBefore(new RequestSizeFilter(props.maxBodyBytes()), SecurityContextHolderFilter.class)
                 .addFilterBefore(apiKeys, AnonymousAuthenticationFilter.class)
-                .addFilterAfter(new RateLimitFilter(limiter, props.expensivePerMinute(), props.defaultPerMinute()),
+                .addFilterAfter(new RateLimitFilter(limiter, props.expensivePerMinute(), props.defaultPerMinute(),
+                                props.publicPerMinute()),
                         AnonymousAuthenticationFilter.class)
                 .authorizeHttpRequests(a -> a
                         // Liveness for scripts and orchestrators; shows only UP/DOWN, never details.
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers("/error").permitAll()
+                        // Day 15: the receipt checker is for the public. Nothing personal: a page, public keys, hashes.
+                        .requestMatchers(HttpMethod.GET, RateLimitFilter.PUBLIC.toArray(String[]::new)).permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/info").hasAnyRole(OPERATOR.name(), ADMIN.name())
 
                         // The protected company's service account (its own API + the ForgetOps SDK boundary).

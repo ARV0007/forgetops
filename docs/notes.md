@@ -339,3 +339,20 @@ Audit against the 30 items of the "Vibe Coding Security Audit" guide; full repor
 - The consistency check must also verify the newer head's signature, or the company could later deny having shown it.
 - OpenBao runs in dev mode and forgets its keys on restart, so a restart means a new Notary key and an audit warning (persistent storage: Day 20).
 - Ed25519 signatures are deterministic: rebuilding the log with the same certificates in the same order gives the same root.
+
+## Day 15 (26 Dec 2026): Priya checks her own receipt
+
+**Built**
+- `/verify`: one self-contained HTML file (`src/main/resources/web/verify.html`), served by `VerifyPageController`. All checking in the browser: SHA-256/512, Ed25519 and Merkle proofs in plain JavaScript (BigInt), no libraries, no request while checking. Works as a saved file offline.
+- Verdicts: *genuine* (signer confirmed by a typed key id or the log comparison), *intact, but who signed it?*, and four red ones: unreadable, changed, signed by someone else, log rewritten. A failed receipt's claims are never shown.
+- `GET /api/v1/public/log?since=N` (no key): public keys, latest head, consistency proof from size N. `proof` is null when the log is smaller than the visitor's. The page checks it against the root in the visitor's own receipt.
+- Security: content policy with the SHA-256 of the page's one script and one style, plus Trusted Types; `connect-src 'self'`. Public routes are limited per address (30 a minute, `FORGETOPS_PUBLIC_CALLS_PER_MINUTE`). `RateLimitFilter.PUBLIC` is the single list of public routes.
+- `scripts/check_in_js.py` runs the page's own script in Node, or in macOS's built-in JavaScript (osascript), so tests need no browser.
+- Tests: 261 → 267. Workspace run with a real Chrome: drag and drop, wrong files, wrong key, injected script (blocked), 320 px width, saved copy offline, and the rewritten log.
+
+**Gotchas**
+- **"Intact" is not "genuine".** The first draft showed green after the offline checks. A forger with their own key would have got green too.
+- **Say what was measured.** The first draft said "every check came back clean" for a score of 98 with one doubtful answer. Now: "no check found it again", and the doubtful part is shown.
+- The certificate's details are written for engineers ("0 found her, 20 twins"). The page translates them, and the signed text is one click away.
+- Spring Security keeps a content policy that the controller set itself, so the page can have its own while every other answer keeps the strict default.
+- Behind a reverse proxy, all visitors share one address unless forwarded headers are configured.

@@ -5,6 +5,7 @@ import com.forgetops.notary.NotaryModel.Consistency;
 import com.forgetops.notary.NotaryModel.LogEntry;
 import com.forgetops.notary.NotaryModel.NotaryKey;
 import com.forgetops.notary.NotaryModel.NotarySummary;
+import com.forgetops.notary.NotaryModel.PublicLog;
 import com.forgetops.notary.NotaryModel.Receipt;
 import com.forgetops.notary.NotaryModel.TreeHead;
 import com.forgetops.notary.NotarySigner.Signed;
@@ -133,6 +134,18 @@ public class Notary {
         }
         return new Consistency(a, b, MerkleTree.consistencyProof((int) first, hashes(entries.subList(0, (int) second)))
                 .stream().map(MerkleTree::hex).toList(), keys().get(a.keyId()), keys().get(b.keyId()));
+    }
+
+    /** Day 15. Never an error for an impossible size: "your log is gone" is an answer the visitor must see. */
+    public PublicLog publicLog(long since) {
+        if (since < 1) {
+            throw new IllegalArgumentException("'since' must be at least 1");
+        }
+        TreeHead head = repo.latestHead().orElse(null);
+        List<LogEntry> entries = head == null ? List.of() : repo.entries().stream().limit(head.treeSize()).toList();
+        List<String> proof = since > entries.size() ? null : MerkleTree.consistencyProof((int) since, hashes(entries))
+                .stream().map(MerkleTree::hex).toList();
+        return new PublicLog(repo.keys(), head, since, proof);
     }
 
     /**
