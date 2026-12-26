@@ -376,3 +376,21 @@ Audit against the 30 items of the "Vibe Coding Security Audit" guide; full repor
 - Math.exp may differ in the last bit between machines; StrictMath.exp may not.
 - The outside look gave 0.3736 against 0.3588: real, but far too weak to block on.
 - Staff-written examples ship as a file, not as rows, so nobody searches them for customers.
+
+## Day 17 (26 Dec 2026): lineage events
+
+**Built**
+- A second company system, the returns desk (`ReturnsDesk`): row + `company_outbox` entry in one transaction. `OutboxRelay` sends (acks=all, one relay at a time by advisory lock), waits for Kafka's confirmation, then marks as sent.
+- `events` package. `LineageEvent` (ids only, versioned, strict parsing), `LineageConsumer` (database first, then the offset; goes back to a message it couldn't store), `LineageInbox` (event id + effect in one transaction), dead letters without content, `LineageCatchUp` + step `CATCH_UP_EVENTS` (order 1).
+- API: `POST/DELETE /company/returns`, `GET /lineage/events` (applied, late, dead letters, waiting, lag), `GET /lineage/events/dead-letters`, `POST .../{id}/resolve` (admin).
+- Redpanda v26.1.14 in docker-compose (127.0.0.1:19292). Topic `forgetops.lineage.v1`, 3 partitions, 7 days.
+- V12. Step 52 `DELETE_RETURNS`. Production needs SASL_SSL.
+- Chaos: `FORGETOPS_CHAOS_RELAY_CRASH=true` (sent, but not marked as sent, once).
+- Tests: 277 → 289. Workspace run with a mock Kafka broker (librdkafka's) and the real Java client: broker down, `kill -9`, duplicate, junk, erasure with a copy in the post, late copy.
+
+**Gotchas**
+- **Asynchronous lineage opens a hole in the erasure itself.** A copy announced but not yet read would survive. Hence catch up first, and stop if that's impossible.
+- **Kafka can't forget one person**, so nothing personal goes in.
+- The planning activity can wait for a dead Kafka longer than Temporal's heartbeat timeout, so it has to send heartbeats.
+- kafka-clients is pinned to 3.9.1; the 4.x line changed the test helpers.
+- Only the returns desk uses events. The older demo systems still call directly.

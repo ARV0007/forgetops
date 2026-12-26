@@ -69,6 +69,14 @@
             <version>${temporal.version}</version>
         </dependency>
 
+        <!-- Day 17: lineage events. The plain client, on the 3.9 line this code was
+             tested with (3.9.0 and older have CVE-2025-27817); moving to 4.x needs changes in the tests -->
+        <dependency>
+            <groupId>org.apache.kafka</groupId>
+            <artifactId>kafka-clients</artifactId>
+            <version>3.9.1</version>
+        </dependency>
+
         <!-- Tests: JUnit 5, AssertJ, Mockito, MockMvc -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

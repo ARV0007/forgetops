@@ -118,6 +118,7 @@ public final class Fakes {
             add("forgetops.evidence", "database", ErasureMethod.CRYPTO_SHRED);
             add("billing.invoices", "database", ErasureMethod.DELETE);
             add("marketing.audience", "database", ErasureMethod.DELETE);
+            add("returns.requests", "database", ErasureMethod.DELETE);
             add("ml.training_set", "database", ErasureMethod.DELETE);
             add("ml.intent_model", "ml-model", ErasureMethod.RETRAIN);
         }

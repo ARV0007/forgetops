@@ -172,7 +172,8 @@ class CounselSagaTest {
         worker.registerActivitiesImplementations(new ErasureActivitiesImpl(planner, null, new com.forgetops.score.ForgetScoreService(
                 new com.forgetops.testsupport.Fakes.FakeAttackRepository(), lineage, certificates),
                 new com.forgetops.notary.Notary(new com.forgetops.notary.InMemoryNotarySigner(),
-                        new com.forgetops.testsupport.Fakes.FakeNotaryRepository(), certificates), erasers, ""));
+                        new com.forgetops.testsupport.Fakes.FakeNotaryRepository(), certificates),
+                com.forgetops.events.LineageCatchUp.off(), erasers, ""));
         env.start();
         client = env.getWorkflowClient();
     }

@@ -452,6 +452,28 @@ flowchart LR
   rows that exist today, so any change to the training set (deletion or redaction) is noticed.
 - Old checkpoints are overwritten: a checkpoint is a copy of what it learned.
 
+## Lineage events (Day 17)
+
+```mermaid
+sequenceDiagram
+    participant D as Returns desk (own DB)
+    participant R as Outbox relay
+    participant K as Kafka (Redpanda)
+    participant I as ForgetOps inbox
+    D->>D: one transaction: row + outbox entry
+    R->>K: send (ids only, key = person)
+    K-->>R: confirmed
+    R->>D: mark as sent
+    Note over R,D: a crash here = sent again
+    K->>I: deliver (at least once)
+    I->>I: one transaction: event id + passport
+    Note over I: id already there = duplicate, ignored
+    I->>K: commit the position
+```
+
+- An erasure starts with CATCH_UP_EVENTS: the company flushes its outbox, ForgetOps reads up to the current end of
+  the log, and no unexplained message may be about her. Otherwise it stops before anything is erased.
+
 ## The demo company's data flow (one customer message)
 
 ```mermaid
@@ -522,6 +544,11 @@ taken from the key, and a body naming someone else is refused (403).
 | POST | /api/v1/company/model/train | demo company: copy new messages (not from opted-out customers) and update the model | 16 |
 | POST | /api/v1/company/model/classify | demo company: sort one message | 16 |
 | GET | /api/v1/company/model | demo company: rows, and per shard its hashes and whether it matches today's rows | 16 |
+| POST | /api/v1/company/returns | demo company: open a return (announced through the outbox) | 17 |
+| DELETE | /api/v1/company/returns/{id} | demo company: close a return | 17 |
+| GET | /api/v1/lineage/events | applied, late, dead letters, waiting to be sent, lag | 17 |
+| GET | /api/v1/lineage/events/dead-letters | messages nobody could apply (no content) | 17 |
+| POST | /api/v1/lineage/events/dead-letters/{id}/resolve | an admin looked at it | 17 |
 | GET | /verify | the public receipt checker (no key; limited per address) | 15 |
 | GET | /api/v1/public/log?since= | public keys, latest head, proof that the log still starts with its first `since` entries (no key) | 15 |
 | GET | /api/v1/log/head | the latest signed head: size, root, time, signature | 14 |
@@ -572,6 +599,7 @@ One physical summary, two passports. Each points only at its own person's parent
 - `erasure_certificate` (Day 13; V10 adds `key_id`): one per erasure run. May change once, to get its signature.
 - `notary_key`, `notary_log`, `notary_head` (Day 14, V10): public keys, log lines, signed heads. Append-only.
 - `company_training_example`, `company_training_optout`, `company_model_checkpoint` (Day 16, V11): the demo company's training rows, opted-out fingerprints, and every shard's checkpoints with the hash of the rows they learned from.
+- `company_return_request`, `company_outbox`, `lineage_inbox`, `lineage_dead_letter` (Day 17, V12): the returns desk and its announcements; applied event ids; messages put aside.
 - `data_passport`: one row per (person, copy).
   - Unique on (subject, store, locator).
   - Indexed on (store, locator) for reverse lookup.
@@ -657,6 +685,9 @@ One physical summary, two passports. Each points only at its own person's parent
 | Certificates are signed *and* logged (Day 14) | A signature stops outsiders; the log stops the signer from issuing two versions or denying one |
 | Standard Merkle hashing (RFC 9162), not our own (Day 14) | Published test values, known proofs, and any other verifier can check us |
 | The offline verifier is separate code in another language (Day 14) | A bug shared by maker and checker would stay invisible |
+| Outbox + inbox instead of "exactly-once" Kafka transactions (Day 17) | Those only cover Kafka itself, not the two databases at its ends |
+| Ids only in events (Day 17) | An append-only log can't erase one person |
+| An erasure stops when Kafka is down (Day 17) | "We couldn't look" must never read as "nothing there" |
 | SISA instead of approximate unlearning (Day 16) | The result can be compared with a training from scratch, bit for bit; "almost forgotten" can't be certified |
 | Weights for exclusive words decide, not the twins' statistics (Day 16) | One message gives weak statistics; a weight only she can have caused is proof |
 | ai-training is its own purpose (Day 16) | A customer can stay a customer without feeding the AI |
@@ -693,6 +724,9 @@ One physical summary, two passports. Each points only at its own person's parent
 - The Forget Score's weights are a judgement, and it covers what was measured: the registered stores, the plugged-in AI features, the vector index. It is evidence, not a legal finding (Day 13).
 - The log can't stop an insider who holds both the database and the signing key; it only makes the rewrite visible to someone who kept an older head. Receipt holders can now check that themselves (Day 15), but nobody outside collects heads automatically.
 - OpenBao runs in dev mode: a restart loses the signing key. Old receipts stay valid (public keys are kept), but the audit warns about the change (Day 14; persistent storage is Day 20).
+- Only the returns desk announces its copies through events; the older demo systems call ForgetOps directly (Day 17).
+- On the laptop Kafka has no login, so any local program could send lineage events (Day 17).
+- A copy announced after a plan was approved, in a store the plan did not cover, is reported as a gap and needs a new erasure (Day 17).
 - SISA only works for models planned that way. It does not make a third-party or large language model forget (Day 16).
 - While a hold freezes her training rows, the model keeps learning from them (Day 16).
 - The checker page is served by the company it checks. Use a saved copy, one hosted elsewhere, or `verify_receipt.py` for real independence (Day 15).

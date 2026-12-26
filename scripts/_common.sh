@@ -101,6 +101,12 @@ start_services() {
   curl -sf http://localhost:6343/readyz >/dev/null || bad "Qdrant did not become ready on 6343"
   ok "Qdrant ready on 6343"
   wait_for_temporal
+  [ -z "$(docker compose config --services | grep redpanda)" ] || wait_for_kafka
+}
+wait_for_kafka() {
+  for i in $(seq 1 60); do docker compose exec -T redpanda rpk cluster info -X brokers=redpanda:9092 >/dev/null 2>&1 && break; sleep 2; done
+  docker compose exec -T redpanda rpk cluster info -X brokers=redpanda:9092 >/dev/null 2>&1 || bad "Redpanda (Kafka) did not become ready on 19292"
+  ok "Redpanda (Kafka) ready on 19292"
 }
 
 temporal_ready() {

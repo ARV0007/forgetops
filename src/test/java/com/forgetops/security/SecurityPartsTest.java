@@ -136,12 +136,15 @@ class SecurityPartsTest {
                 .withProperty("forgetops.saga.crash-after-step", "SHRED_KEY")
                 .withProperty("forgetops.chaos.ghost-vector", "true")
                 .withProperty("forgetops.chaos.stale-model", "true")
+                .withProperty("forgetops.chaos.relay-crash", "true")
+                .withProperty("forgetops.events.enabled", "true")
+                .withProperty("forgetops.events.security-protocol", "PLAINTEXT")
                 .withProperty("forgetops.chaos.lying-eraser", "agent.memory");      // Day 12
         dev.setActiveProfiles("prod");
 
         List<String> problems = ProductionSafetyCheck.problems(dev);
 
-        assertThat(problems).hasSize(9).anyMatch(p -> p.contains("FORGETOPS_CHAOS_STALE_MODEL")).anyMatch(p -> p.contains("FORGETOPS_CHAOS_GHOST_VECTOR")).anyMatch(p -> p.contains("FORGETOPS_CHAOS_LYING_ERASER"));
+        assertThat(problems).hasSize(11).anyMatch(p -> p.contains("SASL_SSL")).anyMatch(p -> p.contains("FORGETOPS_CHAOS_STALE_MODEL")).anyMatch(p -> p.contains("FORGETOPS_CHAOS_GHOST_VECTOR")).anyMatch(p -> p.contains("FORGETOPS_CHAOS_LYING_ERASER"));
         assertThat(String.join("\n", problems)).doesNotContain(ProductionSafetyCheck.DEV_BAO_TOKEN,
                 ProductionSafetyCheck.DEV_PEPPER, "=forgetops");
         assertThatThrownBy(() -> new ProductionSafetyCheck(dev).check()).hasMessageContaining("Refusing to start");

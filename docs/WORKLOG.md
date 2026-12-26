@@ -150,3 +150,10 @@
 - Proof: a model trained from scratch without her has the same weights, bit for bit.
 - Tests: 267 → 277. Verify script: scripts/day16-verify.command.
 - Next: Day 17, lineage events through Kafka/Redpanda with the outbox pattern.
+
+## 2026-12-26 (Day 17)
+- Lineage events through Kafka (Redpanda): transactional outbox at the sender, inbox at the receiver, so a copy is announced at least once and recorded exactly once.
+- Erasures now wait for copies that are still "in the post", and stop if Kafka is down or a message can't be explained.
+- Dead letters without content, resolved by name; copies made after an erasure are marked as late.
+- Tests: 277 → 289. Verify script: scripts/day17-verify.command (stops Kafka and kills the app on purpose).
+- Next: Day 18, OpenTelemetry traces with redacted prompts.

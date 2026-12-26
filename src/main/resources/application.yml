@@ -118,3 +118,15 @@ forgetops:
     ghost-vector: ${FORGETOPS_CHAOS_GHOST_VECTOR:false}
     # Day 16 chaos testing only: the first unlearning step says "done" and leaves the model's weights alone.
     stale-model: ${FORGETOPS_CHAOS_STALE_MODEL:false}
+    # Day 17 chaos testing only: the outbox relay fails once after sending, before marking the messages as sent.
+    relay-crash: ${FORGETOPS_CHAOS_RELAY_CRASH:false}
+
+  # Day 17: lineage events through Kafka (Redpanda in docker-compose).
+  events:
+    enabled: ${FORGETOPS_EVENTS:true}
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:19292}
+    topic: forgetops.lineage.v1
+    group: forgetops-lineage
+    security-protocol: ${FORGETOPS_KAFKA_SECURITY:PLAINTEXT}   # SASL_SSL in production (checked at startup)
+    sasl-mechanism: ${FORGETOPS_KAFKA_SASL_MECHANISM:SCRAM-SHA-256}
+    sasl-jaas-config: ${FORGETOPS_KAFKA_JAAS:}

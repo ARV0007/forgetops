@@ -12,6 +12,7 @@ import com.forgetops.saga.ErasureModel.RetentionCheck;
 import com.forgetops.saga.ErasureModel.StepResult;
 import com.forgetops.saga.ErasureModel.StepScope;
 import com.forgetops.saga.ErasureModel.VerifyResult;
+import com.forgetops.events.LineageCatchUp;
 import com.forgetops.notary.Notary;
 import com.forgetops.notary.NotaryModel.NotarySummary;
 import com.forgetops.score.ForgetScoreService;
@@ -58,18 +59,20 @@ public class ErasureActivitiesImpl implements ErasureActivities {
     private final Adversary adversary;
     private final ForgetScoreService scores;
     private final Notary notary;
+    private final LineageCatchUp catchUp;
     private final Map<String, StoreEraser> erasers;
     private final String crashAfterStep;
     private final ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor();
 
     public ErasureActivitiesImpl(ErasurePlanner planner, Adversary adversary, ForgetScoreService scores,
-                                 Notary notary,
+                                 Notary notary, LineageCatchUp catchUp,
                                  List<StoreEraser> erasers,
                                  @Value("${forgetops.saga.crash-after-step:}") String crashAfterStep) {
         this.planner = planner;
         this.adversary = adversary;
         this.scores = scores;
         this.notary = notary;
+        this.catchUp = catchUp;
         this.erasers = erasers.stream().collect(Collectors.toMap(StoreEraser::step, Function.identity()));
         this.crashAfterStep = crashAfterStep == null ? "" : crashAfterStep.trim();
         if (!this.crashAfterStep.isEmpty()) {
@@ -80,6 +83,18 @@ public class ErasureActivitiesImpl implements ErasureActivities {
 
     @Override
     public ErasurePlan plan(UUID subjectId, RequestKind kind, List<String> purposes) {
+        try {
+            // Day 17: plan with every announced copy. If that's impossible right now, still show a plan: nothing is
+            // erased before CATCH_UP_EVENTS, and that step doesn't let go.
+            if (catchUp.enabled()) {
+                waitWithHeartbeats(Activity.getExecutionContext(), workers.submit(() -> {
+                    catchUp.await(Duration.ofSeconds(8));
+                    return true;
+                }), "CATCH_UP");
+            }
+        } catch (RuntimeException e) {
+            log.warn("Planning for {} without knowing if every announced copy has arrived: {}", subjectId, e.getMessage());
+        }
         try {
             return planner.plan(subjectId, kind == null ? RequestKind.ERASE_ALL : kind, purposes == null ? List.of() : purposes);
         } catch (SubjectExceptions.NotFound | IllegalArgumentException e) {

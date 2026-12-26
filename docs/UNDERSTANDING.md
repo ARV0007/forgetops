@@ -3278,3 +3278,134 @@ It's a copy of what it learned from her. Keeping it "just in case" would be keep
 The opt-out list. The run checks each author's fingerprint before copying. Without that, his withdrawal would
 last until midnight.
 </details>
+
+## Chapter 17: News that always arrives (Day 17)
+
+Until now every company system **called** ForgetOps directly: "I just stored a copy of Priya's message." In a
+real company there are dozens of systems, in many languages, and ForgetOps isn't always up. They need something
+like a post office. That's **Kafka** (we run **Redpanda**, which speaks the same language but is smaller).
+
+Our new example is the **returns desk**. It stores a pick-up address and never calls ForgetOps.
+
+### 17.1 The gap between two writes
+
+The obvious code has a hole:
+
+```
+1. save the return request in the database
+      <- the power goes out here
+2. tell Kafka about it
+```
+
+Now a copy of Priya's address exists that ForgetOps has never heard of. Nobody will ever erase it. Swapping the
+two lines is no better: then ForgetOps knows a copy that doesn't exist.
+
+### 17.2 The outbox: write the letter and the row together
+
+A database can do several writes as **all or nothing** (a transaction). So the desk writes both into its own
+database at once: the row, and a letter in a table called `company_outbox`. Either both are there or neither.
+
+A small background worker, the **relay**, carries letters from the outbox to Kafka. If Kafka is down, letters wait.
+If the app dies, they're still in the table after the restart. The verify script does both: it stops Kafka *and*
+kills the app with `kill -9`. The letter arrives.
+
+### 17.3 Twice in the post, once in effect
+
+The relay sends a letter, then marks it as sent. If it dies in between, it doesn't know the letter is gone, and
+sends it again. That's fine: **better twice than never.**
+
+The receiver sorts it out. Each letter has a unique number. ForgetOps writes that number into `lineage_inbox` in
+the same transaction as the passport. When the number is already there, it does nothing.
+
+> Exactly-once **delivery** doesn't exist. Exactly-once **effect** does: deliver at least once, and recognise
+> repeats.
+
+Order matters too: first the database, then tell Kafka "I've read this". The other way round, a crash would lose it.
+
+### 17.4 No personal data in Kafka
+
+Kafka is a log you can only add to. You can't delete one person's messages from the middle. If Priya's phone
+number were in there, *we* would have built a place she can't be erased from. So letters contain only ids: which
+person (a random number), which store, which row.
+
+### 17.5 Junk mail
+
+Someone sends "hello". It can never be processed. Retrying forever would block every letter behind it, so it goes
+into a **dead letter** list: where it was and why it failed, but not its content. A person looks at it.
+
+### 17.6 The new problem: erasing while a letter is in the post
+
+With direct calls, ForgetOps knew every copy instantly. Now there's a delay. Suppose Priya asks to be forgotten
+while a letter "new copy of Priya!" is still on its way. The erasure would finish, and that copy would survive.
+
+So there's a new first step, `CATCH_UP_EVENTS`:
+
+1. The company sends everything that's still in its outbox.
+2. ForgetOps notes where the end of the log is right now, and waits until it has read that far.
+3. No dead letters that could be about her are left unexplained.
+
+If any of that fails, the erasure **stops** before touching anything. Not knowing is not the same as "nothing there".
+
+And if a copy is made *after* she was forgotten (she comes back and returns something), ForgetOps records it, marks
+it as **late**, and logs it loudly. It needs a new erasure.
+
+### Counter-questions
+
+<details><summary>1. Why not simply save the row and then send to Kafka?</summary>
+
+A crash between the two leaves a copy nobody announced. They're two systems, so there is no shared transaction.
+</details>
+
+<details><summary>2. How does the outbox fix that?</summary>
+
+It turns two writes to two systems into two writes to one database, which can do both or neither. Sending becomes a
+separate job that can be repeated until it works.
+</details>
+
+<details><summary>3. Kafka has an "idempotent producer". Why do we need our own check for duplicates?</summary>
+
+Kafka's feature removes duplicates from its own network retries within one session. When our relay crashes and
+starts again, Kafka sees a brand-new message. Only the event's own id shows it's the same.
+</details>
+
+<details><summary>4. Why must the inbox entry and the passport be in one transaction?</summary>
+
+If only the inbox entry were saved, the next delivery would look like a duplicate, and the passport would be
+missing forever.
+</details>
+
+<details><summary>5. Why commit the Kafka position after the database, not before?</summary>
+
+If you commit first and crash, Kafka thinks the message is done and never sends it again. After: it comes twice, and
+twice is harmless.
+</details>
+
+<details><summary>6. Why is the message key the person's id?</summary>
+
+Kafka keeps order only within a partition, and the same key always lands in the same partition. So "deleted" can't
+overtake "created" for the same person.
+</details>
+
+<details><summary>7. Why does an unexplained junk message stop Priya's erasure?</summary>
+
+It could have been the announcement of a copy of hers. Someone checks it and signs off by name. That's slower, but
+the certificate then rests on something.
+</details>
+
+<details><summary>8. Why not just look into the company's outbox table instead of asking it to send?</summary>
+
+Here it's the same database, but in reality it's another team's. Systems should talk through agreed messages, not
+through each other's tables.
+</details>
+
+<details><summary>9. Does Kafka hold her data after the erasure?</summary>
+
+It holds a random id that says "this id had a copy in this store", for 7 days. No name, no address, no customer
+number.
+</details>
+
+<details><summary>10. Would you always use Kafka for this?</summary>
+
+No. For one small app a direct call is simpler, and the rest of our demo shop still does that. Events pay off when
+many teams must announce copies without waiting for ForgetOps.
+</details>

@@ -22,6 +22,7 @@ import java.util.Set;
  *  44 RESTRICT_MARKETING    Day 10: stop all campaigns to her now, even if a hold freezes the deletion
  *  45 DELETE_MARKETING      Day 10: campaign contacts (suppressed first, so she is never re-added)
  *  50 ERASE_CHAT            her own messages go here, after everyone else used them as needles
+ *  52 DELETE_RETURNS       Day 17: return requests with her pick-up address
  *  55 DELETE_INVOICES       Day 10: usually RETAINED by Counsel; runs when the retention timer ends
  *  56 DELETE_TRAINING_ROWS  Day 16: her messages in the training set (and opt her out of later runs)
  *  57 UNLEARN_MODEL        Day 16 (unlearn package): retrain only her shard, without her
@@ -63,6 +64,7 @@ public class SurgeonConfig {
     public static final String DELETE_MARKETING = "DELETE_MARKETING";
     public static final String DELETE_INVOICES = "DELETE_INVOICES";
     public static final String DELETE_TRAINING_ROWS = "DELETE_TRAINING_ROWS";
+    public static final String DELETE_RETURNS = "DELETE_RETURNS";
 
     /**
      * Stores where a copy shared with other people is only REDACTED, never deleted. The Cartographer
@@ -125,6 +127,13 @@ public class SurgeonConfig {
         return new SurgeonEraser(DELETE_INVOICES, 55,
                 "Delete her invoices (only once no law requires keeping them)",
                 Surgery.DELETE_ALL, armed(connector(connectors, "billing.invoices")), lineage, needles);
+    }
+
+    @Bean
+    public StoreEraser deleteReturns(List<CopyConnector> connectors, LineageService lineage, NeedleFinder needles) {
+        return new SurgeonEraser(DELETE_RETURNS, 52,
+                "Delete her return requests; cut her details out of other customers' requests",
+                Surgery.DELETE_OR_REDACT, armed(connector(connectors, "returns.requests")), lineage, needles);
     }
 
     @Bean

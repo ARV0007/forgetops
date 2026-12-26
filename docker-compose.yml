@@ -3,6 +3,7 @@
 #   OpenBao  8210
 #   Qdrant   6343/6344 (TriRAG uses 6333/6334)
 #   Temporal 7235 (gRPC) / 8235 (web UI)
+#   Redpanda 19292 (Kafka protocol)
 #
 # Security (Day S):
 #  - Every port is published on 127.0.0.1 only. "5435:5432" would publish on ALL interfaces: on shared
@@ -59,6 +60,23 @@ services:
       - "127.0.0.1:7235:7233"
       - "127.0.0.1:8235:8233"
 
+  # Day 17: lineage events. Redpanda speaks the Kafka protocol but is one small program (no JVM, no ZooKeeper).
+  redpanda:
+    image: redpandadata/redpanda:v26.1.14
+    command:
+      - redpanda
+      - start
+      - --mode=dev-container
+      - --smp=1
+      - --memory=512M
+      - --kafka-addr=internal://0.0.0.0:9092,external://0.0.0.0:19292
+      - --advertise-kafka-addr=internal://redpanda:9092,external://localhost:19292
+    ports:
+      - "127.0.0.1:19292:19292"
+    volumes:
+      - redpanda:/var/lib/redpanda/data
+
 volumes:
+  redpanda:
   pgdata:
   qdrant:

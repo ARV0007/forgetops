@@ -396,3 +396,17 @@ name, so its owner must compare the number. The per-address limit needs forwarde
 
 **Open:** hashed words can be guessed and checked by someone who has the weights. While a legal hold freezes her
 training rows, the model keeps learning from them until the hold ends.
+
+## 14. Day 17 addendum: lineage events
+
+| Item | What could go wrong | What stops it | Test |
+|------|---------------------|---------------|------|
+| 13 Data exposure | Personal data in a log that can't delete it | Events carry random ids, a store and a row id only; 7 days retention | LineageEventsTest `announcementsHoldIdsOnly...`, day17-verify step 6 |
+| 17 Integrity | A copy is made but never announced, or a crash loses the news | Row and announcement in one transaction; resent until confirmed | day17-verify step 7 |
+| 17 | An erasure finishes without knowing a copy | CATCH_UP_EVENTS stops it | day17-verify steps 9 and 10 |
+| 10 Input validation | Junk or hostile messages | Strict parsing and size limit; put aside without content, shown as counts and positions | LineageEventsTest `messagesThatCanNeverWork...` |
+| 1 Access control | Anyone resolves dead letters | Admins only, by name | AccessControlTest rows, day17-verify step 10 |
+| 12/30 | Unencrypted, open Kafka in production | The prod guard demands SASL_SSL | SecurityPartsTest |
+
+**Open:** on the laptop Kafka has no login, so any local program can send events. It could invent passports or mark
+copies as deleted. In production, only the company's own accounts may write to the topic (broker ACLs, Day 21/22).
