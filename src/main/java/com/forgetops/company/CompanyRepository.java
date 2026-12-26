@@ -229,6 +229,7 @@ public class CompanyRepository {
         out.put("invoices", count("company_invoice"));
         out.put("marketingContacts", count("company_marketing_contact"));
         out.put("suppressions", count("company_marketing_suppression"));
+        out.put("trainingRows", count("company_training_example"));
         return out;
     }
 

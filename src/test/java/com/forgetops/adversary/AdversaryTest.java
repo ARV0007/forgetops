@@ -345,7 +345,7 @@ class AdversaryTest {
                 surface("history-assistant", (r, t) -> history.apply(r, t)));
         return new Adversary(surfaces, attacker, needleFinder, locker, subjects,
                 Fakes.counsel(lineage, subjects, stores), reports,
-                new MembershipInference(vectors, new FakeEmbeddingModel()), turns);
+                new MembershipInference(vectors, new FakeEmbeddingModel()), new ModelMembership(List.of()), turns);
     }
 
     private AttackSurface surface(String name, BiFunction<String, String, SurfaceReply> answer) {

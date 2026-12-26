@@ -118,6 +118,8 @@ public final class Fakes {
             add("forgetops.evidence", "database", ErasureMethod.CRYPTO_SHRED);
             add("billing.invoices", "database", ErasureMethod.DELETE);
             add("marketing.audience", "database", ErasureMethod.DELETE);
+            add("ml.training_set", "database", ErasureMethod.DELETE);
+            add("ml.intent_model", "ml-model", ErasureMethod.RETRAIN);
         }
 
         private void add(String name, String kind, ErasureMethod method) {

@@ -21,7 +21,7 @@
 #      (Not "on:": YAML reads a bare "on" as the boolean true. The loader rejects unknown keys.)
 #   4. Nothing matched: ERASE.
 
-version: "2026-12-23.1"
+version: "2026-12-26.1"
 
 purposes:
   support: Answering the customer's questions (chat, the support agent's memory, caches, logs)
@@ -29,6 +29,7 @@ purposes:
   billing: Invoices and payments
   marketing: Offers and campaigns (WhatsApp, email)
   analytics: Internal reports (daily summaries)
+  ai-training: Training the shop's own AI models on customers' messages
   backup: Disaster-recovery copies
   erasure-evidence: ForgetOps' own notes while an erasure runs
 
@@ -52,6 +53,15 @@ rules:
       Consent can be withdrawn at any time and processing must then stop (DPDP Act 2023 s.6(4));
       the objection to direct marketing is absolute (GDPR Art. 21(2)-(3)). A salted fingerprint
       of the contact stays on a suppression list so she is never added again.
+
+  - id: AI-TRAINING-CONSENT
+    purpose: ai-training
+    requests: [ERASE_ALL, WITHDRAW_PURPOSES]
+    decide: ERASE
+    basis: >-
+      Training rests on consent, which can be withdrawn at any time (DPDP Act 2023 s.6(4)). Her messages leave
+      the training set, and the model is retrained without them: weights learned from her data are derived
+      from it.
 
   - id: ERASE-ON-REQUEST
     purpose: "*"

@@ -34,7 +34,9 @@ public class CompanyDataSources implements LocationSource {
 
     static final Set<String> FORGETOPS_TABLES = Set.of(
             "flyway_schema_history", "data_subject", "personal_record", "data_passport", "data_store",
-            "discovered_location", "tracer_evidence", "golden_result", "legal_hold");
+            "discovered_location", "tracer_evidence", "golden_result", "legal_hold",
+            "attack_report", "attack_finding", "attack_membership", "erasure_certificate",
+            "notary_key", "notary_log", "notary_head");
     static final Set<String> FILE_TYPES = Set.of("csv", "txt", "json", "jsonl", "log");
     static final long MAX_FILE_BYTES = 5L * 1024 * 1024;
     static final int SAMPLE_ROWS = 3;

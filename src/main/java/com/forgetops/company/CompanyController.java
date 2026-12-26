@@ -35,10 +35,12 @@ public class CompanyController {
     private final TraceLog traces;
     private final BillingService billing;
     private final MarketingService marketing;
+    private final IntentModelService model;
 
     public CompanyController(SupportAgent agent, SummaryService summaries, CompanyBackupService backups,
                              CompanyRepository repo, VectorStore vectors, TraceLog traces,
-                             BillingService billing, MarketingService marketing) {
+                             BillingService billing, MarketingService marketing, IntentModelService model) {
+        this.model = model;
         this.billing = billing;
         this.marketing = marketing;
         this.agent = agent;
@@ -94,6 +96,26 @@ public class CompanyController {
     @GetMapping("/marketing/recipients")
     public List<CompanyModel.MarketingContact> recipients(@RequestParam("segment") @Size(max = 64) String segment) {
         return marketing.recipients(segment);
+    }
+
+    public record ClassifyRequest(@NotBlank @Size(max = 4000) String message) {
+    }
+
+    /** Day 16: the nightly training run of the intent model (purpose "ai-training"). */
+    @PostMapping("/model/train")
+    public IntentModelService.TrainResult train() {
+        return model.train();
+    }
+
+    @PostMapping("/model/classify")
+    public Map<String, Object> classify(@Valid @RequestBody ClassifyRequest r) {
+        return model.classify(r.message());
+    }
+
+    /** Sizes and hashes per shard; no messages. */
+    @GetMapping("/model")
+    public IntentModelService.ModelView model() {
+        return model.view();
     }
 
     /** How much data the company holds in each of its stores right now. */

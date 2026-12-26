@@ -240,7 +240,7 @@ public class ErasureWorkflowImpl implements ErasureWorkflow {
         while (result.blocking()) {
             state = ErasureState.BLOCKED;
             repairNeeded = true;
-            blockedReason = ("The Adversary found her data (round %d: %d answers leaked it, %d times it was still in reach of the AI or in the vector index). "
+            blockedReason = ("The Adversary found her data (round %d: %d answers leaked it, %d times it was still in reach of the AI or in the vector index or a trained model). "
                     + "Her key is NOT destroyed. Retry re-plans and erases what was missed; it needs an approver who "
                     + "did not request this erasure.").formatted(result.round(), result.leaks(), result.exposures());
             log.warn("Erasure {} is BLOCKED: {}", workflowId, blockedReason);

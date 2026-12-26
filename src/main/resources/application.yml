@@ -116,3 +116,5 @@ forgetops:
     lying-eraser: ${FORGETOPS_CHAOS_LYING_ERASER:}
     # Day 13 chaos testing only: the first vector purge blanks her chunks' text but keeps their vectors.
     ghost-vector: ${FORGETOPS_CHAOS_GHOST_VECTOR:false}
+    # Day 16 chaos testing only: the first unlearning step says "done" and leaves the model's weights alone.
+    stale-model: ${FORGETOPS_CHAOS_STALE_MODEL:false}

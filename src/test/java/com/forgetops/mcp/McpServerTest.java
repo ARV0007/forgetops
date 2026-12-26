@@ -99,7 +99,7 @@ class McpServerTest {
             }
         }), new ScriptedModel(), new NeedleFinder(subjects, lineage, List.of()), locker, subjects, counsel,
                 attackReports, new com.forgetops.adversary.MembershipInference(new com.forgetops.testsupport.AiFakes.InMemoryVectorStore(),
-                        new com.forgetops.testsupport.AiFakes.FakeEmbeddingModel()), 1);
+                        new com.forgetops.testsupport.AiFakes.FakeEmbeddingModel()), new com.forgetops.adversary.ModelMembership(List.of()), 1);
         tools = new McpTools(subjects, lineage, stores, counsel, holds, noErasureYet, advisor, adversary,
                 new RateLimiter(Clock.systemUTC()), security);
         server = new McpServer(tools);
@@ -248,7 +248,7 @@ class McpServerTest {
 
         Map<String, Object> read = result(modern("resources/read", Map.of("uri", "forgetops://rulebook"), "forgetops://rulebook"));
         Map<String, Object> contents = map(list(read.get("contents")).getFirst());
-        assertThat((String) contents.get("text")).contains("2026-12-23.1").contains("[DPDP-6-6]");
+        assertThat((String) contents.get("text")).contains("2026-12-26.1").contains("[DPDP-6-6]");
         assertThat(read.get("cacheScope")).isEqualTo("private");
 
         McpServer.Reply missing = modern("resources/read", Map.of("uri", "forgetops://secrets"), "forgetops://secrets");

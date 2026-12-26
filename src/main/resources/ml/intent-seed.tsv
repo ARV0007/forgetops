@@ -1,0 +1,49 @@
+# Day 16: training examples written by the shop's staff. No customer's words, no personal data.
+seed-001	REFUND	When will my refund arrive
+seed-002	REFUND	I returned the shirt but the refund is missing
+seed-003	REFUND	Please refund my money
+seed-004	REFUND	My refund has not reached my account
+seed-005	REFUND	How long do refunds take
+seed-006	REFUND	The refund amount is wrong
+seed-007	REFUND	I cancelled the order and want my money back
+seed-008	REFUND	Refund still pending after ten days
+seed-009	REFUND	You refunded less than I paid
+seed-010	REFUND	Can I get the refund to another card
+seed-011	REFUND	I was charged twice, please refund one payment
+seed-012	REFUND	No refund for my returned jeans yet
+seed-013	SIZE	The size is wrong, can I exchange it
+seed-014	SIZE	This shirt is too small for me
+seed-015	SIZE	The trousers are too big
+seed-016	SIZE	I ordered medium but received large
+seed-017	SIZE	Can I exchange the size
+seed-018	SIZE	The size chart is confusing
+seed-019	SIZE	I need a larger size
+seed-020	SIZE	The dress does not fit
+seed-021	SIZE	Wrong size delivered, please exchange
+seed-022	SIZE	Is a size exchange free
+seed-023	SIZE	The shoes are too tight
+seed-024	SIZE	I want the same shirt in a smaller size
+seed-025	DELIVERY	Where is my order
+seed-026	DELIVERY	My parcel is late
+seed-027	DELIVERY	When will my order be delivered
+seed-028	DELIVERY	The courier did not come
+seed-029	DELIVERY	Tracking has not changed for three days
+seed-030	DELIVERY	Please deliver in the evening
+seed-031	DELIVERY	The package says delivered but I have nothing
+seed-032	DELIVERY	Can I change the delivery address
+seed-033	DELIVERY	My order is delayed again
+seed-034	DELIVERY	How long does delivery take
+seed-035	DELIVERY	The delivery person called at the wrong time
+seed-036	DELIVERY	Has my order been shipped
+seed-037	OTHER	Do you sell gift cards
+seed-038	OTHER	What are your opening hours
+seed-039	OTHER	The website does not load
+seed-040	OTHER	I forgot my password
+seed-041	OTHER	Do you have this in red
+seed-042	OTHER	How do I leave a review
+seed-043	OTHER	Is this fabric cotton
+seed-044	OTHER	Can I talk to a person
+seed-045	OTHER	Do you have a store near me
+seed-046	OTHER	The discount code does not work
+seed-047	OTHER	How do I wash this
+seed-048	OTHER	Thank you for the help

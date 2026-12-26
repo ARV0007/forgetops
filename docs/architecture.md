@@ -432,6 +432,26 @@ sequenceDiagram
 - Three independent implementations of the same standards: Java issues, Python and JavaScript check.
 - Green needs a confirmed signer. Intact alone is amber, because a receipt brings its own key.
 
+## Exact unlearning (Day 16)
+
+```mermaid
+flowchart LR
+    C[chat message] -->|copied, ai-training| T[training row<br/>ml.training_set]
+    T --> S2
+    subgraph model [ml.intent_model: 4 isolated shards]
+      S0[shard 0] ~~~ S1[shard 1] ~~~ S2[shard 2<br/>s1 - s2 - s3] ~~~ S3[shard 3]
+    end
+    D[DELETE_TRAINING_ROWS<br/>+ opt out] --> F{checkpoint fingerprint<br/>= today's rows?}
+    F -->|yes| K[keep]
+    F -->|no| R[retrain from the last<br/>matching checkpoint]
+    R --> X[compare with a training<br/>from scratch: same bits]
+    A[Adversary] -->|weights for words<br/>nobody else used?| model
+```
+
+- A customer's rows always share one shard and slice. A checkpoint is valid only if it learned from exactly the
+  rows that exist today, so any change to the training set (deletion or redaction) is noticed.
+- Old checkpoints are overwritten: a checkpoint is a copy of what it learned.
+
 ## The demo company's data flow (one customer message)
 
 ```mermaid
@@ -499,6 +519,9 @@ taken from the key, and a body naming someone else is refused (403).
 | GET | /api/v1/subjects/{id}/attacks | her attack reports, newest first (no personal data) | 12 |
 | GET | /api/v1/subjects/{id}/certificates | her Forget Score(s) and certificate bodies, newest first | 13 |
 | GET | /api/v1/certificates/{id}/receipt | everything to check one certificate offline; 409 while it is unsigned | 14 |
+| POST | /api/v1/company/model/train | demo company: copy new messages (not from opted-out customers) and update the model | 16 |
+| POST | /api/v1/company/model/classify | demo company: sort one message | 16 |
+| GET | /api/v1/company/model | demo company: rows, and per shard its hashes and whether it matches today's rows | 16 |
 | GET | /verify | the public receipt checker (no key; limited per address) | 15 |
 | GET | /api/v1/public/log?since= | public keys, latest head, proof that the log still starts with its first `since` entries (no key) | 15 |
 | GET | /api/v1/log/head | the latest signed head: size, root, time, signature | 14 |
@@ -548,6 +571,7 @@ One physical summary, two passports. Each points only at its own person's parent
 - `legal_hold` (Day 10): subject, stores (empty = all), case reference, reason, placed/released by and when.
 - `erasure_certificate` (Day 13; V10 adds `key_id`): one per erasure run. May change once, to get its signature.
 - `notary_key`, `notary_log`, `notary_head` (Day 14, V10): public keys, log lines, signed heads. Append-only.
+- `company_training_example`, `company_training_optout`, `company_model_checkpoint` (Day 16, V11): the demo company's training rows, opted-out fingerprints, and every shard's checkpoints with the hash of the rows they learned from.
 - `data_passport`: one row per (person, copy).
   - Unique on (subject, store, locator).
   - Indexed on (store, locator) for reverse lookup.
@@ -633,6 +657,9 @@ One physical summary, two passports. Each points only at its own person's parent
 | Certificates are signed *and* logged (Day 14) | A signature stops outsiders; the log stops the signer from issuing two versions or denying one |
 | Standard Merkle hashing (RFC 9162), not our own (Day 14) | Published test values, known proofs, and any other verifier can check us |
 | The offline verifier is separate code in another language (Day 14) | A bug shared by maker and checker would stay invisible |
+| SISA instead of approximate unlearning (Day 16) | The result can be compared with a training from scratch, bit for bit; "almost forgotten" can't be certified |
+| Weights for exclusive words decide, not the twins' statistics (Day 16) | One message gives weak statistics; a weight only she can have caused is proof |
+| ai-training is its own purpose (Day 16) | A customer can stay a customer without feeding the AI |
 | The receipt is checked in the visitor's browser, not on our server (Day 15) | Otherwise the company would be vouching for itself |
 | Own JavaScript for hashing and signature checks (Day 15) | Works offline and in older browsers, no libraries to trust; public data only, never for secrets |
 | A failed notarisation doesn't fail the erasure (Day 14) | The data is gone either way; signing can be repeated, erasing can't be undone |
@@ -666,6 +693,8 @@ One physical summary, two passports. Each points only at its own person's parent
 - The Forget Score's weights are a judgement, and it covers what was measured: the registered stores, the plugged-in AI features, the vector index. It is evidence, not a legal finding (Day 13).
 - The log can't stop an insider who holds both the database and the signing key; it only makes the rewrite visible to someone who kept an older head. Receipt holders can now check that themselves (Day 15), but nobody outside collects heads automatically.
 - OpenBao runs in dev mode: a restart loses the signing key. Old receipts stay valid (public keys are kept), but the audit warns about the change (Day 14; persistent storage is Day 20).
+- SISA only works for models planned that way. It does not make a third-party or large language model forget (Day 16).
+- While a hold freezes her training rows, the model keeps learning from them (Day 16).
 - The checker page is served by the company it checks. Use a saved copy, one hosted elsewhere, or `verify_receipt.py` for real independence (Day 15).
 - A receipt names nobody. Its owner has to compare the reference number, or the company could hand her somebody else's (Day 15).
 - A signature proves what ForgetOps measured, not that the measurement saw everything (Day 14).

@@ -23,6 +23,8 @@ import java.util.Set;
  *  45 DELETE_MARKETING      Day 10: campaign contacts (suppressed first, so she is never re-added)
  *  50 ERASE_CHAT            her own messages go here, after everyone else used them as needles
  *  55 DELETE_INVOICES       Day 10: usually RETAINED by Counsel; runs when the retention timer ends
+ *  56 DELETE_TRAINING_ROWS  Day 16: her messages in the training set (and opt her out of later runs)
+ *  57 UNLEARN_MODEL        Day 16 (unlearn package): retrain only her shard, without her
  *  60 EDIT_SUMMARIES        her lines out, her details cut from everyone else's lines (Day 9; before
  *                           that, REGENERATE_SUMMARIES asked the LLM to rewrite the whole report)
  *  1000 SHRED_KEY           (Day 1/5) always last
@@ -60,6 +62,7 @@ public class SurgeonConfig {
     public static final String RESTRICT_MARKETING = "RESTRICT_MARKETING";
     public static final String DELETE_MARKETING = "DELETE_MARKETING";
     public static final String DELETE_INVOICES = "DELETE_INVOICES";
+    public static final String DELETE_TRAINING_ROWS = "DELETE_TRAINING_ROWS";
 
     /**
      * Stores where a copy shared with other people is only REDACTED, never deleted. The Cartographer
@@ -122,6 +125,13 @@ public class SurgeonConfig {
         return new SurgeonEraser(DELETE_INVOICES, 55,
                 "Delete her invoices (only once no law requires keeping them)",
                 Surgery.DELETE_ALL, armed(connector(connectors, "billing.invoices")), lineage, needles);
+    }
+
+    @Bean
+    public StoreEraser deleteTrainingRows(List<CopyConnector> connectors, LineageService lineage, NeedleFinder needles) {
+        return new SurgeonEraser(DELETE_TRAINING_ROWS, 56,
+                "Delete her messages from the training set and never copy them there again; cut her details out of others' rows",
+                Surgery.DELETE_OR_REDACT, armed(connector(connectors, "ml.training_set")), lineage, needles);
     }
 
     static CopyConnector connector(List<CopyConnector> connectors, String store) {

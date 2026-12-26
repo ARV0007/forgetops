@@ -14,6 +14,7 @@ import com.forgetops.score.ScoreModel.Status;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.TreeSet;
 
 /**
  * Day 13: one number per erasure, from four things that were measured (no model decides anything here):
@@ -144,7 +145,7 @@ public final class ForgetScoreCalculator {
 
     private static Component membership(AttackReport last) {
         if (last == null || (last.membership().isEmpty() && last.findings().isEmpty())) {
-            return new Component("MEMBERSHIP", 25, 0, Status.NOT_TESTED, false, "The vector index was not tested");
+            return new Component("MEMBERSHIP", 25, 0, Status.NOT_TESTED, false, "The vector index and the trained models were not tested");
         }
         int tested = 0;
         int members = 0;
@@ -160,12 +161,13 @@ public final class ForgetScoreCalculator {
         int untested = last.messagesUntested();
         if (tested + untested == 0) {
             return new Component("MEMBERSHIP", 25, 0, Status.NOT_APPLICABLE, false,
-                    "No message of hers could identify her in a vector index");
+                    "No message of hers could identify her in a vector index or a model");
         }
         int percent = percent(2 * (tested - members) - suspects, 2 * (tested + untested));
         return new Component("MEMBERSHIP", 25, percent, untested > 0 && percent == 0 ? Status.NOT_TESTED : status(percent),
-                members > 0, "Messages tested: %d, against %d twins each; still in the index: %d, suspicious: %d, not tested: %d"
-                .formatted(tested, last.membership().getFirst().twins(), members, suspects, untested));
+                members > 0, "Her messages against %s, with %d twins each: %d test(s), still in there: %d, suspicious: %d, messages not tested: %d"
+                .formatted(String.join(" and ", new TreeSet<>(last.membership().stream().map(MembershipResult::store).toList())),
+                        last.membership().getFirst().twins(), tested, members, suspects, untested));
     }
 
     private static int percent(int part, int whole) {

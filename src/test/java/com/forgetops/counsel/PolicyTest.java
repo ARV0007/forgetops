@@ -32,9 +32,9 @@ class PolicyTest {
 
     @Test
     void theRealPolicyFileLoadsAndRecordsItsOwnFingerprint() {
-        assertThat(POLICY.version()).isEqualTo("2026-12-23.1");
+        assertThat(POLICY.version()).isEqualTo("2026-12-26.1");
         assertThat(POLICY.rules()).extracting(CounselModel.Rule::id)
-                .containsExactly("TAX-INVOICES", "MARKETING-OBJECTION", "ERASE-ON-REQUEST");
+                .containsExactly("TAX-INVOICES", "MARKETING-OBJECTION", "AI-TRAINING-CONSENT", "ERASE-ON-REQUEST");
         assertThat(POLICY.sha256()).hasSize(64);
         assertThat(PolicyLoader.parse(minimal("billing", "ERASE")).sha256())
                 .isNotEqualTo(PolicyLoader.parse(minimal("billing", "ERASE") + "\n# a comment").sha256());

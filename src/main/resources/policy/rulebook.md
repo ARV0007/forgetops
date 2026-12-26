@@ -1,5 +1,5 @@
 # ForgetOps rulebook
-version: 2026-12-23.1
+version: 2026-12-26.1
 
 Plain-language summaries for a demo online shop in India, written for Counsel to explain its decisions.
 They are not the text of any law and not legal advice. The decisions themselves come from the policy file;
@@ -60,6 +60,10 @@ A hold preserves data; it does not allow using it. After a withdrawal, campaigns
 ## SHOP-SUPPRESSION | Remembering a no
 Source: Shop procedure
 When she stops marketing, her contacts are deleted and only a keyed fingerprint is kept, so that an old contact list cannot add her back. The fingerprint cannot be turned back into her number.
+
+## SHOP-AI-TRAINING | Models trained on her messages
+Source: Shop procedure
+A customer may stop the use of her messages for training the shop's AI models and keep everything else. Her messages leave the training set, the affected part of the model is trained again without them, and later training runs skip her.
 
 ## SHOP-KEY-SHRED | Erasing encrypted records
 Source: Shop procedure

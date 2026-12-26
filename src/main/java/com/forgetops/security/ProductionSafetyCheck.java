@@ -75,6 +75,9 @@ public class ProductionSafetyCheck {
         if (!"false".equalsIgnoreCase(env.getProperty("forgetops.chaos.ghost-vector", "false").trim())) {
             problems.add("the chaos switch FORGETOPS_CHAOS_GHOST_VECTOR must be off");
         }
+        if (!"false".equalsIgnoreCase(env.getProperty("forgetops.chaos.stale-model", "false").trim())) {
+            problems.add("the chaos switch FORGETOPS_CHAOS_STALE_MODEL must be off");
+        }
         return problems;
     }
 }

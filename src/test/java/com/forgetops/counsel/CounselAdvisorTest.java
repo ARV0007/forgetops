@@ -53,7 +53,7 @@ class CounselAdvisorTest {
 
     @Test
     void theRealRulebookLoadsWithEverySectionItCanBeCitedBy() {
-        assertThat(rulebook.version()).isEqualTo("2026-12-23.1");
+        assertThat(rulebook.version()).isEqualTo("2026-12-26.1");
         assertThat(rulebook.sections()).containsKeys("DPDP-6-6", "DPDP-12", "CGST-36", "GDPR-12-3", "SHOP-LEGAL-HOLD");
         assertThat(rulebook.sections().get("CGST-36").source()).contains("section 36");
         assertThat(rulebook.sha256()).hasSize(64);

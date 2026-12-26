@@ -356,3 +356,23 @@ Audit against the 30 items of the "Vibe Coding Security Audit" guide; full repor
 - The certificate's details are written for engineers ("0 found her, 20 twins"). The page translates them, and the signed text is one click away.
 - Spring Security keeps a content policy that the controller set itself, so the page can have its own while every other answer keeps the strict default.
 - Behind a reverse proxy, all visitors share one address unless forwarded headers are configured.
+
+## Day 16 (26 Dec 2026): exact unlearning
+
+**Built**
+- The company's model (`IntentModelService`): copies customer messages into `ml.training_set`, trains an intent classifier (`ml.intent_model`). Rows and shards get passports. Purpose `ai-training`. API: `POST /company/model/train`, `POST /company/model/classify`, `GET /company/model`.
+- `unlearn/SisaClassifier` (pure): 4 shards, 3 slices, logistic regression over hashed words. Deterministic to the last bit; a known-answer test pins the weights' SHA-256 for every machine.
+- Each checkpoint stores the SHA-256 of exactly the rows it learned from. `lastValid` finds the last one that still matches; only later slices are trained again. After every unlearning, the shard is also trained from scratch and compared.
+- Steps 56 `DELETE_TRAINING_ROWS` (opts her out first) and 57 `UNLEARN_MODEL`. Frozen by a hold on the training rows too.
+- `ModelMembership`, in every attack round: twins from outside (reported only), and weights for words no other row contains (decides). A finding blocks the shred and names the shard for the repair.
+- Policy rule `AI-TRAINING-CONSENT`, rulebook section, policy version 2026-12-26.1. Erasure method `RETRAIN`. V11.
+- Chaos: `FORGETOPS_CHAOS_STALE_MODEL=true` (rows deleted, weights left); refused in production.
+- The Cartographer no longer inspects ForgetOps' own newer tables (attack reports, certificates, notary).
+- Tests: 267 → 277. Workspace run (real Postgres, Qdrant, OpenBao; stand-in language model): 176 row visits instead of 744, and a model trained from nothing without her had identical fingerprints.
+
+**Gotchas**
+- **Deleting the row changes nothing in the model**, and no question to it shows that.
+- **Withdrawal and the nightly job.** Her messages stay in the chat history after an ai-training withdrawal, so the next run would copy them again. Hence the opt-out list.
+- Math.exp may differ in the last bit between machines; StrictMath.exp may not.
+- The outside look gave 0.3736 against 0.3588: real, but far too weak to block on.
+- Staff-written examples ship as a file, not as rows, so nobody searches them for customers.

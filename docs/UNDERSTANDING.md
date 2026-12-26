@@ -3144,3 +3144,137 @@ data, own code is acceptable, and it's tested against Python. For signing or sec
 No, it's a memory aid. It's drawn from the certificate's hash, so another certificate gives another pattern, but
 a similar-looking one could be found. The checks decide, not the picture.
 </details>
+
+## Chapter 16: Making a trained model forget (Day 16)
+
+The shop does what many shops do: it copies its customers' messages into a **training set** and trains a small
+model that sorts new messages into refund, size, delivery and other. Then Priya asks to be forgotten.
+
+### 16.1 Deleting the row isn't enough
+
+Think of a cook who tasted Priya's family recipe. Tear up the recipe card, and the cook still cooks a little
+differently because of it.
+
+The **weights** of a model are like that cook. They are numbers, and her message nudged them. Delete her training
+row and not one weight changes. In our run, the model's fingerprint was exactly the same before and after.
+
+And nobody notices! You can't ask this model anything about her. It only ever answers "SIZE, 82%".
+
+### 16.2 The simple fix is too expensive
+
+Throw the model away and train it again without her. Correct, but imagine doing that for every request, with a
+model that takes days to train.
+
+### 16.3 SISA: plan the forgetting before you train
+
+The idea comes from Bourtoule et al., "Machine Unlearning" (2021). Four words:
+
+- **Sharded**: split the customers into groups. We have 4. Priya is always in the same one.
+- **Isolated**: each group trains its own little model and never sees the others' data.
+- **Sliced**: a group learns in 3 rounds and saves a **checkpoint** after each, like save points in a game.
+- **Aggregated**: to answer, average the 4 little models.
+
+```
+shard 0   shard 1   shard 2 (Priya)   shard 3
+  s1        s1        s1  <- last save point without her
+  s2        s2        s2  <- she came in here: train again from s1
+  s3        s3        s3  <- and this one too
+```
+
+To forget her: load the last save point that never saw her, and train the rest of **that one shard** again. In
+our run: 176 row visits instead of 744.
+
+### 16.4 How do we know which save point is still good?
+
+Each checkpoint stores a fingerprint of the exact rows it learned from. After deleting her row, we compute the
+fingerprints again from today's rows. Where they differ, the model learned from something that no longer exists.
+
+That's better than remembering "Priya is in shard 2", because it also catches other cases, such as Rahul's message
+when Priya's phone number is cut out of it.
+
+### 16.5 "Exact" means exact
+
+Many unlearning methods are approximate: "the model behaves *almost* as if she had never been there". Ours is
+exact, and you can check it. The verify script throws the whole model away, trains it from nothing without her,
+and compares. **Same fingerprints, bit for bit.**
+
+That only works because training is **deterministic**: same order, same start (zero), no randomness, and
+StrictMath, because the normal exp() may differ in the last bit between an Intel and an Apple chip.
+
+### 16.6 The planted bug and the test that sees it
+
+`FORGETOPS_CHAOS_STALE_MODEL=true` plays the team that deletes the rows and calls it done. The passport says
+ERASED, 11 questions find nothing. Two looks at the model:
+
+- **From outside:** is the model surer about her message than about her 20 twins? Yes, 0.3736 against 0.3588. A
+  hint, not proof: with little data such gaps can also be chance.
+- **From inside:** does the model have weights for words that appear in *nobody else's* training row? "Priya",
+  "7731", "98765"... Only her message can have taught it those. That's proof, and it names the shard to repair.
+
+### 16.7 A new purpose: ai-training
+
+Rahul is happy to be a customer. He just doesn't want AI trained on his messages. So training is its own purpose
+in the policy, and he can stop only that: his chat stays, his training row goes, his shard is retrained.
+
+One trap: his message is still in the chat history, so **tonight's training run would copy it again**. Before
+deleting the row, the shop puts a keyed fingerprint of him on an opt-out list. Same idea as marketing on Day 10.
+
+### Counter-questions
+
+<details><summary>1. We deleted her from the dataset. Why is her data still in the company's hands?</summary>
+
+The weights were computed from her message, so they are derived from it. Deleting the source doesn't change what
+was made from it, just like the vectors on Day 13.
+</details>
+
+<details><summary>2. Why not simply retrain everything?</summary>
+
+It's correct and simple, and for our tiny model it would be fine. It doesn't scale: the cost of one request would
+be the cost of the whole training.
+</details>
+
+<details><summary>3. Why must all of Priya's messages be in the same shard?</summary>
+
+If they were spread out, every shard would have to be retrained for her, and sharding would save nothing.
+</details>
+
+<details><summary>4. What do slices add on top of shards?</summary>
+
+Shards limit how many models you retrain, slices limit how far back you go. If she only came in at slice 3, two
+thirds of the learning stays.
+</details>
+
+<details><summary>5. What's the price of SISA?</summary>
+
+Each little model sees only its own shard, so with many shards each knows less and accuracy can drop. You also
+store every checkpoint. You choose between forgetting cheaply and answering well.
+</details>
+
+<details><summary>6. Why does the membership test use 20 twins but not decide with them?</summary>
+
+The gap was small, 0.015. Blocking on such a hint would stop erasures that are fine. The weights for words only
+she used are proof, so those decide.
+</details>
+
+<details><summary>7. Why hash the words instead of keeping a vocabulary?</summary>
+
+A vocabulary is a readable word list: "priya", "sharma", "7731". It would be one more copy of her, in plain text.
+Hashing isn't encryption, though: someone who guesses a word can check it. That's why her weights must go too.
+</details>
+
+<details><summary>8. Would this work for ChatGPT-sized models?</summary>
+
+Not like this. SISA must be planned before training, and splitting a huge language model into isolated shards
+costs too much quality. For those, unlearning is mostly approximate and still open research. Say that honestly.
+</details>
+
+<details><summary>9. Why does the old checkpoint get overwritten and not kept as a backup?</summary>
+
+It's a copy of what it learned from her. Keeping it "just in case" would be keeping her.
+</details>
+
+<details><summary>10. Rahul's messages are still in the chat table. What stops the next training run from using them?</summary>
+
+The opt-out list. The run checks each author's fingerprint before copying. Without that, his withdrawal would
+last until midnight.
+</details>

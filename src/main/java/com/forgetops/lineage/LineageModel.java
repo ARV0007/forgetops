@@ -16,7 +16,8 @@ public final class LineageModel {
         DELETE,         // remove the row / key / file
         PURGE_VECTOR,   // delete the point AND force the index to physically drop it (ghost vectors, Day 4)
         REDACT,         // cut the person out of text that also belongs to others
-        REGENERATE      // rebuild an LLM output from what is left
+        REGENERATE,     // rebuild an LLM output from what is left
+        RETRAIN         // train the affected part of a model again without the person (Day 16)
     }
 
     public enum PassportKind {

@@ -142,3 +142,11 @@
 - A third independent verifier (JavaScript, after Java and Python).
 - Tests: 261 → 267. Verify script: scripts/day15-verify.command (pauses twice so you can try the page).
 - Next: Day 16, SISA exact unlearning for a small classifier (stretch).
+
+## 2026-12-26 (Day 16)
+- The demo company now trains a small model on customer messages, and ForgetOps can make it forget exactly (SISA: sharded, isolated, sliced, aggregated).
+- Membership test on the weights, in every attack round. It catches a team that deletes the training rows and leaves the model alone.
+- New purpose ai-training: a customer can stop only that, and later training runs skip her.
+- Proof: a model trained from scratch without her has the same weights, bit for bit.
+- Tests: 267 → 277. Verify script: scripts/day16-verify.command.
+- Next: Day 17, lineage events through Kafka/Redpanda with the outbox pattern.

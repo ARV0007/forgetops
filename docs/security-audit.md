@@ -383,3 +383,16 @@ when it restarts (persistent storage is planned for Day 20).
 **Open:** the page is served by the company it checks, so a dishonest company could serve a dishonest page. A
 saved or independently hosted copy, or `verify_receipt.py`, avoids that. A receipt has a reference number, not a
 name, so its owner must compare the number. The per-address limit needs forwarded headers behind a proxy.
+
+## 13. Day 16 addendum: the trained model
+
+| Item | What could go wrong | What stops it | Test |
+|------|---------------------|---------------|------|
+| 13 Data exposure | A model keeps what it learned from an erased customer | Exact retraining of her shard, compared with a training from scratch; membership test before the key shred | UnlearningTest, day16-verify steps 8 to 10 |
+| 13 | The training pipeline copies her again after a withdrawal | Opt-out list of keyed fingerprints, checked by every run | UnlearningTest `stoppingAiTraining...`, day16-verify step 11 |
+| 13 | The model's vocabulary lists names and numbers | Words are hashed; model views show sizes and hashes only | day16-verify step 8 |
+| 1 Access control | Someone else trains or queries the model | Company role only | AccessControlTest rows |
+| 30 Prod config | The stale-model chaos switch reaches production | The prod guard refuses to start with it | SecurityPartsTest |
+
+**Open:** hashed words can be guessed and checked by someone who has the weights. While a legal hold freezes her
+training rows, the model keeps learning from them until the hold ends.

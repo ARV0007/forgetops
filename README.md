@@ -89,7 +89,8 @@ npx @modelcontextprotocol/inspector   # Transport: Streamable HTTP, URL http://l
 | 13 | Forget Score per erasure in a hashed certificate body (hard failures cap it, "not tested" scores zero) + membership inference: does the vector index still hold a vector of hers? | done |
 | 14 | Notary: Ed25519-signed certificates (key inside OpenBao) in a Merkle transparency log; receipts with inclusion proofs, consistency proofs, an audit, and an offline verifier in plain Python | done |
 | 15 | Public receipt checker at `/verify`: the customer's own browser checks the receipt, and comparing it with today's log exposes a rewritten history | done |
-| 16+ | See [docs/PLAN.md](docs/PLAN.md) | planned |
+| 16 | Exact unlearning (SISA) for a model trained on customer messages: one shard retrained, identical bit for bit to a training from scratch; membership test on the weights; `ai-training` as its own purpose | done |
+| 17+ | See [docs/PLAN.md](docs/PLAN.md) | planned |
 
 ## Docs
 
