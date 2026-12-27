@@ -1,5 +1,7 @@
 package com.forgetops.ai;
 
+import com.forgetops.telemetry.Attr;
+import com.forgetops.telemetry.Spans;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
@@ -115,25 +117,35 @@ public class OllamaClient implements ChatModel, EmbeddingModel {
         if (keepAlive != null) {
             body.put("keep_alive", keepAlive);
         }
-        Map<String, Object> response = http.post().uri("/api/chat")
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(body)
-                .retrieve()
-                .body(Map.class);
-        if (response == null) {
-            throw new IllegalStateException("Ollama returned no message");
-        }
-        return response;
+        return Spans.calling("chat", now -> {
+            now.put(Attr.AI_PROVIDER, "ollama").put(Attr.AI_OPERATION, "chat").put(Attr.AI_MODEL, chatModel);
+            Spans.debug(messages.getLast().content());              // does nothing, unless the chaos switch is on
+            Map<String, Object> response = http.post().uri("/api/chat")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(body)
+                    .retrieve()
+                    .body(Map.class);
+            if (response == null) {
+                throw new IllegalStateException("Ollama returned no message");
+            }
+            now.put(Attr.AI_INPUT_TOKENS, intOf(response.get("prompt_eval_count")))
+                    .put(Attr.AI_OUTPUT_TOKENS, intOf(response.get("eval_count")));
+            return response;
+        });
     }
 
     @Override
     @SuppressWarnings("unchecked")
     public float[] embed(String text) {
-        Map<String, Object> response = http.post().uri("/api/embed")
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(Map.of("model", embedModel, "input", text))
-                .retrieve()
-                .body(Map.class);
+        Map<String, Object> response = Spans.calling("embeddings", now -> {
+            now.put(Attr.AI_PROVIDER, "ollama").put(Attr.AI_OPERATION, "embeddings").put(Attr.AI_MODEL, embedModel);
+            Spans.debug(text);
+            return (Map<String, Object>) http.post().uri("/api/embed")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of("model", embedModel, "input", text))
+                    .retrieve()
+                    .body(Map.class);
+        });
         if (response == null || !(response.get("embeddings") instanceof List<?> embeddings) || embeddings.isEmpty()) {
             throw new IllegalStateException("Ollama returned no embedding (is '" + embedModel + "' pulled?)");
         }

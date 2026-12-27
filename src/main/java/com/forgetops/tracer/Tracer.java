@@ -22,6 +22,8 @@ import com.forgetops.tracer.TracerModel.Finding;
 import com.forgetops.tracer.TracerModel.Profile;
 import com.forgetops.tracer.TracerModel.TraceResult;
 import com.forgetops.tracer.TracerModel.Verdict;
+import com.forgetops.telemetry.Attr;
+import com.forgetops.telemetry.Spans;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -121,6 +123,14 @@ public class Tracer {
     private static final int FOLLOW_UP_FULL_TEXT = 1500;
 
     public TraceResult analyse(UUID subjectId) {
+        return Spans.in("agent tracer", now -> {
+            TraceResult r = analyseNow(subjectId);
+            now.put(Attr.FOUND, r.findings().size());
+            return r;
+        });
+    }
+
+    private TraceResult analyseNow(UUID subjectId) {
         Profile profile = profile(subjectId);
         Map<String, float[]> cache = new HashMap<>();
         List<float[]> factVectors = profile.sentences().stream().map(s -> embed(s, cache)).toList();

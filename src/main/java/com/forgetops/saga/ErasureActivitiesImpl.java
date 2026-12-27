@@ -15,6 +15,7 @@ import com.forgetops.saga.ErasureModel.VerifyResult;
 import com.forgetops.events.LineageCatchUp;
 import com.forgetops.notary.Notary;
 import com.forgetops.notary.NotaryModel.NotarySummary;
+import com.forgetops.telemetry.Spans;
 import com.forgetops.score.ForgetScoreService;
 import com.forgetops.score.ScoreModel.ScoreRequest;
 import com.forgetops.score.ScoreModel.ScoreSummary;
@@ -62,7 +63,7 @@ public class ErasureActivitiesImpl implements ErasureActivities {
     private final LineageCatchUp catchUp;
     private final Map<String, StoreEraser> erasers;
     private final String crashAfterStep;
-    private final ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor();
+    private final ExecutorService workers = Spans.carrying(Executors.newVirtualThreadPerTaskExecutor());
 
     public ErasureActivitiesImpl(ErasurePlanner planner, Adversary adversary, ForgetScoreService scores,
                                  Notary notary, LineageCatchUp catchUp,

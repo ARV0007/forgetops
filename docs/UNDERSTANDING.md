@@ -3409,3 +3409,130 @@ number.
 No. For one small app a direct call is simpler, and the rest of our demo shop still does that. Events pay off when
 many teams must announce copies without waiting for ForgetOps.
 </details>
+
+## Chapter 18: Seeing inside an erasure (Day 18)
+
+An erasure takes minutes, sometimes days: a plan, a wait for approval, fifteen steps, dozens of AI calls. When
+someone asks "why did this one take so long?", the log gives you a thousand lines. A **trace** gives you one picture.
+
+### 18.1 Spans and traces
+
+Think of a parcel's tracking page: collected 9:00, depot 11:30, waiting for customs until Tuesday, delivered.
+
+- A **span** is one bar: "this piece of work, from here to there".
+- Spans started inside another span are its **children**.
+- All bars of one erasure together are a **trace**, with one id.
+
+**OpenTelemetry** is the common standard for writing them, and **Jaeger** is the web page that draws them
+(http://localhost:8236).
+
+```
+POST /erasure      |=|
+  plan               |==|
+    agent cartographer |=|
+  wait for approval      |............|      <- Meera thinking
+  step PURGE_VECTORS                   |=|
+  attack                                  |=======|
+    ask support-agent                      |==|
+      chat                                  |=|
+```
+
+### 18.2 One trace, even through a crash
+
+The bars are drawn by different threads, and after a crash by a *different program*. How does the new one know
+which trace to continue?
+
+A small text travels along, like the tracking number on the parcel: `00-{trace id}-{span id}-01`. We put it into
+the header of the Temporal workflow. Temporal writes it into its history, so whoever picks up the work after a
+crash finds it there. The verify script kills the app in the middle, and the rest lands in the same trace.
+
+### 18.3 Traces are a favourite hiding place for personal data
+
+Developers debug with traces, so they write useful things into them: the prompt, the error message, the address.
+Then the trace store holds Priya's phone number, nobody thinks of it when she asks to be forgotten, and there's no
+way to delete one person from it. Our own demo shop made this mistake with its AI logs on Day 3.
+
+So we have two locks:
+
+1. **The pen has few words.** Code can only write fields from a fixed list (`Attr`), and each has a narrow pattern.
+   `SHRED_KEY` fits "step"; a sentence doesn't.
+2. **The guard at the door.** Just before anything leaves the app, `PrivacyGuard` checks it again. Unknown fields,
+   events, error messages and unknown names are dropped.
+
+Why both? Because next year someone adds a library that writes its own fields and never heard of our list.
+
+### 18.4 Allow what's known, instead of removing what's bad
+
+The other way would be to search for phone numbers and e-mail addresses and black them out. That always misses
+something: an address, a nickname, "the lady with the blue kurta". An **allowlist** asks the opposite question: do I
+know this is harmless? If not, it goes.
+
+My own first rule for names was "letters only". It would have let **"chat about Priya Sharma"** through. Now only
+the exact names we use are allowed.
+
+### 18.5 The chatty colleague
+
+`FORGETOPS_CHAOS_CHATTY_TRACES=true` plays someone who writes the whole prompt into a span in every possible way: an
+own field, a wrong value in an allowed field, an event, an exception, the status text, the span's name. The script
+then searches *everything* in Jaeger for Priya. Nothing.
+
+### 18.6 Traces must never get in the way
+
+Spans go out in the background. If Jaeger is down, they're lost and nobody notices. A map of the journey is nice to
+have; the journey matters more.
+
+### Counter-questions
+
+<details><summary>1. What does a trace show that a log doesn't?</summary>
+
+What belongs together, what ran inside what, and where the time went. A log is a list of moments, a trace is a
+picture of durations.
+</details>
+
+<details><summary>2. How can two programs write into the same trace?</summary>
+
+They share the trace id. It travels with the work, here in the workflow's header, which Temporal keeps in its history.
+</details>
+
+<details><summary>3. Why not just record the prompts? It would make debugging much easier.</summary>
+
+True, and that's the temptation. But then the trace store becomes another copy of every customer's words, without a
+way to erase one person. We keep the model, the number of tokens and the duration.
+</details>
+
+<details><summary>4. Why an allowlist and not a filter for phone numbers and names?</summary>
+
+A filter only removes what somebody thought of. An allowlist also stops what nobody thought of.
+</details>
+
+<details><summary>5. Our own code can only write allowed fields. Why check again at the exit?</summary>
+
+Because not everything goes through our code: libraries can write spans too, and so can a colleague in a hurry.
+</details>
+
+<details><summary>6. The error message is dropped. How do you find the bug then?</summary>
+
+The trace says which step failed, with which kind of error, and carries an id. The same id is in the log lines on
+our own server, where the details are.
+</details>
+
+<details><summary>7. There's a random subject id in the traces. Isn't that personal data?</summary>
+
+It's a pseudonym. Only ForgetOps can link it to a customer, and after an erasure there's little left to link to. We
+keep it so that support can find "her" erasure. The certificate has the same id.
+</details>
+
+<details><summary>8. Why are reading requests (GET) not traced?</summary>
+
+Scripts and dashboards ask every few seconds. Hundreds of empty traces would bury the interesting ones.
+</details>
+
+<details><summary>9. Why is waiting for approval drawn as a bar?</summary>
+
+It's often the longest part. If the timeline showed only computer work, you'd optimise the wrong thing.
+</details>
+
+<details><summary>10. What gets lost when the app crashes?</summary>
+
+The bars of the last second or so, which hadn't been sent yet. The work itself is safe in Temporal.
+</details>

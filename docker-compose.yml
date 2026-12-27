@@ -4,6 +4,7 @@
 #   Qdrant   6343/6344 (TriRAG uses 6333/6334)
 #   Temporal 7235 (gRPC) / 8235 (web UI)
 #   Redpanda 19292 (Kafka protocol)
+#   Jaeger   8236 (web UI) / 4328 (receives traces, OTLP)
 #
 # Security (Day S):
 #  - Every port is published on 127.0.0.1 only. "5435:5432" would publish on ALL interfaces: on shared
@@ -75,6 +76,13 @@ services:
       - "127.0.0.1:19292:19292"
     volumes:
       - redpanda:/var/lib/redpanda/data
+
+  # Day 18: traces. Web UI: http://localhost:8236. Keeps them in memory: gone when it stops, which is fine here.
+  jaeger:
+    image: cr.jaegertracing.io/jaegertracing/jaeger:2.20.0
+    ports:
+      - "127.0.0.1:8236:16686"
+      - "127.0.0.1:4328:4318"
 
 volumes:
   redpanda:

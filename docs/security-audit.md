@@ -410,3 +410,16 @@ training rows, the model keeps learning from them until the hold ends.
 
 **Open:** on the laptop Kafka has no login, so any local program can send events. It could invent passports or mark
 copies as deleted. In production, only the company's own accounts may write to the topic (broker ACLs, Day 21/22).
+
+## 15. Day 18 addendum: traces
+
+| Item | What could go wrong | What stops it | Test |
+|------|---------------------|---------------|------|
+| 13/14 Data in logs and traces | Prompts, names or addresses end up in the trace store | Allowlisted fields with narrow patterns, and PrivacyGuard in front of the exporter | TelemetryTest, day18-verify step 9 (searches all of Jaeger) |
+| 14 | Error messages carry personal data | Only the class name of an error is written | TelemetryTest `anErrorIsNamedButNotQuoted` |
+| 5 Untrusted input | A caller writes into our traces through the traceparent header | Ignored; only authenticated requests get a trace | TelemetryTest `aRequestIsNamed...` |
+| Availability | The trace store is down or slow | Sent in the background, dropped when full | day18-verify step 11 |
+| 30 Prod config | The chatty-traces switch reaches production | The prod guard refuses to start with it | SecurityPartsTest |
+
+**Open:** Jaeger on the laptop has no login (bound to 127.0.0.1). Traces hold random subject ids and staff-visible
+timings; in production Jaeger belongs behind a login, with a short retention.

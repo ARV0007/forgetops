@@ -90,7 +90,7 @@ check_tools() {
 
 start_services() {
   docker compose -p vismriti down -v --remove-orphans >/dev/null 2>&1
-  docker compose up -d || bad "docker compose up failed"
+  docker compose up -d --quiet-pull || bad "docker compose up failed"
   for i in $(seq 1 60); do docker compose exec -T postgres pg_isready -U forgetops -d forgetops >/dev/null 2>&1 && break; sleep 2; done
   docker compose exec -T postgres pg_isready -U forgetops -d forgetops >/dev/null 2>&1 || bad "Postgres did not become ready"
   ok "Postgres ready on 5435"
@@ -102,6 +102,9 @@ start_services() {
   ok "Qdrant ready on 6343"
   wait_for_temporal
   [ -z "$(docker compose config --services | grep redpanda)" ] || wait_for_kafka
+  for i in $(seq 1 30); do curl -sf http://localhost:8236/ >/dev/null && break; sleep 2; done
+  curl -sf http://localhost:8236/ >/dev/null || bad "Jaeger did not become ready on 8236"
+  ok "Jaeger ready on 8236 (web UI: http://localhost:8236)"
 }
 wait_for_kafka() {
   for i in $(seq 1 60); do docker compose exec -T redpanda rpk cluster info -X brokers=redpanda:9092 >/dev/null 2>&1 && break; sleep 2; done

@@ -374,7 +374,7 @@ Audit against the 30 items of the "Vibe Coding Security Audit" guide; full repor
 - **Deleting the row changes nothing in the model**, and no question to it shows that.
 - **Withdrawal and the nightly job.** Her messages stay in the chat history after an ai-training withdrawal, so the next run would copy them again. Hence the opt-out list.
 - Math.exp may differ in the last bit between machines; StrictMath.exp may not.
-- The outside look gave 0.3736 against 0.3588: real, but far too weak to block on.
+- The outside look gave 0.4019 against 0.3670 on the Mac (0.3736 against 0.3588 in the workspace), and 0.2324 against 0.2327 after the repair: real, but far too weak to block on.
 - Staff-written examples ship as a file, not as rows, so nobody searches them for customers.
 
 ## Day 17 (26 Dec 2026): lineage events
@@ -394,3 +394,20 @@ Audit against the 30 items of the "Vibe Coding Security Audit" guide; full repor
 - The planning activity can wait for a dead Kafka longer than Temporal's heartbeat timeout, so it has to send heartbeats.
 - kafka-clients is pinned to 3.9.1; the 4.x line changed the test helpers.
 - Only the returns desk uses events. The older demo systems still call directly.
+
+## Day 18 (27 Dec 2026): tracing
+
+**Built**
+- `telemetry` package on the OpenTelemetry SDK 1.62.0 (version from Spring Boot; OTLP over the JDK's HTTP client). `Spans` (the only way to write a span), `Attr` (the list of allowed fields, each with a pattern), `PrivacyGuard` (in front of the exporter), `TracePropagator` (trace id in the Temporal header), `TracingFilter` (one span per writing request, named after the route).
+- `TracedActivities` wraps the saga's activities. Also spans for the agents, each question to the company's AI, every model call (model, tokens, duration), and the wait for a person.
+- `ErasureStatus` has `stateSince` and `traceparent`. Log lines inside a trace carry its id.
+- Jaeger 2.20.0 in docker-compose: UI http://localhost:8236, OTLP 4328. In memory.
+- Chaos: `FORGETOPS_CHAOS_CHATTY_TRACES=true` (writes every prompt into its span, six ways); refused in production.
+- Tests: 289 → 303, including a replay of a finished erasure's history and one trace across retries.
+
+**Gotchas**
+- **"Letters only" is not a privacy rule.** The first pattern for span names accepted "chat about Priya Sharma". Now only the exact names.
+- Error messages are the usual leak: only the class name goes into a trace.
+- A caller's `traceparent` header is ignored, so nobody outside can write into our traces.
+- After a crash, spans of the last second are gone; the ones that hang below them look like orphans.
+- The mini Temporal server used for workspace runs can't continue after a dead worker; the crash is tested on the Mac, plus a history replay in the unit tests.

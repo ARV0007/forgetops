@@ -81,6 +81,9 @@ public class ProductionSafetyCheck {
         if (!"false".equalsIgnoreCase(env.getProperty("forgetops.chaos.relay-crash", "false").trim())) {
             problems.add("the chaos switch FORGETOPS_CHAOS_RELAY_CRASH must be off");
         }
+        if (!"false".equalsIgnoreCase(env.getProperty("forgetops.chaos.chatty-traces", "false").trim())) {
+            problems.add("the chaos switch FORGETOPS_CHAOS_CHATTY_TRACES must be off");
+        }
         if (!"false".equalsIgnoreCase(env.getProperty("forgetops.events.enabled", "false"))
                 && !"SASL_SSL".equals(env.getProperty("forgetops.events.security-protocol"))) {
             problems.add("FORGETOPS_KAFKA_SECURITY must be SASL_SSL (events travel unencrypted and anyone can send some)");

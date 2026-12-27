@@ -15,9 +15,14 @@ import com.forgetops.notary.NotaryModel.NotarySummary;
 import com.forgetops.score.ScoreModel.ScoreRequest;
 import com.forgetops.score.ScoreModel.ScoreSummary;
 import io.temporal.activity.Activity;
+import com.forgetops.telemetry.Spans;
+import com.forgetops.telemetry.TelemetrySwitch;
+import com.forgetops.telemetry.TracePropagator;
 import io.temporal.client.WorkflowClient;
+import io.temporal.client.WorkflowClientOptions;
 import io.temporal.client.WorkflowOptions;
 import io.temporal.client.WorkflowStub;
+import io.temporal.testing.TestEnvironmentOptions;
 import io.temporal.testing.TestWorkflowEnvironment;
 import io.temporal.worker.Worker;
 import org.junit.jupiter.api.AfterEach;
@@ -55,11 +60,13 @@ class ErasureWorkflowTest {
 
     @BeforeEach
     void setUp() {
-        env = TestWorkflowEnvironment.newInstance();
+        env = TestWorkflowEnvironment.newInstance(TestEnvironmentOptions.newBuilder()
+                .setWorkflowClientOptions(WorkflowClientOptions.newBuilder()
+                        .setContextPropagators(List.of(new TracePropagator())).build()).build());
         Worker worker = env.newWorker(QUEUE);
         worker.registerWorkflowImplementationTypes(ErasureWorkflowImpl.class);
         activities = new FakeActivities();
-        worker.registerActivitiesImplementations(activities);
+        worker.registerActivitiesImplementations(new TracedActivities(activities));
         env.start();
         client = env.getWorkflowClient();
     }
@@ -359,6 +366,39 @@ class ErasureWorkflowTest {
         assertThat(result.state()).isEqualTo(ErasureState.COMPLETED);
         assertThat(result.forgetScore()).isNotNull();
         assertThat(result.notarized()).isNull();
+    }
+
+    @Test
+    void oneErasureIsOneTraceFromTheRequestToTheEndIncludingRetriesAndTheWait() {
+        try (TelemetrySwitch traces = new TelemetrySwitch()) {
+            activities.failNextAttempts("PURGE_VECTORS", 2);
+            ErasureWorkflow workflow = Spans.in("request", now -> start(3));
+            ErasureStatus waiting = waitFor(workflow, ErasureState.AWAITING_APPROVAL);
+            Spans.waited("wait for approval", waiting.traceparent(), java.time.Instant.parse(waiting.stateSince()), now -> now);
+            workflow.approve("dpo-meera");
+            assertThat(result(workflow).state()).isEqualTo(ErasureState.COMPLETED);
+
+            assertThat(traces.sent).extracting(io.opentelemetry.sdk.trace.data.SpanData::getName).containsExactlyInAnyOrder("request",
+                    "plan", "wait for approval", "step PURGE_VECTORS", "step PURGE_VECTORS", "step PURGE_VECTORS", "step SHRED_KEY",
+                    "verify", "score", "notarize");
+            assertThat(traces.sent).extracting(io.opentelemetry.sdk.trace.data.SpanData::getTraceId)
+                    .containsOnly(Spans.traceId(waiting.traceparent()));
+            assertThat(traces.sent).filteredOn(s -> s.getStatus().getStatusCode() == io.opentelemetry.api.trace.StatusCode.ERROR).hasSize(2);
+        }
+    }
+
+    /** What a new worker does after a crash: run the workflow code again against the history. Any difference fails. */
+    @Test
+    void theHistoryOfAFinishedErasureReplaysWithoutADifference() throws Exception {
+        activities.armed = true;
+        activities.attackResults.add(leaked(1));
+        ErasureWorkflow workflow = start(3);
+        waitFor(workflow, ErasureState.AWAITING_APPROVAL);
+        workflow.approve("dpo-meera");
+        waitFor(workflow, ErasureState.BLOCKED);
+        workflow.retry("dpo-meera");
+        assertThat(result(workflow).state()).isEqualTo(ErasureState.COMPLETED);
+        io.temporal.testing.WorkflowReplayer.replayWorkflowExecution(client.fetchHistory("erasure-" + priya), ErasureWorkflowImpl.class);
     }
 
     private static void sleep(long millis) {

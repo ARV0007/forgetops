@@ -5,6 +5,7 @@ import com.forgetops.ai.ChatModel.Message;
 import com.forgetops.counsel.CounselModel.Interpretation;
 import com.forgetops.counsel.CounselModel.Policy;
 import com.forgetops.counsel.CounselModel.RequestKind;
+import com.forgetops.telemetry.Spans;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -71,6 +72,10 @@ public class RequestInterpreter {
     }
 
     public Interpretation interpret(String request) {
+        return Spans.in("agent counsel", now -> interpretNow(request));
+    }
+
+    private Interpretation interpretNow(String request) {
         if (request == null || request.isBlank()) {
             throw new IllegalArgumentException("The request text is empty");
         }

@@ -474,6 +474,22 @@ sequenceDiagram
 - An erasure starts with CATCH_UP_EVENTS: the company flushes its outbox, ForgetOps reads up to the current end of
   the log, and no unexplained message may be about her. Otherwise it stops before anything is erased.
 
+## Traces (Day 18)
+
+```mermaid
+flowchart LR
+    R[request] --> W[Temporal workflow<br/>header: traceparent]
+    W --> A[activities<br/>TracedActivities]
+    A --> G[agents, questions,<br/>model calls]
+    R & A & G -->|only fields in Attr| S[spans]
+    S --> P{PrivacyGuard<br/>allowlist}
+    P -->|harmless| J[Jaeger]
+    P -.->|prompt, error text,<br/>unknown field or name| X[dropped]
+```
+
+- The trace id lives in Temporal's history, so a worker that takes over after a crash continues the same trace.
+- Waiting for a person is a span too. Reading requests are not traced.
+
 ## The demo company's data flow (one customer message)
 
 ```mermaid
@@ -502,6 +518,8 @@ Every arrow that creates a copy also calls `ForgetOpsClient`, so the copy gets p
 | Qdrant   | 6343 REST, 6344 gRPC | 6333/6334 = TriRAG |
 | Ollama   | 11434 (runs natively on the Mac) | chat: qwen2.5:7b-instruct, embeddings: nomic-embed-text |
 | Temporal | 7235 gRPC, 8235 web UI | 7233/8233 are Temporal's defaults; kept free for other projects |
+| Redpanda | 19292 | Kafka's default 9092 stays free |
+| Jaeger | 4328 OTLP, 8236 web UI | 4318/16686 are the defaults; kept free for other projects |
 
 ## API
 
@@ -685,6 +703,8 @@ One physical summary, two passports. Each points only at its own person's parent
 | Certificates are signed *and* logged (Day 14) | A signature stops outsiders; the log stops the signer from issuing two versions or denying one |
 | Standard Merkle hashing (RFC 9162), not our own (Day 14) | Published test values, known proofs, and any other verifier can check us |
 | The offline verifier is separate code in another language (Day 14) | A bug shared by maker and checker would stay invisible |
+| Allowlist, not redaction, for traces (Day 18) | A filter misses the detail nobody thought of |
+| No automatic instrumentation (Day 18) | It would record addresses, SQL and headers; we write a few chosen spans by hand |
 | Outbox + inbox instead of "exactly-once" Kafka transactions (Day 17) | Those only cover Kafka itself, not the two databases at its ends |
 | Ids only in events (Day 17) | An append-only log can't erase one person |
 | An erasure stops when Kafka is down (Day 17) | "We couldn't look" must never read as "nothing there" |
@@ -724,6 +744,7 @@ One physical summary, two passports. Each points only at its own person's parent
 - The Forget Score's weights are a judgement, and it covers what was measured: the registered stores, the plugged-in AI features, the vector index. It is evidence, not a legal finding (Day 13).
 - The log can't stop an insider who holds both the database and the signing key; it only makes the rewrite visible to someone who kept an older head. Receipt holders can now check that themselves (Day 15), but nobody outside collects heads automatically.
 - OpenBao runs in dev mode: a restart loses the signing key. Old receipts stay valid (public keys are kept), but the audit warns about the change (Day 14; persistent storage is Day 20).
+- Traces of the last second before a crash are lost, and Jaeger keeps traces in memory only (Day 18).
 - Only the returns desk announces its copies through events; the older demo systems call ForgetOps directly (Day 17).
 - On the laptop Kafka has no login, so any local program could send lineage events (Day 17).
 - A copy announced after a plan was approved, in a store the plan did not cover, is reported as a gap and needs a new erasure (Day 17).

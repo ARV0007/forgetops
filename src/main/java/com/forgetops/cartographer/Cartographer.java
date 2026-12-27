@@ -18,6 +18,8 @@ import com.forgetops.surgeon.NeedleFinder;
 import com.forgetops.surgeon.NeedleFinder.Needle;
 import com.forgetops.surgeon.NeedleFinder.Weight;
 import com.forgetops.surgeon.SurgeonConfig;
+import com.forgetops.telemetry.Attr;
+import com.forgetops.telemetry.Spans;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -104,6 +106,14 @@ public class Cartographer {
     // ------------------------------------------------------------------ hunt
 
     public List<Shadow> hunt(UUID subjectId) {
+        return Spans.in("agent cartographer", now -> {
+            List<Shadow> found = huntNow(subjectId);
+            now.put(Attr.FOUND, found.size());
+            return found;
+        });
+    }
+
+    private List<Shadow> huntNow(UUID subjectId) {
         List<Needle> needles = needleFinder.find(subjectId).stream()
                 .filter(n -> n.weight() != Weight.WEAK)
                 .toList();

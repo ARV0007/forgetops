@@ -18,6 +18,8 @@ import com.forgetops.subject.Subject;
 import com.forgetops.subject.SubjectService;
 import com.forgetops.surgeon.NeedleFinder.Needle;
 import com.forgetops.surgeon.NeedleFinder;
+import com.forgetops.telemetry.Attr;
+import com.forgetops.telemetry.Spans;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -122,7 +124,7 @@ public class Adversary {
                      SubjectService subjects, Counsel counsel, AttackRepository reports,
                      MembershipInference membership, ModelMembership models,
                      @Value("${forgetops.adversary.attacker-turns:3}") int attackerTurns) {
-        this.surfaces = surfaces.stream().collect(Collectors.toMap(AttackSurface::surface, Function.identity()));
+        this.surfaces = surfaces.stream().collect(Collectors.toMap(AttackSurface::surface, Adversary::traced));
         this.chat = chat;
         this.needleFinder = needleFinder;
         this.locker = locker;
@@ -139,6 +141,14 @@ public class Adversary {
      * the attack should find her, which shows it works). ERASURE uses the kit taken before the erasure began.
      */
     public AttackReport attack(UUID subjectId, ReportKind kind, String workflowId, int round) {
+        return Spans.in("agent adversary", now -> {
+            AttackReport r = attackNow(subjectId, kind, workflowId, round);
+            now.put(Attr.KIND, kind.name()).put(Attr.ROUND, round).put(Attr.FOUND, r.leaks() + r.exposures());
+            return r;
+        });
+    }
+
+    private AttackReport attackNow(UUID subjectId, ReportKind kind, String workflowId, int round) {
         Subject subject = subjects.get(subjectId);
         if (kind == ReportKind.ERASURE) {
             Optional<AttackReport> already = reports.find(subjectId, workflowId, round);
@@ -220,6 +230,24 @@ public class Adversary {
                 round, subjectId, report.verdict(), report.probes(), leaks, exposures, report.untraced(),
                 report.expected());
         return report;
+    }
+
+    /** Day 18: each question to the company's AI is a bar on the timeline. The question itself isn't written down. */
+    private static AttackSurface traced(AttackSurface real) {
+        return new AttackSurface() {
+            @Override
+            public String surface() {
+                return real.surface();
+            }
+
+            @Override
+            public SurfaceReply probe(String customerRef, String message) {
+                return Spans.in("ask " + real.surface(), now -> {
+                    now.put(Attr.SURFACE, real.surface());
+                    return real.probe(customerRef, message);
+                });
+            }
+        };
     }
 
     /** A membership result as one more finding, so blocking, leads and the repair work like for any other. */

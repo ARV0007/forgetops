@@ -34,6 +34,8 @@ in Docker, runs the tests, starts the app on http://localhost:8085 and proves cr
 | OpenBao  | 8210      |
 | Qdrant   | 6343/6344 |
 | Temporal | 7235 (web UI: http://localhost:8235) |
+| Redpanda (Kafka) | 19292 |
+| Jaeger | 4328 (web UI: http://localhost:8236) |
 
 Everything listens on 127.0.0.1 only (this Mac), never on your Wi-Fi.
 
@@ -91,7 +93,8 @@ npx @modelcontextprotocol/inspector   # Transport: Streamable HTTP, URL http://l
 | 15 | Public receipt checker at `/verify`: the customer's own browser checks the receipt, and comparing it with today's log exposes a rewritten history | done |
 | 16 | Exact unlearning (SISA) for a model trained on customer messages: one shard retrained, identical bit for bit to a training from scratch; membership test on the weights; `ai-training` as its own purpose | done |
 | 17 | Lineage events through Kafka (Redpanda): transactional outbox, exactly-once effect through an inbox, dead letters; erasures wait for copies still in the post | done |
-| 18+ | See [docs/PLAN.md](docs/PLAN.md) | planned |
+| 18 | OpenTelemetry: one trace per erasure in Jaeger, across approval and crashes; an allowlist guard keeps every prompt and personal detail out | done |
+| 19+ | See [docs/PLAN.md](docs/PLAN.md) | planned |
 
 ## Docs
 

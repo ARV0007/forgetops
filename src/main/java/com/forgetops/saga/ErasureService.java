@@ -8,6 +8,8 @@ import com.forgetops.saga.ErasureModel.ErasureState;
 import com.forgetops.saga.ErasureModel.ErasureStatus;
 import com.forgetops.saga.ErasureModel.RetentionStatus;
 import com.forgetops.subject.SubjectService;
+import com.forgetops.telemetry.Attr;
+import com.forgetops.telemetry.Spans;
 import io.temporal.client.WorkflowClient;
 import io.temporal.client.WorkflowException;
 import io.temporal.client.WorkflowExecutionAlreadyStarted;
@@ -19,6 +21,7 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Predicate;
@@ -90,12 +93,13 @@ public class ErasureService {
         if (by.equalsIgnoreCase(now.requestedBy())) {
             throw new SagaExceptions.SelfApproval(by);
         }
+        waited("wait for approval", now);
         stub(subjectId).approve(by);
         return waitUntil(subjectId, s -> s.state() != ErasureState.AWAITING_APPROVAL, Duration.ofSeconds(10));
     }
 
     public ErasureStatus reject(UUID subjectId, String by, String reason) {
-        requireState(subjectId, ErasureState.AWAITING_APPROVAL, "reject");
+        waited("wait for approval", requireState(subjectId, ErasureState.AWAITING_APPROVAL, "reject"));
         stub(subjectId).reject(by, reason);
         return waitUntil(subjectId, s -> s.state() != ErasureState.AWAITING_APPROVAL, Duration.ofSeconds(10));
     }
@@ -135,8 +139,17 @@ public class ErasureService {
             // Day 12: the repair erases copies nobody approved yet, so it needs the same four eyes as the plan.
             throw new SagaExceptions.SelfApproval(by);
         }
+        waited("wait for a human", now);
         stub(subjectId).retry(by);
         return waitUntil(subjectId, s -> s.state() != ErasureState.BLOCKED, Duration.ofSeconds(10));
+    }
+
+    /** Day 18: the hours an erasure waited for a person are part of its timeline too. */
+    private static void waited(String name, ErasureStatus until) {
+        if (until.traceparent() != null && until.stateSince() != null) {
+            Spans.waited(name, until.traceparent(), Instant.parse(until.stateSince()), now ->
+                    now.put(Attr.SUBJECT, until.subjectId().toString()).put(Attr.WAITED_FOR, until.state().name()));
+        }
     }
 
     private ErasureStatus requireState(UUID subjectId, ErasureState expected, String action) {

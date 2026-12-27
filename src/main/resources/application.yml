@@ -22,6 +22,11 @@ spring:
   flyway:
     enabled: true
 
+# Day 18: a log line written inside a trace shows its id, so the two can be looked up together.
+logging:
+  pattern:
+    correlation: "[%X{traceId:-}] "
+
 management:
   endpoints:
     web:
@@ -120,6 +125,13 @@ forgetops:
     stale-model: ${FORGETOPS_CHAOS_STALE_MODEL:false}
     # Day 17 chaos testing only: the outbox relay fails once after sending, before marking the messages as sent.
     relay-crash: ${FORGETOPS_CHAOS_RELAY_CRASH:false}
+    # Day 18 chaos testing only: every prompt is written into its trace; the PrivacyGuard has to stop it.
+    chatty-traces: ${FORGETOPS_CHAOS_CHATTY_TRACES:false}
+
+  # Day 18: OpenTelemetry traces (Jaeger in docker-compose, http://localhost:8236).
+  telemetry:
+    enabled: ${FORGETOPS_TRACES:true}
+    otlp-endpoint: ${FORGETOPS_OTLP_ENDPOINT:http://localhost:4328/v1/traces}
 
   # Day 17: lineage events through Kafka (Redpanda in docker-compose).
   events:

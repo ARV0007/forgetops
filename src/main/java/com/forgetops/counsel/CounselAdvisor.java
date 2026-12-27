@@ -8,6 +8,7 @@ import com.forgetops.counsel.CounselModel.Opinion;
 import com.forgetops.counsel.CounselModel.Policy;
 import com.forgetops.counsel.CounselModel.RequestKind;
 import com.forgetops.counsel.CounselModel.Rule;
+import com.forgetops.telemetry.Spans;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -82,6 +83,10 @@ public class CounselAdvisor {
 
     /** subjectId (optional): explain Counsel's current decisions for this person, under this kind of request. */
     public Advice ask(String question, UUID subjectId, RequestKind kind, List<String> purposes) {
+        return Spans.in("agent counsel", now -> askNow(question, subjectId, kind, purposes));
+    }
+
+    private Advice askNow(String question, UUID subjectId, RequestKind kind, List<String> purposes) {
         if (question == null || question.isBlank()) {
             throw new IllegalArgumentException("The question is empty");
         }

@@ -141,6 +141,7 @@
 - A public door needs locks: content policy by script hash, Trusted Types, a limit per address, nothing personal in the public endpoint.
 - A third independent verifier (JavaScript, after Java and Python).
 - Tests: 261 → 267. Verify script: scripts/day15-verify.command (pauses twice so you can try the page).
+- Verified on the Mac on the first run (commit 5614c05, 267 tests): the page's JavaScript and the Python verifier agree, and the rewritten log is exposed.
 - Next: Day 16, SISA exact unlearning for a small classifier (stretch).
 
 ## 2026-12-26 (Day 16)
@@ -149,6 +150,7 @@
 - New purpose ai-training: a customer can stop only that, and later training runs skip her.
 - Proof: a model trained from scratch without her has the same weights, bit for bit.
 - Tests: 267 → 277. Verify script: scripts/day16-verify.command.
+- Verified on the Mac on the first run (commit ef9bd2d, 277 tests): 184 row visits instead of 736, one shard of four changed, same weights as a training from scratch. The known-answer test gives the same bytes on Apple Silicon as on Linux.
 - Next: Day 17, lineage events through Kafka/Redpanda with the outbox pattern.
 
 ## 2026-12-26 (Day 17)
@@ -156,4 +158,12 @@
 - Erasures now wait for copies that are still "in the post", and stop if Kafka is down or a message can't be explained.
 - Dead letters without content, resolved by name; copies made after an erasure are marked as late.
 - Tests: 277 → 289. Verify script: scripts/day17-verify.command (stops Kafka and kills the app on purpose).
+- Verified on the Mac on the first run (commit a110148, 289 tests), with the real Redpanda v26.1.14 and kafka-clients 3.9.1.
 - Next: Day 18, OpenTelemetry traces with redacted prompts.
+
+## 2026-12-27 (Day 18)
+- OpenTelemetry: one erasure = one trace in Jaeger, from the request through the wait for approval, every step, agent and model call, to the signed certificate. It continues across a crash.
+- Nothing personal in it: an allowlist of fields at the pen, and a guard in front of the exporter. A chaos switch writes every prompt into the traces, and none of it gets out.
+- Log lines carry the trace id. With Jaeger down, erasing works the same.
+- Tests: 289 → 303. Verify script: scripts/day18-verify.command (pauses once so you can look at the trace).
+- Next: Day 19, load test with k6 (stretch).

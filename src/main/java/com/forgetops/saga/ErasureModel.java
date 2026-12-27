@@ -192,14 +192,15 @@ public final class ErasureModel {
                                 String startedAt, String finishedAt,
                                 List<String> waitingFor, List<String> retentionWorkflows,
                                 List<AttackSummary> attacks, boolean repairNeeded,
-                                ScoreSummary forgetScore, NotarySummary notarized) {
+                                ScoreSummary forgetScore, NotarySummary notarized,
+                                String stateSince, String traceparent) {
 
         public ErasureStatus(String workflowId, UUID subjectId, ErasureState state, String requestedBy, String reason,
                              ErasurePlan plan, String decidedBy, String rejectionReason, String currentStep,
                              String blockedReason, List<StepResult> steps, VerifyResult verification,
                              String startedAt, String finishedAt) {
             this(workflowId, subjectId, state, requestedBy, reason, plan, decidedBy, rejectionReason, currentStep,
-                    blockedReason, steps, verification, startedAt, finishedAt, List.of(), List.of(), List.of(), false, null, null);
+                    blockedReason, steps, verification, startedAt, finishedAt, List.of(), List.of(), List.of(), false, null, null, null, null);
         }
     }
 }

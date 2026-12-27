@@ -1,5 +1,6 @@
 package com.forgetops.saga;
 
+import com.forgetops.telemetry.TracePropagator;
 import io.temporal.client.WorkflowClient;
 import io.temporal.client.WorkflowClientOptions;
 import io.temporal.serviceclient.WorkflowServiceStubs;
@@ -8,6 +9,8 @@ import io.temporal.worker.Worker;
 import io.temporal.worker.WorkerFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+
+import java.util.List;
 
 /**
  * Wires the app to Temporal. The app plays two roles at once:
@@ -30,6 +33,7 @@ public class TemporalConfig {
     WorkflowClient workflowClient(WorkflowServiceStubs stubs, SagaProperties props) {
         return WorkflowClient.newInstance(stubs, WorkflowClientOptions.newBuilder()
                 .setNamespace(props.namespace())
+                .setContextPropagators(List.of(new TracePropagator()))      // Day 18: one trace per erasure
                 .build());
     }
 
@@ -42,7 +46,7 @@ public class TemporalConfig {
         WorkerFactory factory = WorkerFactory.newInstance(client);
         Worker worker = factory.newWorker(props.taskQueue());
         worker.registerWorkflowImplementationTypes(ErasureWorkflowImpl.class, RetentionWorkflowImpl.class);
-        worker.registerActivitiesImplementations(activities);
+        worker.registerActivitiesImplementations(new TracedActivities(activities));
         return factory;
     }
 }

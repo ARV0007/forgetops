@@ -14,6 +14,7 @@ import com.forgetops.saga.ErasureModel.VerifyResult;
 import com.forgetops.notary.NotaryModel.NotarySummary;
 import com.forgetops.score.ScoreModel.ScoreRequest;
 import com.forgetops.score.ScoreModel.ScoreSummary;
+import com.forgetops.telemetry.Spans;
 import io.temporal.activity.ActivityOptions;
 import io.temporal.api.enums.v1.ParentClosePolicy;
 import io.temporal.common.RetryOptions;
@@ -56,6 +57,8 @@ public class ErasureWorkflowImpl implements ErasureWorkflow {
     private String workflowId;
     private ErasureRequest request;
     private ErasureState state = ErasureState.PLANNING;
+    private String stateSince;
+    private String traceparent;
     private ErasurePlan plan;
     private String approvedBy;
     private String rejectedBy;
@@ -84,21 +87,23 @@ public class ErasureWorkflowImpl implements ErasureWorkflow {
         this.request = request;
         this.workflowId = Workflow.getInfo().getWorkflowId();
         this.startedAt = now();
+        this.stateSince = startedAt;
+        this.traceparent = Spans.traceparent();         // Day 18: comes from the workflow's header, so a replay sees the same
         ErasureActivities activities = Workflow.newActivityStub(ErasureActivities.class, activityOptions(request));
 
         // 1. Dry run: work out what WOULD be erased. Nothing is touched yet.
         plan = activities.plan(request.subjectId(), request.kindOrDefault(), request.purposesOrEmpty());
 
         // 2. Stop and wait for a human decision (this wait survives crashes and restarts).
-        state = ErasureState.AWAITING_APPROVAL;
+        to(ErasureState.AWAITING_APPROVAL);
         boolean decided = Workflow.await(Duration.ofSeconds(request.approvalTimeoutSeconds()),
                 () -> approvedBy != null || rejectedBy != null);
         if (!decided) {
-            state = ErasureState.EXPIRED;
+            to(ErasureState.EXPIRED);
             return finish();
         }
         if (rejectedBy != null) {
-            state = ErasureState.REJECTED;
+            to(ErasureState.REJECTED);
             return finish();
         }
 
@@ -106,7 +111,7 @@ public class ErasureWorkflowImpl implements ErasureWorkflow {
         //    Only steps a human approved ever run: the plan's steps, plus the ones it deferred for a hold.
         //    Day 12: just before SHRED_KEY, the Adversary attacks (version-gated: older runs replay unchanged).
         int adversaryVersion = Workflow.getVersion("adversary-before-shred", Workflow.DEFAULT_VERSION, 1);
-        state = ErasureState.ERASING;
+        to(ErasureState.ERASING);
         Set<String> approved = new HashSet<>();
         plan.steps().forEach(s -> approved.add(s.step()));
         deferredSteps(plan).forEach(s -> approved.add(s.step()));
@@ -132,7 +137,7 @@ public class ErasureWorkflowImpl implements ErasureWorkflow {
                 break;
             }
             // 3b. Day 10: everything allowed is done. Wait for a hold to be released, then plan again.
-            state = ErasureState.WAITING_FOR_HOLDS;
+            to(ErasureState.WAITING_FOR_HOLDS);
             Workflow.await(RECHECK_HOLDS_EVERY, () -> holdsChanged);
             holdsChanged = false;
             latest = activities.plan(request.subjectId(), request.kindOrDefault(), request.purposesOrEmpty());
@@ -143,7 +148,7 @@ public class ErasureWorkflowImpl implements ErasureWorkflow {
             deferredSteps(latest).stream().map(PlannedStep::step)
                     .filter(s -> approved.contains(s) && !done.contains(s))
                     .forEach(waitingFor::add);
-            state = ErasureState.ERASING;
+            to(ErasureState.ERASING);
         }
 
         // 3c. Day 12: no key to shred (or it was deferred and never came): the Adversary still gets its turn.
@@ -152,7 +157,7 @@ public class ErasureWorkflowImpl implements ErasureWorkflow {
         }
 
         // 4. Don't trust the steps' own reports: recount what is still LIVE that should be gone.
-        state = ErasureState.VERIFYING;
+        to(ErasureState.VERIFYING);
         verification = activities.verify(request.subjectId(), request.kindOrDefault(), request.purposesOrEmpty(),
                 approved.contains(KeyShredEraser.STEP));
 
@@ -162,9 +167,9 @@ public class ErasureWorkflowImpl implements ErasureWorkflow {
             startRetentionTimer(retained);
         }
         if (!verification.clean()) {
-            state = ErasureState.COMPLETED_WITH_GAPS;
+            to(ErasureState.COMPLETED_WITH_GAPS);
         } else {
-            state = retained.isEmpty() ? ErasureState.COMPLETED : ErasureState.COMPLETED_WITH_RETENTION;
+            to(retained.isEmpty() ? ErasureState.COMPLETED : ErasureState.COMPLETED_WITH_RETENTION);
         }
 
         // 6. Day 13: one Forget Score per erasure, in its certificate (version-gated like the attack).
@@ -238,7 +243,7 @@ public class ErasureWorkflowImpl implements ErasureWorkflow {
     private void attackUntilClean(ErasureActivities activities, Set<String> approved, Set<String> done) {
         AttackSummary result = attackOnce(activities, attacks.size() + 1);
         while (result.blocking()) {
-            state = ErasureState.BLOCKED;
+            to(ErasureState.BLOCKED);
             repairNeeded = true;
             blockedReason = ("The Adversary found her data (round %d: %d answers leaked it, %d times it was still in reach of the AI or in the vector index or a trained model). "
                     + "Her key is NOT destroyed. Retry re-plans and erases what was missed; it needs an approver who "
@@ -249,7 +254,7 @@ public class ErasureWorkflowImpl implements ErasureWorkflow {
             retryRequested = false;
             repairNeeded = false;
             blockedReason = null;
-            state = ErasureState.ERASING;
+            to(ErasureState.ERASING);
             ErasurePlan repair = activities.plan(request.subjectId(), request.kindOrDefault(), request.purposesOrEmpty());
             for (PlannedStep step : repair.steps()) {
                 if (KeyShredEraser.STEP.equals(step.step()) || ArmAdversaryStep.STEP.equals(step.step())) {
@@ -276,14 +281,14 @@ public class ErasureWorkflowImpl implements ErasureWorkflow {
                 attacks.add(summary);
                 return summary;
             } catch (ActivityFailure failure) {
-                state = ErasureState.BLOCKED;
+                to(ErasureState.BLOCKED);
                 blockedReason = "ATTACK gave up after its retries: " + reason(failure);
                 log.warn("Erasure {} is BLOCKED: {}", workflowId, blockedReason);
                 retryRequested = false;
                 Workflow.await(() -> retryRequested);
                 retryRequested = false;
                 blockedReason = null;
-                state = ErasureState.ERASING;
+                to(ErasureState.ERASING);
             }
         }
     }
@@ -297,14 +302,14 @@ public class ErasureWorkflowImpl implements ErasureWorkflow {
                 steps.add(result);
                 return result;
             } catch (ActivityFailure failure) {
-                state = ErasureState.BLOCKED;
+                to(ErasureState.BLOCKED);
                 blockedReason = step.step() + " gave up after its retries: " + reason(failure);
                 log.warn("Erasure {} is BLOCKED: {}", workflowId, blockedReason);
                 retryRequested = false;
                 Workflow.await(() -> retryRequested);
                 retryRequested = false;
                 blockedReason = null;
-                state = ErasureState.ERASING;
+                to(ErasureState.ERASING);
             }
         }
     }
@@ -373,7 +378,14 @@ public class ErasureWorkflowImpl implements ErasureWorkflow {
                 List.copyOf(attacks),
                 repairNeeded,
                 forgetScore,
-                notarized);
+                notarized,
+                stateSince,
+                traceparent);
+    }
+
+    private void to(ErasureState next) {
+        state = next;
+        stateSince = now();
     }
 
     private ErasureStatus finish() {
