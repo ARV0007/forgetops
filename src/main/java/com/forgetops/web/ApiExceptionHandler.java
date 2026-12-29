@@ -18,7 +18,9 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 
 import java.util.List;
@@ -85,8 +87,8 @@ public class ApiExceptionHandler {
      * Day 11: a service ForgetOps calls (the model, the vector store) can't be reached or timed out. That's a
      * 503 the caller can retry, not a 500. The cause (host names, ports) goes to the log, not to the caller.
      */
-    @ExceptionHandler(ResourceAccessException.class)
-    ResponseEntity<ProblemDetail> dependencyDown(ResourceAccessException e) {
+    @ExceptionHandler({ResourceAccessException.class, HttpServerErrorException.ServiceUnavailable.class})   // Day 20: a sealed vault says 503
+    ResponseEntity<ProblemDetail> dependencyDown(RestClientException e) {
         org.slf4j.LoggerFactory.getLogger(ApiExceptionHandler.class).warn("A dependency is unreachable: {}", e.getMessage());
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).header(HttpHeaders.RETRY_AFTER, "30")
                 .body(ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,

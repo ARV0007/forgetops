@@ -11,7 +11,7 @@
 #    Wi-Fi anyone could reach Postgres, Qdrant, Temporal and OpenBao (with its well-known dev root token).
 #  - Images are pinned to exact versions (Dependabot proposes upgrades), never :latest, so a run
 #    can't silently pick up a different (or compromised) image.
-#  - These are DEV settings (dev passwords, OpenBao dev mode). The prod profile refuses to start with them.
+#  - These are DEV settings (dev passwords, a root token with a known name). The prod profile refuses them.
 name: forgetops
 
 services:
@@ -31,16 +31,114 @@ services:
       timeout: 3s
       retries: 30
 
-  # The key vault. Dev mode = in-memory and auto-unsealed: perfect for learning,
-  # but it FORGETS ALL KEYS when the container restarts (which crypto-shreds everyone).
-  # We switch to persistent storage before the cloud deployment.
+  # The key vault. Until Day 19 it ran in dev mode and forgot every key when it restarted, which crypto-shredded
+  # everyone. Now its data is on a disk (encrypted), it unlocks itself at the start, and sets itself up the first time.
   openbao:
     image: openbao/openbao:2.7.4
-    command: ["server", "-dev", "-dev-root-token-id=forgetops-dev-root", "-dev-listen-address=0.0.0.0:8200"]
+    command: ["server"]
     cap_add:
       - IPC_LOCK
     ports:
       - "127.0.0.1:8210:8200"
+    volumes:
+      - openbao:/openbao/file
+      - openbao-logs:/openbao/logs
+    environment:
+      # Both come from the file .env, which scripts/_secrets.sh writes once with random values (never in git).
+      #   SEAL_KEY   unlocks the vault when it starts. Without it the files on disk are useless. On the server (Day 21)
+      #              one key in Oracle's Vault can take this role.
+      #   SECRET_ID  the app's password for logging in.
+      OPENBAO_SEAL_KEY: ${OPENBAO_SEAL_KEY:-}
+      OPENBAO_SECRET_ID: ${OPENBAO_SECRET_ID:-}
+      BAO_ADDR: http://127.0.0.1:8200
+      # Written to a config file by the image. "initialize" runs once, on an empty disk.
+      BAO_LOCAL_CONFIG: |
+        disable_mlock = true
+        api_addr      = "http://openbao:8200"
+        cluster_addr  = "http://openbao:8201"
+        listener "tcp" {
+          address     = "0.0.0.0:8200"
+          tls_disable = true
+        }
+        storage "raft" {
+          path    = "/openbao/file"
+          node_id = "forgetops-1"
+        }
+        seal "static" {
+          current_key_id = "local-1"
+          current_key    = "env://OPENBAO_SEAL_KEY"
+        }
+        # Every request to the vault is written down (names and results; secret values only as a keyed hash).
+        audit "file" "to-file" {
+          options {
+            file_path = "/openbao/logs/audit.log"
+          }
+        }
+        initialize "forgetops" {
+          request "transit" {
+            operation = "update"
+            path      = "sys/mounts/transit"
+            data      = { type = "transit" }
+          }
+          request "approle" {
+            operation = "update"
+            path      = "sys/auth/approle"
+            data      = { type = "approle" }
+          }
+          # What the app may do, and nothing else: people's keys and the notary's signature. It can't export a key,
+          # make or restore a backup, delete the notary's key, or change the vault.
+          request "policy" {
+            operation = "update"
+            path      = "sys/policies/acl/forgetops-app"
+            data = {
+              policy = <<POLICY
+        path "transit/keys"                       { capabilities = ["list"] }
+        path "transit/keys/subject-*"             { capabilities = ["create", "update", "read", "delete"] }
+        path "transit/datakey/plaintext/subject-*" { capabilities = ["update"] }
+        path "transit/decrypt/subject-*"          { capabilities = ["update"] }
+        path "transit/keys/forgetops-notary"      { capabilities = ["create", "update", "read"] }
+        path "transit/sign/forgetops-notary"      { capabilities = ["update"] }
+        POLICY
+            }
+          }
+          request "role" {
+            operation = "update"
+            path      = "auth/approle/role/forgetops-app"
+            data = {
+              token_policies          = ["forgetops-app"]
+              token_no_default_policy = true
+              token_ttl               = "1h"
+              token_max_ttl           = "1h"
+            }
+          }
+          request "role-id" {
+            operation = "update"
+            path      = "auth/approle/role/forgetops-app/role-id"
+            data      = { role_id = "forgetops-app" }
+          }
+          request "secret-id" {
+            operation = "update"
+            path      = "auth/approle/role/forgetops-app/custom-secret-id"
+            data = {
+              secret_id = {
+                eval_type   = "string"
+                eval_source = "env"
+                env_var     = "OPENBAO_SECRET_ID"
+              }
+            }
+          }
+          # LOCAL ONLY: a root token with a known name, for the verify scripts (they look behind the app's back and
+          # make backups). It is reachable from this Mac only. The app doesn't use it; the prod profile refuses it.
+          request "dev-token" {
+            operation = "update"
+            path      = "auth/token/create"
+            data = {
+              id        = "forgetops-dev-root"
+              policies  = ["root"]
+              no_parent = true
+            }
+          }
+        }
 
   # Vector database for the AI layer (used from Day 3).
   qdrant:
@@ -86,5 +184,7 @@ services:
 
 volumes:
   redpanda:
+  openbao:
+  openbao-logs:
   pgdata:
   qdrant:

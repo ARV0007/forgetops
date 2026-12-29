@@ -25,6 +25,7 @@ com.forgetops
 ├── crypto
 │   ├── EnvelopeCipher        AES-256-GCM, random IV, AAD binding
 │   └── CryptoException
+├── keyaudit                  (Day 20) does the vault still agree with what we promised?
 ├── keyvault
 │   ├── KeyVault              interface: create / dataKey / unwrap / destroy / exists
 │   ├── OpenBaoKeyVault       real vault via OpenBao Transit (HTTP)
@@ -474,6 +475,24 @@ sequenceDiagram
 - An erasure starts with CATCH_UP_EVENTS: the company flushes its outbox, ForgetOps reads up to the current end of
   the log, and no unexplained message may be about her. Otherwise it stops before anything is erased.
 
+## The key vault (Day 20)
+
+```mermaid
+flowchart LR
+    E[.env<br/>seal key] -->|unlocks at start| V[(OpenBao<br/>raft storage)]
+    A[ForgetOps] -->|role + secret| L[login] -->|token, 1 hour| A
+    A -->|people's keys,<br/>notary signature| V
+    V --> W[audit log]
+    B[old backup] -.->|restore: destroyed<br/>keys are back| V
+    K[key audit<br/>start, every 5 min] -->|what did we promise?| D[(Postgres)]
+    K -->|which keys exist?| V
+    K -->|forgotten, but key exists| X[destroy again<br/>+ incident]
+    K -->|not forgotten, no key| Y[report: LOST]
+```
+
+- The database decides, because it remembers the promise. A vault that doesn't answer is "unknown", never "all lost".
+- The app can't export keys, make backups, or delete the notary's key.
+
 ## Many at once (Day 19)
 
 ```mermaid
@@ -588,6 +607,8 @@ taken from the key, and a body naming someone else is refused (403).
 | GET | /api/v1/log/head | the latest signed head: size, root, time, signature | 14 |
 | GET | /api/v1/log/consistency?first=&second= | proof that the log of size `second` starts with the log of size `first` | 14 |
 | GET | /api/v1/log/audit | recompute the whole log: problems and warnings | 14 |
+| POST | /api/v1/keys/audit | compare the key vault with our records now (admin) | 20 |
+| GET | /api/v1/keys/incidents | resurrected and lost keys found so far | 20 |
 | POST | /api/v1/log/pending | sign certificates issued while the vault was down (admin) | 14 |
 | GET | /api/v1/subjects/{id}/counsel?kind=&purposes= | Counsel's decisions per store and purpose (dry run) | 10 |
 | POST | /api/v1/subjects/{id}/holds | place a legal hold `{stores, caseRef, reason, placedBy}` (stores empty = all) | 10 |
@@ -719,6 +740,8 @@ One physical summary, two passports. Each points only at its own person's parent
 | Certificates are signed *and* logged (Day 14) | A signature stops outsiders; the log stops the signer from issuing two versions or denying one |
 | Standard Merkle hashing (RFC 9162), not our own (Day 14) | Published test values, known proofs, and any other verifier can check us |
 | The offline verifier is separate code in another language (Day 14) | A bug shared by maker and checker would stay invisible |
+| No per-person keys in OCI Vault (Day 20) | Deletion takes 7 days at least and can be cancelled, so the certificate would be false |
+| App logs in with AppRole instead of a fixed token (Day 20) | A stolen token stops working after an hour, and opens little |
 | Group commit for rebuilds (Day 19) | A rebuild costs the same for one person as for fifty |
 | Postgres advisory lock instead of a lock service (Day 19) | Already there, and it frees itself when an app dies |
 | Sentence vectors only in RAM, 5 minutes, without the text (Day 19) | They are copies of personal data |
@@ -736,7 +759,10 @@ One physical summary, two passports. Each points only at its own person's parent
 
 ## Known limitations
 
-- OpenBao runs in **dev mode**: keys live in memory and vanish on container restart, which shreds everyone. Fixed on Day 20.
+- Whoever has the vault's disk and the seal key can also dig out old bytes of deleted keys; only an HSM rules that out (Day 20).
+- If the vault AND the database are restored from the same old backup, nobody remembers the promise and the key audit sees nothing. Keep vault backups short, and apart from the database's (Day 20).
+- Between a restore and the next key audit (5 minutes at most, or the next start) a resurrected key exists. ForgetOps itself refuses to use it (Day 20).
+- Losing `.env` (the seal key) while the vault's volume still exists loses every key (Day 20).
 - No TLS yet: API keys must only cross a network behind HTTPS (ingress, Days 21-22). Rate limits are per instance (Day S).
 - RAG retrieval has no similarity threshold yet (always top 3), which over-taints on purpose.
 - Redaction is exact matching; the Tracer adds rephrasings, but only ones a judge confirms with one of her anchors.
@@ -762,7 +788,6 @@ One physical summary, two passports. Each points only at its own person's parent
 - Membership inference finds her exact vector (or a very close one). A vector made from someone else's paraphrase of her is outside it; so is an index built with an embedding model ForgetOps can't call (Day 13).
 - The Forget Score's weights are a judgement, and it covers what was measured: the registered stores, the plugged-in AI features, the vector index. It is evidence, not a legal finding (Day 13).
 - The log can't stop an insider who holds both the database and the signing key; it only makes the rewrite visible to someone who kept an older head. Receipt holders can now check that themselves (Day 15), but nobody outside collects heads automatically.
-- OpenBao runs in dev mode: a restart loses the signing key. Old receipts stay valid (public keys are kept), but the audit warns about the change (Day 14; persistent storage is Day 20).
 - Up to 5 minutes after an erasure, the vector of one of her sentences can still be in the app's memory, if someone else's Tracer read it just before it was deleted (Day 19). Never on disk.
 - A crash within the few milliseconds between the index switch and the sweep can lose the search entry of a message written in just that moment; the message itself is safe in the database (Day 19).
 - The Tracer still reads every sentence per erasure, so the work grows with customers times erasures (Day 19).

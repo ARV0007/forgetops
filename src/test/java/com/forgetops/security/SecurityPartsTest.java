@@ -145,7 +145,7 @@ class SecurityPartsTest {
 
         List<String> problems = ProductionSafetyCheck.problems(dev);
 
-        assertThat(problems).hasSize(12).anyMatch(p -> p.contains("SASL_SSL")).anyMatch(p -> p.contains("FORGETOPS_CHAOS_STALE_MODEL")).anyMatch(p -> p.contains("FORGETOPS_CHAOS_GHOST_VECTOR")).anyMatch(p -> p.contains("FORGETOPS_CHAOS_LYING_ERASER"));
+        assertThat(problems).hasSize(13).anyMatch(p -> p.contains("OPENBAO_SECRET_ID")).anyMatch(p -> p.contains("OPENBAO_TOKEN")).anyMatch(p -> p.contains("SASL_SSL")).anyMatch(p -> p.contains("FORGETOPS_CHAOS_STALE_MODEL")).anyMatch(p -> p.contains("FORGETOPS_CHAOS_GHOST_VECTOR")).anyMatch(p -> p.contains("FORGETOPS_CHAOS_LYING_ERASER"));
         assertThat(String.join("\n", problems)).doesNotContain(ProductionSafetyCheck.DEV_BAO_TOKEN,
                 ProductionSafetyCheck.DEV_PEPPER, "=forgetops");
         assertThatThrownBy(() -> new ProductionSafetyCheck(dev).check()).hasMessageContaining("Refusing to start");
@@ -155,7 +155,7 @@ class SecurityPartsTest {
     void aProperProdConfigStartsAndTheDevProfileIsNotChecked() {
         MockEnvironment prod = new MockEnvironment()
                 .withProperty("forgetops.keyvault.provider", "openbao")
-                .withProperty("forgetops.keyvault.openbao-token", "s.scoped-transit-token")
+                .withProperty("forgetops.keyvault.openbao-secret-id", "s".repeat(40))
                 .withProperty("spring.datasource.password", "a-real-password")
                 .withProperty("forgetops.company.suppression-pepper", "x".repeat(40))
                 .withProperty("forgetops.security.api-keys", "ops:OPERATOR:" + "a".repeat(64));

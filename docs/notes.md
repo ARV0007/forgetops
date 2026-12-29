@@ -442,3 +442,33 @@ Audit against the 30 items of the "Vibe Coding Security Audit" guide; full repor
 - A task queue without a worker is silent: the tests simply hung.
 - `String.replaceFirst` compiles its regular expression on every call: 30% of all CPU time in the 1,000-person run.
 - Raise the rate limits for a load test, or you measure the rate limiter.
+
+**Measured on the Mac (MacBook Air, 29 Dec)**
+
+| | people | median | p95 | slowest |
+|---|---|---|---|---|
+| Our own system (stand-in for the AI) | 1,000 at once | 353 s | 397 s | 411 s |
+| Real AI, qwen2.5:7b | 3 at once | 461 s | 463 s | 463 s |
+
+With the real AI, looking for paraphrases alone takes 133 s (median); all the deleting together takes less than a second.
+
+## Day 20 (29 Dec 2026): a key vault that survives restarts
+
+**Built**
+- OpenBao 2.7.4 with raft storage on a volume, a static seal (`OPENBAO_SEAL_KEY`), declarative self-initialization and a file audit log, all inside docker-compose.yml. `scripts/_secrets.sh` writes `.env` once.
+- `OpenBaoLogin`: AppRole login, 1-hour token, renewed after 45 minutes and after a 403. Policy: people's keys, and signing with the notary's key; nothing else.
+- `keyaudit`: compares `data_subject` with the vault's list of keys at startup, every 5 minutes and on demand. RESURRECTED = destroyed again; LOST = reported. Table `key_incident` (V13). `POST /api/v1/keys/audit` (admin), `GET /api/v1/keys/incidents`.
+- `SubjectService.readRecords` never decrypts for a forgotten person, even if the key is back.
+- Prod guard: demands the login, refuses any fixed token.
+- `LineageCatchUp` shares one look at Kafka between everyone who waits (found on the Mac during Day 19).
+- Tests: 332 → 344.
+
+**Changed plan**
+- No OCI Vault adapter. Deleting a key there takes at least 7 days and can be cancelled. One OCI key as the seal for OpenBao is the better use (Day 21); OpenBao supports it through a plugin.
+
+**Gotchas**
+- A restored vault backup brings destroyed keys back AND forgets current tokens. Both have to be handled.
+- `{"audit": ...}` in JSON didn't parse; the same in HCL did. The image writes `BAO_LOCAL_CONFIG` into a .json file, but HCL inside works.
+- A method of a Java record isn't part of its JSON. `ok()` needed `@JsonProperty`.
+- The first version logged in at the first request, so a wrong secret would have hit a customer. Now it logs in at startup.
+- Losing `.env` while the volume still exists means the vault can never be opened again.

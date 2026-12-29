@@ -11,8 +11,12 @@ public class KeyVaultConfig {
     KeyVault keyVault(KeyVaultProperties props) {
         return switch (props.provider()) {
             case "openbao" -> {
-                OpenBaoKeyVault vault = new OpenBaoKeyVault(props.openbaoUrl(), props.openbaoToken());
-                vault.ensureTransitEngine();
+                OpenBaoKeyVault vault = new OpenBaoKeyVault(OpenBaoLogin.client(props));
+                if (props.logsIn()) {
+                    vault.keyNames("");                // log in now: a wrong secret must stop the start, not a customer
+                } else {
+                    vault.ensureTransitEngine();       // a dev-mode vault. A real one is set up at its first start, and
+                }                                      // the app isn't allowed to change it (Day 20)
                 yield vault;
             }
             case "in-memory" -> new InMemoryKeyVault();

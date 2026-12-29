@@ -1,5 +1,7 @@
 package com.forgetops.keyvault;
 
+import java.util.Set;
+
 /**
  * Where each person's key lives. Think of it as a bank's locker room:
  * every person gets one locker key, and the bank never lets that key leave the building.
@@ -7,7 +9,8 @@ package com.forgetops.keyvault;
  * Implementations:
  *  - {@link OpenBaoKeyVault}  real vault (OpenBao Transit engine), used when the app runs
  *  - {@link InMemoryKeyVault} keys inside the JVM, used by unit tests
- *  - later: OCI Vault for the Oracle Cloud deployment
+ *  - not OCI Vault (Day 20): Oracle deletes a key after 7 days at the earliest, and until then the deletion can be
+ *    cancelled, so "her key is destroyed" would be false for a week. One OCI key can unseal OpenBao instead.
  *
  * Envelope encryption: we never send personal data to the vault. We ask it for a fresh
  * data key, encrypt the data ourselves, and store the data key only in wrapped form.
@@ -31,6 +34,9 @@ public interface KeyVault {
     void destroyKey(String keyName);
 
     boolean keyExists(String keyName);
+
+    /** Day 20: the names of all keys that start like this. Names only; a key never leaves the vault. */
+    Set<String> keyNames(String prefix);
 
     String providerName();
 }

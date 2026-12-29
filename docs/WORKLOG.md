@@ -176,4 +176,12 @@
 - In the workspace (2 small cores, stand-in for the AI): the first run with 30 people finished 0; the last one with 1,000 finished 1,000, with 221 rebuilds, p95 11 minutes. The Mac's numbers come from scripts/day19-verify.command.
 - First run on the Mac: stopped at customer 690 with a 503, because an idle connection to Qdrant was closed in the moment it was used again. New `Http` client. Tested against a proxy that breaks 1 in 100 requests: 254 broken connections, 300 of 300 people finished.
 - Tests: 303 → 332.
+- Verified on the Mac (98be923, 29 Dec). 1,000 people at once with a stand-in for the AI: 1,000 finished, median 353 s, p95 397 s, 153 index rebuilds, nothing left in the raw data. 3 people at once with the real AI (qwen2.5:7b): median 461 s.
 - Next: Day 20, keys that survive a restart (persistent OpenBao).
+
+## 2026-12-29 (Day 20)
+- The key vault keeps its data across restarts, unlocks itself, and gives the app its own login with narrow rights for one hour at a time.
+- A restored old backup brings destroyed keys back. The new key audit finds them, destroys them again and records the incident; it also reports keys that are missing.
+- Plan changed: no per-person keys in Oracle's vault (deletion takes at least 7 days and can be cancelled).
+- Tests: 332 → 344. Verify script: scripts/day20-verify.command.
+- Next: Day 21, OpenTofu for Oracle Always Free + k3s.

@@ -107,6 +107,8 @@ public class SecurityConfig {
                                 "/api/v1/forensics/ghost-scan").hasRole(ADMIN.name())
                         // Day 14: sign certificates that were issued while the vault was down.
                         .requestMatchers(HttpMethod.POST, "/api/v1/log/pending").hasRole(ADMIN.name())
+                        // Day 20: compare the key vault with our records; it may destroy a resurrected key again.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/keys/audit").hasRole(ADMIN.name())
                         // Day 17: someone who can fix things looks at messages nobody could apply.
                         .requestMatchers(HttpMethod.POST, "/api/v1/lineage/events/dead-letters/*/resolve").hasRole(ADMIN.name())
 
@@ -144,6 +146,7 @@ public class SecurityConfig {
                                 "/api/v1/subjects/*/certificates", "/api/v1/certificates/*/receipt",
                                 "/api/v1/lineage/events", "/api/v1/lineage/events/dead-letters",
                                 "/api/v1/log/head", "/api/v1/log/consistency", "/api/v1/log/audit",
+                                "/api/v1/keys/incidents",
                                 "/api/v1/counsel/policy", "/api/v1/counsel/rulebook", "/api/v1/stores", "/api/v1/copies",
                                 "/api/v1/passports/*/descendants", "/api/v1/cartographer/locations")
                         .hasAnyRole(READERS)

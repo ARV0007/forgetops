@@ -51,8 +51,11 @@ public class ProductionSafetyCheck {
         if (!"openbao".equals(env.getProperty("forgetops.keyvault.provider"))) {
             problems.add("forgetops.keyvault.provider must be openbao (the in-memory vault loses every key on restart)");
         }
-        if (DEV_BAO_TOKEN.equals(env.getProperty("forgetops.keyvault.openbao-token"))) {
-            problems.add("OPENBAO_TOKEN is the public dev root token; use a scoped token for the Transit engine");
+        if (env.getProperty("forgetops.keyvault.openbao-secret-id", "").length() < 32) {
+            problems.add("OPENBAO_SECRET_ID is missing or too short: the app must log in with a role, not carry a token");
+        }
+        if (!env.getProperty("forgetops.keyvault.openbao-token", "").isBlank()) {
+            problems.add("OPENBAO_TOKEN must be empty: a token in the configuration never expires (and the default is public)");
         }
         if (DEV_DB_PASSWORD.equals(env.getProperty("spring.datasource.password"))) {
             problems.add("spring.datasource.password is the dev password");

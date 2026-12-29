@@ -3713,3 +3713,132 @@ what does no harm the second time.
 
 No. One clean look proves it, because nothing puts her words back. A real leftover is there on every look.
 </details>
+
+## Chapter 20: Keys that survive a restart (Day 20)
+
+### 20.1 The problem we had carried since Day 1
+
+Forgetting someone means destroying their key. Our key vault kept all keys in memory only. So one restart of the
+vault, and **everybody** was forgotten, whether they wanted it or not. Fine for learning, a disaster in a shop.
+
+Now the vault writes to a disk. That sounds like one line of configuration. It raises three questions.
+
+### 20.2 Who unlocks the vault?
+
+The files on the disk are encrypted. With what? With a key that can't lie next to them, or it would be pointless.
+This is the **seal key**, and starting the vault with it is called **unsealing**.
+
+Three usual ways:
+
+| | How | Good | Bad |
+|---|---|---|---|
+| By hand | 5 people hold a piece each, 3 are needed | nobody can do it alone | someone must get up at 3 a.m. after a crash |
+| From a file or variable | the machine reads it at the start | restarts work by themselves | whoever owns the machine owns the key |
+| From another vault | a cloud vault unlocks ours | works by itself, and can be switched off remotely | needs the cloud |
+
+On the laptop we use the second (`.env`, made once with random values, never in git). On the server the third fits.
+
+### 20.3 What may the app do?
+
+Until yesterday the app carried the vault's **root token**: a master key to everything, valid for ever. Now it logs in
+like an employee. **AppRole** is a user name (role id) and a password (secret id). In return it gets a badge that
+
+- is valid for **one hour**, so a stolen one soon stops working
+- opens only the doors its job needs (the **policy**)
+
+It can create, use and destroy people's keys. It can't export one, make a backup, or touch the notary's key. This is
+called **least privilege**. The vault writes every request into its own **audit log**.
+
+### 20.4 The backup that undoes a promise
+
+Now the hard one. Whatever is on a disk has backups. Follow this:
+
+```
+Monday     backup of the vault            Priya's key is in it
+Tuesday    Priya is forgotten             key destroyed, certificate signed: "unreadable for ever"
+Wednesday  the disk breaks, Monday's backup is restored
+           -> Priya's key is back. Her encrypted data was never deleted. Everything is readable again.
+```
+
+Nobody did anything wrong, and still the certificate is now a lie. I tried it: the restored key opened her data.
+
+The solution is to ask who remembers the promise. The vault doesn't: it's living on Monday. **The database does.** So
+the **key audit** compares the two, at every start and every 5 minutes:
+
+| Our records say | The vault says | Meaning | What happens |
+|---|---|---|---|
+| forgotten | no key | as promised | nothing |
+| forgotten | key exists | **resurrected** | destroy it again, write an incident |
+| not forgotten | key exists | normal | nothing |
+| not forgotten | no key | **lost** | shout: nobody can repair that except a better backup |
+
+Until the next audit, a second lock helps: ForgetOps refuses to decrypt anything of a forgotten person, key or no key.
+
+### 20.5 Why not simply use Oracle's vault?
+
+That was the plan: one key per person in Oracle's cloud vault. Then I read the fine print. Oracle deletes a key after
+**7 days at the earliest**, and until then the deletion can be cancelled. That protects companies from accidents, and
+it's exactly wrong for us: for a week, "her key is destroyed" would be false.
+
+But a single key there is perfect for the other job: **unlocking our own vault**. Changing a plan because of a fact is
+not a failure of the plan. Building it anyway would have been.
+
+### Counter-questions
+
+<details><summary>1. What does "sealed" mean?</summary>
+
+The vault is running, but its data is still encrypted and it answers nothing. It needs the seal key first.
+</details>
+
+<details><summary>2. Somebody steals the disk. What do they have?</summary>
+
+Encrypted files. Without the seal key they're useless. That's why the seal key must not be on the same disk's backup.
+</details>
+
+<details><summary>3. Why a badge for an hour and not simply a good password?</summary>
+
+A password works until somebody notices the theft. The badge stops by itself. And the password is only ever sent to
+the vault's login, not with every request.
+</details>
+
+<details><summary>4. Why does the app log in again when the vault says "permission denied"?</summary>
+
+After a restored backup the vault has never heard of the current badge. One new login solves that. If it's still "no"
+afterwards, it's a real no.
+</details>
+
+<details><summary>5. Why does the database decide, and not the vault?</summary>
+
+The question is "what did we promise?", and promises are written in the database. The vault only knows which keys it
+has right now.
+</details>
+
+<details><summary>6. What if both are restored from Monday's backup?</summary>
+
+Then nobody remembers. The signed certificates that people hold, and the signed log's last head, still prove it, but
+the audit alone wouldn't notice. So: never back up both at the same place and time, and keep vault backups for a
+short time only.
+</details>
+
+<details><summary>7. Why isn't a lost key repaired automatically?</summary>
+
+There's nothing to repair it from. A key can't be calculated. Only a backup that still has it helps, and which one is
+a decision for a person.
+</details>
+
+<details><summary>8. "The vault doesn't answer." Are all keys lost then?</summary>
+
+No, and mixing up those two would be terrible. No answer means "I don't know". The audit stops and tries again later.
+</details>
+
+<details><summary>9. The old bytes of a deleted key may still be somewhere in the vault's file. Is it really gone?</summary>
+
+They're encrypted with the vault's own key, so nobody can read them without the seal key. To be stricter, you need
+special hardware (an HSM). That limit is written down in architecture.md.
+</details>
+
+<details><summary>10. Why is the local root token still there?</summary>
+
+The check scripts need it to look behind the app's back. It's reachable from this Mac only, the app doesn't use it,
+and the production profile refuses to start with one.
+</details>

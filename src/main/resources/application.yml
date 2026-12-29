@@ -15,6 +15,9 @@ server:
 spring:
   application:
     name: forgetops
+  config:
+    # Day 20: local secrets, written by scripts/_secrets.sh. Not in git, and not there on a server.
+    import: "optional:file:.env[.properties]"
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5435/forgetops}
     username: ${DB_USER:forgetops}
@@ -57,7 +60,14 @@ forgetops:
     # in-memory = keys live inside the app; only for tests and quick experiments
     provider: ${FORGETOPS_KEYVAULT:openbao}
     openbao-url: ${OPENBAO_URL:http://localhost:8210}
+    # Day 20: with a secret id the app logs in (AppRole) and gets a token for an hour that opens only its own doors.
+    # The scripts write one into .env, which this app reads (see the top of this file). Without it: the token below,
+    # only for local experiments. The prod profile demands the login and refuses the token.
+    openbao-role-id: ${OPENBAO_ROLE_ID:forgetops-app}
+    openbao-secret-id: ${OPENBAO_SECRET_ID:}
     openbao-token: ${OPENBAO_TOKEN:forgetops-dev-root}
+    # Compare the vault with our own records: at startup and this often. Finds keys that an old backup brought back.
+    audit-every: ${FORGETOPS_KEY_AUDIT_EVERY:5m}
 
   # Day 3: the "realistic company" that ForgetOps protects.
   ai:
@@ -150,3 +160,13 @@ forgetops:
     security-protocol: ${FORGETOPS_KAFKA_SECURITY:PLAINTEXT}   # SASL_SSL in production (checked at startup)
     sasl-mechanism: ${FORGETOPS_KAFKA_SASL_MECHANISM:SCRAM-SHA-256}
     sasl-jaas-config: ${FORGETOPS_KAFKA_JAAS:}
+
+---
+# Production: no fallback token for the key vault (Day 20). See ProductionSafetyCheck for everything it refuses.
+spring:
+  config:
+    activate:
+      on-profile: prod
+forgetops:
+  keyvault:
+    openbao-token: ${OPENBAO_TOKEN:}

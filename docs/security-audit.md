@@ -436,3 +436,17 @@ timings; in production Jaeger belongs behind a login, with a short retention.
 | Availability | Calls to the vector store and the key vault had no time limit; a hanging service would have blocked every erasure | Time limits, and a retry only where asking twice is harmless | HttpTest |
 
 The load test raises the rate limits for its own run only. The defaults are unchanged.
+
+## 17. Day 20 addendum: the key vault
+
+| Item | What could go wrong | What stops it | Test |
+|------|---------------------|---------------|------|
+| 3 Secrets | The app carries a root token that never expires | AppRole login, 1-hour token, narrow policy; the prod guard refuses fixed tokens | OpenBaoLoginTest, day20-verify step 5 |
+| Integrity of the certificate | An old vault backup is restored and destroyed keys work again | Key audit destroys them again and records an incident; ForgetOps never decrypts for a forgotten person | KeyAuditTest, day20-verify steps 7 and 8 |
+| Availability | A vault restart destroyed every key | Storage on disk, unseals itself | day20-verify step 6 |
+| Availability | Keys missing after a restore go unnoticed until a customer calls | Reported as LOST at the start and every 5 minutes | day20-verify step 9 |
+| 14 Logs | Who touched which key? | OpenBao's own audit log (secret values only as a keyed hash) | day20-verify step 7 |
+| 3 Secrets | Seal key or app secret in git or logs | `.env` is ignored by git, readable by its owner only; checked in the logs | day20-verify step 9 |
+
+**Open:** the vault speaks plain HTTP on 127.0.0.1. On the server (Day 21) it needs TLS or a private network. The local
+root token exists for the check scripts only.

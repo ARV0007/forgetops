@@ -28,6 +28,9 @@ public class SubjectService {
     /** The store name every encrypted field is registered under in the lineage map. */
     public static final String RECORD_STORE = "postgres.personal_record";
 
+    /** Every person's key is named like this; the vault lets the app touch only these (and sign with the notary's). */
+    public static final String KEY_PREFIX = "subject-";
+
     private final SubjectRepository repository;
     private final KeyVault keyVault;
     private final LineageService lineage;
@@ -43,7 +46,7 @@ public class SubjectService {
             throw new SubjectExceptions.AlreadyExists(externalRef);
         });
         UUID id = UUID.randomUUID();
-        String keyName = "subject-" + id;
+        String keyName = KEY_PREFIX + id;
         keyVault.createKey(keyName);          // the person's own locker key
         repository.insertSubject(id, externalRef, keyName);
         return require(id);
@@ -86,8 +89,14 @@ public class SubjectService {
     public List<RecordView> readRecords(UUID subjectId) {
         Subject subject = require(subjectId);
         return repository.findRecords(subjectId).stream()
-                .map(row -> read(subject, row))
+                // Day 20: forgotten means forgotten, even if an old backup of the vault brought her key back.
+                .map(row -> subject.hasBeenShredded() ? unreadable(row) : read(subject, row))
                 .toList();
+    }
+
+    private static RecordView unreadable(PersonalRecordRow row) {
+        return new RecordView(row.id(), row.field(), row.purpose(), false, null,
+                "Key destroyed: these bytes can never be decrypted again");
     }
 
     public List<RawRecordView> rawRecords(UUID subjectId) {
@@ -115,7 +124,8 @@ public class SubjectService {
             repository.markShredded(subjectId, shreddedAt);
         }
         boolean keyStillExists = keyVault.keyExists(subject.keyName());
-        int unreadable = (int) readRecords(subjectId).stream().filter(r -> !r.readable()).count();
+        // Not readRecords: that one refuses by itself now. This is the proof, so it really asks the vault.
+        int unreadable = (int) repository.findRecords(subjectId).stream().filter(r -> !read(subject, r).readable()).count();
         int neutralized = keyStillExists ? 0 : lineage.neutralizeCryptoShredded(subjectId);
         int stillLive = lineage.countLive(subjectId);
         return new ShredResult(subjectId, subject.keyName(), keyVault.providerName(), shreddedAt,
@@ -130,8 +140,7 @@ public class SubjectService {
             return new RecordView(row.id(), row.field(), row.purpose(), true,
                     new String(plaintext, StandardCharsets.UTF_8), null);
         } catch (KeyShreddedException e) {
-            return new RecordView(row.id(), row.field(), row.purpose(), false, null,
-                    "Key destroyed: these bytes can never be decrypted again");
+            return unreadable(row);
         } finally {
             if (dataKey != null) {
                 Arrays.fill(dataKey, (byte) 0);

@@ -5,6 +5,7 @@ cd "$(dirname "$0")/.." || exit 1
 export PATH="/opt/homebrew/bin:/usr/local/bin:/Applications/Docker.app/Contents/Resources/bin:$PATH"
 export JAVA_HOME="$(/usr/libexec/java_home -v 21 2>/dev/null)"
 mkdir -p logs
+source scripts/_secrets.sh
 LOG="$PWD/logs/${NAME}-verify.log"
 exec > >(tee "$LOG") 2>&1
 

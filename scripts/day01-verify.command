@@ -58,6 +58,7 @@ step "2/7 Starting Postgres, OpenBao and Qdrant"
 # The project used to be called "vismriti". Its old containers hold the same ports, so remove them
 # (and their demo-only volumes) once. Does nothing if they are already gone.
 docker compose -p vismriti down -v --remove-orphans >/dev/null 2>&1 && ok "Old vismriti containers removed (if any)"
+source scripts/_secrets.sh
 docker compose up -d || bad "docker compose up failed"
 for i in $(seq 1 60); do docker compose exec -T postgres pg_isready -U forgetops -d forgetops >/dev/null 2>&1 && break; sleep 2; done
 docker compose exec -T postgres pg_isready -U forgetops -d forgetops >/dev/null 2>&1 || bad "Postgres did not become ready"

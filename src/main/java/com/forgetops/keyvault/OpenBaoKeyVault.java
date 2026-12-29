@@ -1,14 +1,14 @@
 package com.forgetops.keyvault;
 
-import com.forgetops.common.Http;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 
-import java.time.Duration;
 import java.util.Base64;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Key vault backed by OpenBao's Transit engine ("encryption as a service").
@@ -22,16 +22,19 @@ import java.util.Map;
  *  POST   /v1/transit/decrypt/{name}             unwrap a stored data key
  *  DELETE /v1/transit/keys/{name}                crypto-shred
  *  GET    /v1/transit/keys/{name}                does the key still exist?
+ *  GET    /v1/transit/keys?list=true              names of all keys (Day 20, for the key audit)
  */
 public class OpenBaoKeyVault implements KeyVault {
 
     private final RestClient http;
 
     public OpenBaoKeyVault(String baseUrl, String token) {
-        // Asking twice for a key or an answer does no harm; destroying is left to the caller, who checks.
-        this.http = Http.client(baseUrl, Duration.ofSeconds(15), r -> r.getMethod() != HttpMethod.DELETE)
-                .defaultHeader("X-Vault-Token", token)
-                .build();
+        this(OpenBaoLogin.client(new KeyVaultProperties("openbao", baseUrl, token, null, null, null)));
+    }
+
+    /** http: a client that already shows the right token (see OpenBaoLogin). */
+    public OpenBaoKeyVault(RestClient http) {
+        this.http = http;
     }
 
     /** Dev-mode OpenBao starts without the Transit engine, so switch it on (no-op if already on). */
@@ -105,6 +108,20 @@ public class OpenBaoKeyVault implements KeyVault {
             return true;
         } catch (HttpClientErrorException.NotFound e) {
             return false;
+        }
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public Set<String> keyNames(String prefix) {
+        try {
+            Map<String, Object> response = http.get().uri("/v1/transit/keys?list=true").retrieve().body(Map.class);
+            if (response == null || !(response.get("data") instanceof Map<?, ?> data) || !(data.get("keys") instanceof List<?> keys)) {
+                throw new IllegalStateException("OpenBao did not return a list of keys");     // never take this for "no keys"
+            }
+            return ((List<String>) keys).stream().filter(k -> k.startsWith(prefix)).collect(Collectors.toSet());
+        } catch (HttpClientErrorException.NotFound noKeysAtAll) {
+            return Set.of();
         }
     }
 

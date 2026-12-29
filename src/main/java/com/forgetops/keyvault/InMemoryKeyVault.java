@@ -7,7 +7,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 /**
  * Key vault that keeps master keys inside the JVM. Behaves like OpenBao for tests,
@@ -53,6 +55,11 @@ public class InMemoryKeyVault implements KeyVault {
     @Override
     public boolean keyExists(String keyName) {
         return masterKeys.containsKey(keyName);
+    }
+
+    @Override
+    public Set<String> keyNames(String prefix) {
+        return masterKeys.keySet().stream().filter(k -> k.startsWith(prefix)).collect(Collectors.toSet());
     }
 
     @Override

@@ -2,6 +2,7 @@ package com.forgetops.notary;
 
 import com.forgetops.keyvault.KeyVault;
 import com.forgetops.keyvault.KeyVaultProperties;
+import com.forgetops.keyvault.OpenBaoLogin;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -15,7 +16,7 @@ public class NotaryConfig {
     NotarySigner notarySigner(KeyVault keyVault, KeyVaultProperties props,
                               @Value("${forgetops.notary.key-name:forgetops-notary}") String keyName) {
         return "openbao".equals(keyVault.providerName())
-                ? new OpenBaoNotarySigner(props.openbaoUrl(), props.openbaoToken(), keyName)
+                ? new OpenBaoNotarySigner(OpenBaoLogin.client(props), keyName)
                 : new InMemoryNotarySigner();
     }
 }

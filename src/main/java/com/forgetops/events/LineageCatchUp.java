@@ -1,11 +1,14 @@
 package com.forgetops.events;
 
+import com.forgetops.common.SharedRun;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
 import org.apache.kafka.common.TopicPartition;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -24,6 +27,10 @@ public class LineageCatchUp {
     private final KafkaClients kafka;
     private final List<EventSource> sources;
     private final InboxRepository inbox;
+    private final SharedRun<Duration, Boolean> together = new SharedRun<>(1000, limits -> {
+        catchUp(limits.stream().max(Comparator.naturalOrder()).orElseThrow());
+        return Collections.nCopies(limits.size(), true);
+    });
 
     public LineageCatchUp(EventsProperties props, KafkaClients kafka, List<EventSource> sources, InboxRepository inbox) {
         this.props = props;
@@ -46,6 +53,14 @@ public class LineageCatchUp {
         if (!enabled()) {
             return;
         }
+        together.submit(atMost);
+    }
+
+    /**
+     * Day 20: one look at Kafka for everyone who is waiting. The end of the topic is read after the last of them
+     * asked, so it covers what any of them needs. (A thousand erasures opened a thousand connections for this.)
+     */
+    private void catchUp(Duration atMost) {
         long deadline = System.nanoTime() + atMost.toNanos();
         sources.forEach(EventSource::flush);
         try (Consumer<String, String> probe = kafka.consumer()) {        // never subscribes: it only asks
