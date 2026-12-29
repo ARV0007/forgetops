@@ -7,3 +7,8 @@ logs/
 .DS_Store
 .sync/
 data/
+# Day 21: your own values, the state of the real server, plans
+infra/*.tfvars
+infra/*.tfstate*
+infra/*.out
+infra/.terraform/

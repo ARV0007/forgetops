@@ -1,0 +1,6 @@
+# Copy to terraform.tfvars (git ignores it) and fill in. No passwords belong here.
+tenancy_ocid   = "ocid1.tenancy.oc1..."      # console: profile menu > Tenancy > OCID
+region         = "ap-mumbai-1"               # your HOME region
+admin_cidr     = "x.x.x.x/32"                # your address now: curl -4 ifconfig.me
+ssh_public_key = "ssh-ed25519 AAAA..."       # cat ~/.ssh/id_ed25519.pub   (the .pub one!)
+alert_email    = "you@example.com"

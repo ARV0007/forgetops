@@ -44,7 +44,7 @@ Stretch items are marked (stretch) and get cut first if a day runs long.
 | Day | Date | Goal | Proof it works |
 |----|------|------|----------------|
 | 20 | 29 Dec ✅ | Persistent OpenBao, app login, key audit (OCI Vault as the seal instead of an adapter) | Keys survive restarts; a restored backup is caught |
-| 21 | 9 Jan | OpenTofu/Terraform for Oracle Always Free + k3s | `tofu apply` builds the server |
+| 21 | 29 Dec (code) | OpenTofu for Oracle Always Free + hardened k3s, with a cost guard | Tested without an account; the real `apply` waits for the Oracle account |
 | 22 | 10 Jan | Helm charts + Argo CD; Kubernetes operator (stretch) | Push to main → deployed |
 | 23 | 11 Jan | GitHub Actions: CI, canary-person forget test, PR privacy check | Build fails if a canary survives |
 | 24 | 12 Jan | Demo UI polish, demo video, ForgetBench dataset (stretch) | 3-minute video |

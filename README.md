@@ -96,7 +96,8 @@ npx @modelcontextprotocol/inspector   # Transport: Streamable HTTP, URL http://l
 | 18 | OpenTelemetry: one trace per erasure in Jaeger, across approval and crashes; an allowlist guard keeps every prompt and personal detail out | done |
 | 19 | Load test with k6: 1,000 people ask to be forgotten in one minute; found and fixed a false "forgotten" after a crash; shared rebuilds, lanes, raw-data check | done |
 | 20 | Key vault that survives restarts, with its own login and narrow rights; a key audit that catches keys an old backup brought back | done |
-| 21+ | See [docs/PLAN.md](docs/PLAN.md) | planned |
+| 21 | The cloud server as code ([infra](infra/README.md)): OpenTofu, hardened k3s, refused if it isn't free | code tested, server not created yet |
+| 22+ | See [docs/PLAN.md](docs/PLAN.md) | planned |
 
 ## Docs
 

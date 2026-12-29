@@ -475,6 +475,26 @@ sequenceDiagram
 - An erasure starts with CATCH_UP_EVENTS: the company flushes its outbox, ForgetOps reads up to the current end of
   the log, and no unexplained message may be about her. Otherwise it stops before anything is erased.
 
+## The server (Day 21)
+
+```mermaid
+flowchart LR
+    M[Mac: scripts/server.sh] -->|plan| G{free?<br/>free_check.py}
+    G -->|unknown or too big| N[refused]
+    G -->|yes, and you typed yes| O[Oracle: network, server,<br/>data disk, seal key, budget alarm]
+    subgraph S[the server: k3s]
+      A[room forgetops<br/>app, databases] -->|port 8200 only| B[room forgetops-vault<br/>OpenBao]
+    end
+    O --> S
+    I((internet)) -.->|closed until Day 22| S
+    M -->|SSH, one address| S
+    B -->|unlock at the start| K[Oracle's key service]
+    A -.->|forbidden| K
+```
+
+- The server may be thrown away at any time. The data disk stays: cluster, databases and vault live there.
+- Only the vault's room can reach the address that hands out the server's identity, so a hole in the app is no way to the seal key.
+
 ## The key vault (Day 20)
 
 ```mermaid
@@ -740,6 +760,10 @@ One physical summary, two passports. Each points only at its own person's parent
 | Certificates are signed *and* logged (Day 14) | A signature stops outsiders; the log stops the signer from issuing two versions or denying one |
 | Standard Merkle hashing (RFC 9162), not our own (Day 14) | Published test values, known proofs, and any other verifier can check us |
 | The offline verifier is separate code in another language (Day 14) | A bug shared by maker and checker would stay invisible |
+| The cost guard is an allowlist on the finished plan (Day 21) | Limits on variables miss a number written straight into a file, or a new kind of resource |
+| No automatic backups of the data disk (Day 21) | They would keep the keys of forgotten people. Backups need a short life and the key audit; to be decided with the app's deployment |
+| k3s pinned by fingerprint instead of "curl, then sh" (Day 21) | Otherwise whoever controls that address controls the server |
+| The Kubernetes API is reached through SSH only (Day 21) | One door less on the internet |
 | No per-person keys in OCI Vault (Day 20) | Deletion takes 7 days at least and can be cancelled, so the certificate would be false |
 | App logs in with AppRole instead of a fixed token (Day 20) | A stolen token stops working after an hour, and opens little |
 | Group commit for rebuilds (Day 19) | A rebuild costs the same for one person as for fifty |
@@ -759,6 +783,9 @@ One physical summary, two passports. Each points only at its own person's parent
 
 ## Known limitations
 
+- One server: if it's down, ForgetOps is down. Always Free gives no second one of this size (Day 21).
+- The server's administrator can reach everything on it, including the seal key's use (Day 21).
+- Anything in kube-system isn't covered by the network rules (Day 21).
 - Whoever has the vault's disk and the seal key can also dig out old bytes of deleted keys; only an HSM rules that out (Day 20).
 - If the vault AND the database are restored from the same old backup, nobody remembers the promise and the key audit sees nothing. Keep vault backups short, and apart from the database's (Day 20).
 - Between a restore and the next key audit (5 minutes at most, or the next start) a resurrected key exists. ForgetOps itself refuses to use it (Day 20).

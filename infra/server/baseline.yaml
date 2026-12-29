@@ -1,0 +1,102 @@
+# Two rooms and their doors. k3s applies this file by itself at every start.
+#   forgetops        the app and its databases: may talk to each other and to the key vault, not to the internet
+#   forgetops-vault  the key vault: only the app may come in; it may reach Oracle's key service
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: forgetops
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: forgetops-vault
+---
+# First rule in both rooms: everything is forbidden.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: nothing-by-default
+  namespace: forgetops
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: nothing-by-default
+  namespace: forgetops-vault
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-inside-names-and-vault
+  namespace: forgetops
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector: {}
+  egress:
+    - to:
+        - podSelector: {}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: forgetops-vault
+      ports:
+        - { protocol: TCP, port: 8200 }
+---
+# The address 169.254.169.254 hands out the server's own identity for Oracle. Whoever has it may use the seal key.
+# Only the vault may ask there; the app can't, so a hole in the app is not a way to the keys.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: app-in-names-and-oracle-out
+  namespace: forgetops-vault
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: forgetops
+      ports:
+        - { protocol: TCP, port: 8200 }
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+    - to:
+        - ipBlock:
+            cidr: 169.254.169.254/32
+      ports:
+        - { protocol: TCP, port: 80 }
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16]
+      ports:
+        - { protocol: TCP, port: 443 }

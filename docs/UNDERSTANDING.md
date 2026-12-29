@@ -3842,3 +3842,126 @@ special hardware (an HSM). That limit is written down in architecture.md.
 The check scripts need it to look behind the app's back. It's reachable from this Mac only, the app doesn't use it,
 and the production profile refuses to start with one.
 </details>
+
+## Chapter 21: A server that is written down (Day 21)
+
+### 21.1 The problem
+
+You can click a server together in Oracle's console. It takes an hour, and afterwards nobody can say exactly what you
+clicked. If the server disappears, you do it again from memory, a bit differently.
+
+**Infrastructure as code** means: write down what should exist, and let a program create it. We use **OpenTofu** (the
+free sister of Terraform). The files say *what*, not *how*: "one server, 2 cores". OpenTofu compares that with what is
+there and does the difference. It works like an architect's plan: from the same plan you can build the same house twice.
+
+Three words you need:
+
+| Word | Meaning |
+|---|---|
+| **plan** | "This is what I would do." Nothing happens yet. |
+| **apply** | Do it. |
+| **state** | Its memory: which real things belong to which lines in the files. |
+
+### 21.2 Free, and staying free
+
+Oracle gives away 2 Arm cores, 12 GB of memory and 200 GB of disk for ever. One number too high, and there's a bill.
+So there are three guards, each for a mistake the others miss:
+
+1. **Limits on the inputs.** `ocpus = 4` is refused at once.
+2. **A check of the finished plan.** Somebody might write a number directly into a file, or add a new kind of thing.
+   `free_check.py` knows a list of free things. Whatever is not on the list is refused. "I don't know" means no.
+3. **A budget alarm.** If both were wrong, you get a mail after the first cent.
+
+### 21.3 Kubernetes in two minutes
+
+Our app needs about eight programs. Who starts them, and who restarts them at 3 a.m.? **Kubernetes** does. You tell it
+what should be running, and it keeps comparing and repairing. (The same idea again: describe the goal, not the steps.)
+**k3s** is a small version of it that fits on one server.
+
+What we made stricter than usual:
+
+- **No program runs as root.** Kubernetes refuses to start it.
+- **Rooms with doors.** By default every program may talk to every other one. With us everything is forbidden first. The
+  app may reach the vault through one door, and not the internet at all.
+- **Secrets are encrypted.** By default Kubernetes only disguises them (base64), and anybody with the disk reads them.
+
+### 21.4 The disk that must survive
+
+Oracle may take back a free server that does nothing for a week. So the server is replaceable, and the data is not:
+everything that matters is on a second disk that stays.
+
+This makes the first-start script dangerous. A new disk must be formatted. An old disk must **never** be formatted. My
+first version asked a tool "do you find anything here?" and formatted on "no". Then I tested it: the tool also says "no"
+for a disk with partitions and for a disk it can't read. Now the script formats only if the first 16 MB are really
+zeros, and otherwise stops and waits for a person.
+
+The lesson: **"I found nothing" and "there is nothing" are different sentences.** You have met it before: on Day 17
+(Kafka is down), Day 19 (the missing vector) and Day 20 (the silent vault).
+
+### 21.5 How do you test a server you don't have?
+
+| Question | Test | Real or pretended? |
+|---|---|---|
+| Is the plan right and free? | `tofu test` with a pretend Oracle | pretended |
+| Does the first-start script do the right thing? | with files instead of disks | half |
+| Are the cluster's rules really kept? | the real k3s in Docker, and we try to break in | real |
+| Does Oracle accept it all? | only `apply` shows it | **still open** |
+
+It's important to say the last line out loud. Green tests don't mean "it works in the cloud".
+
+### Counter-questions
+
+<details><summary>1. What happens if you apply twice?</summary>
+
+The second time nothing, because everything is already as described. That is called **idempotent**.
+</details>
+
+<details><summary>2. Why does the script apply a saved plan and not simply "apply"?</summary>
+
+So that exactly what you read and what the cost check approved is carried out. A fresh plan could be a different one.
+</details>
+
+<details><summary>3. Why a list of free things and not a list of expensive ones?</summary>
+
+A list of expensive things is never complete. With a list of free things a mistake means "refused too much", and not a bill.
+</details>
+
+<details><summary>4. Why not install k3s with "curl ... | sh" as its website says?</summary>
+
+Then your server runs whatever that address delivers at that moment. We compare the program's fingerprint with the one
+in Git and throw it away if it differs.
+</details>
+
+<details><summary>5. How do you use Kubernetes if its port is closed?</summary>
+
+Through SSH: a tunnel makes the server's port appear on your own computer. Whoever has no SSH key doesn't even see it.
+</details>
+
+<details><summary>6. How does the vault get at Oracle's key without a password?</summary>
+
+The server can ask Oracle for proof of who it is, at an address that only exists inside the server. A policy says: this
+one server may use this one key. So there's no password that could be stolen from a file.
+</details>
+
+<details><summary>7. Couldn't a hacked app ask at the same address?</summary>
+
+It could, if we allowed it. The network rules let only the vault's room go there.
+</details>
+
+<details><summary>8. Why no automatic backups of the data disk?</summary>
+
+A backup keeps keys that were destroyed later (Day 20). Backups are needed, but with a short life and the key audit
+behind them. Switching them on without thinking would break the promise.
+</details>
+
+<details><summary>9. What is in the state file, and why isn't it in Git?</summary>
+
+The identities of all created things, and your address. Not passwords here, but nobody's business either. In a team it
+would lie in a shared, locked storage.
+</details>
+
+<details><summary>10. Is one server "production"?</summary>
+
+The configuration is; the availability isn't. If the server is down, everything is down. For real customers you'd take
+at least three, and that costs money. Say that in the interview before they ask.
+</details>

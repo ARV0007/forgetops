@@ -184,4 +184,13 @@
 - A restored old backup brings destroyed keys back. The new key audit finds them, destroys them again and records the incident; it also reports keys that are missing.
 - Plan changed: no per-person keys in Oracle's vault (deletion takes at least 7 days and can be cancelled).
 - Tests: 332 → 344. Verify script: scripts/day20-verify.command.
+- Verified on the Mac (62cec2e, 29 Dec): all steps, with OpenBao 2.7.4.
 - Next: Day 21, OpenTofu for Oracle Always Free + k3s.
+
+## 2026-12-29 (Day 21)
+- The cloud server is written down as code in infra/: network, server, data disk, seal key, budget alarm, and what the server does at its first start.
+- Two guards against costs: limits on every number, and a check of the finished plan that refuses whatever it doesn't know to be free.
+- Found by testing: a disk with partitions looked empty and would have been formatted; a replacement server would have been refused by its own cluster. Both fixed.
+- Not done: creating the real server. It needs an Oracle account and an explicit yes.
+- Verify script: scripts/day21-verify.command (no account needed).
+- Next: Day 22, the app in the cluster (Helm, Argo CD).

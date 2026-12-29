@@ -448,5 +448,24 @@ The load test raises the rate limits for its own run only. The defaults are unch
 | 14 Logs | Who touched which key? | OpenBao's own audit log (secret values only as a keyed hash) | day20-verify step 7 |
 | 3 Secrets | Seal key or app secret in git or logs | `.env` is ignored by git, readable by its owner only; checked in the logs | day20-verify step 9 |
 
-**Open:** the vault speaks plain HTTP on 127.0.0.1. On the server (Day 21) it needs TLS or a private network. The local
+**Open:** the vault speaks plain HTTP on 127.0.0.1. On the server (Day 22) it needs TLS or a private network. The local
 root token exists for the check scripts only.
+
+## 18. Day 21 addendum: the server as code
+
+| Item | What could go wrong | What stops it | Test |
+|------|---------------------|---------------|------|
+| Cost | A changed number or a new resource costs money | Limits, `free_check.py`, budget alarm | plan.tftest.hcl, test_free_check.py |
+| Network | SSH or the Kubernetes API is open to everybody | SSH from one address, no passwords; the API is not opened at all; Oracle's default list (SSH for all) is emptied | plan.tftest.hcl |
+| Supply chain | A manipulated k3s or plugin | Fingerprints in Git | bootstrap_test.sh "is thrown away and never started" |
+| 3 Secrets | Kubernetes secrets lie readable on the disk | Encrypted (secretbox) | k3s_test.sh searches the cluster's database |
+| 3 Secrets | A hole in the app leads to the seal key | Only the vault's room may reach the server's identity; the old metadata service is off | k3s_test.sh (the app reaches nothing but the vault); on the real server: open |
+| Least privilege | A program takes over the server | "restricted" for every room except kube-system | k3s_test.sh |
+| Data loss | The first-start script formats a disk with data | Only a disk whose first 16 MB are zeros is formatted; the volume can't be destroyed by OpenTofu | bootstrap_test.sh, 5 kinds of disks |
+| 14 Logs | Secrets end up in the cluster's audit log | Metadata only | k3s_test.sh |
+
+Checkov 3.4.20 on infra/: 7 passed, 3 not followed. *Disk backups* on purpose (they would keep destroyed keys). *Own key
+for the disk*: Oracle encrypts disks with its own key anyway. *Encryption between server and disk*: to be tried on the
+real server, because not every kind of server supports it.
+
+**Open:** none of this has run at Oracle yet. The state file (`infra/terraform.tfstate`) stays on the Mac.

@@ -1,0 +1,22 @@
+# k3s, hardened after its own guide (docs.k3s.io/security/hardening-guide)
+write-kubeconfig-mode: "0600"
+protect-kernel-defaults: true
+# Kubernetes "secrets" are only base64 by default. This encrypts them on the disk.
+secrets-encryption: true
+secrets-encryption-provider: secretbox
+kube-apiserver-arg:
+  - "enable-admission-plugins=NodeRestriction,EventRateLimit"
+  - "admission-control-config-file=/etc/rancher/k3s/admission.yaml"
+  - "audit-policy-file=/etc/rancher/k3s/audit.yaml"
+  - "audit-log-path=/var/lib/rancher/k3s/server/logs/audit.log"
+  - "audit-log-maxage=30"
+  - "audit-log-maxbackup=5"
+  - "audit-log-maxsize=50"
+  - "service-account-extend-token-expiration=false"
+kube-controller-manager-arg:
+  - "terminated-pod-gc-threshold=50"
+kubelet-arg:
+  - "streaming-connection-idle-timeout=5m"
+  # Keep some memory for the system itself: a full server that can't be reached is worse than one stopped program.
+  - "system-reserved=cpu=200m,memory=768Mi"
+  - "eviction-hard=memory.available<300Mi,nodefs.available<10%"

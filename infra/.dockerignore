@@ -1,0 +1,5 @@
+# Your own values and the state never go into an image.
+*.tfvars
+*.tfstate*
+*.out
+.terraform/

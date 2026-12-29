@@ -472,3 +472,25 @@ With the real AI, looking for paraphrases alone takes 133 s (median); all the de
 - A method of a Java record isn't part of its JSON. `ok()` needed `@JsonProperty`.
 - The first version logged in at the first request, so a wrong secret would have hit a customer. Now it logs in at startup.
 - Losing `.env` while the volume still exists means the vault can never be opened again.
+
+## Day 21 (29 Dec 2026): the cloud server as code
+
+**Built**
+- `infra/`: OpenTofu 1.13.11 with Oracle's provider 10.1.0. Compartment, network, one A1.Flex server (2 cores, 12 GB), 50 GB system disk + 100 GB data disk, a software key as OpenBao's future seal, a policy that lets only this server use it, a budget alarm.
+- Cost guard twice: limits in `variables.tf`, and `free_check.py` on the finished plan (allowlist; unknown = refused).
+- `infra/server/`: first start with cloud-init. Data disk, firewall, k3s v1.36.8 pinned by SHA-256, secrets encrypted, audit log, "restricted" programs only, everything between programs forbidden unless allowed.
+- `scripts/server.sh plan | apply | output` for the real thing. `apply` carries out exactly the plan that was checked.
+- Toolbox image (Ubuntu 24.04 like the server), so nothing has to be installed on the Mac.
+
+**Gotchas**
+- Always Free is 2 cores and 12 GB for Arm servers. Many older articles say 4 and 24; following them costs money.
+- `blkid` says "nothing found" for an empty disk, a disk with partitions, and a disk it can't read. Only 16 MB of real zeros count as empty now.
+- k3s keeps the server's own password in /etc/rancher/node on the system disk, and the cluster remembers it. A replacement server would be refused, so that folder lives on the data disk.
+- Oracle's Ubuntu has its own firewall rules on top of the ones in the console. Oracle warns against ufw there.
+- Our FORWARD rules are saved before k3s starts. Saving later would freeze k3s's own changing rules into a file.
+- `curl --retry` doesn't retry a reset connection; it needs `--retry-all-errors`. Found on the Mac at the first download; the server's first start would have died the same way.
+- SSH is open to one address. Home addresses change, so it will lock us out some day; the fix is one line and an apply.
+
+**Not tested yet**
+- Oracle itself: that the plan is accepted, that a free server is available, that the server's identity may use the key.
+- On the real server: kernel settings, mounting the disk, the firewall between k3s and Oracle's rules.
