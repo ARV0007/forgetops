@@ -15,6 +15,7 @@ import com.forgetops.notary.NotaryModel.NotarySummary;
 import com.forgetops.score.ScoreModel.ScoreRequest;
 import com.forgetops.score.ScoreModel.ScoreSummary;
 import com.forgetops.telemetry.Spans;
+import com.forgetops.tracer.TracerStep;
 import io.temporal.activity.ActivityOptions;
 import io.temporal.api.enums.v1.ParentClosePolicy;
 import io.temporal.common.RetryOptions;
@@ -79,6 +80,28 @@ public class ErasureWorkflowImpl implements ErasureWorkflow {
     private ScoreSummary forgetScore;
     private NotarySummary notarized;
 
+    /** Steps that ask the AI model. */
+    private static final Set<String> AI_STEPS = Set.of(TracerStep.STEP);
+    private ErasureActivities ai;
+    private ErasureActivities planning;
+
+    private ErasureActivities lane(String queue) {
+        return Workflow.newActivityStub(ErasureActivities.class,
+                ActivityOptions.newBuilder(activityOptions(request)).setTaskQueue(queue).build());
+    }
+
+    private static String taskQueue() {
+        return Workflow.getInfo().getTaskQueue();
+    }
+
+    static String planQueue(String taskQueue) {
+        return taskQueue + "-plan";
+    }
+
+    static String aiQueue(String taskQueue) {
+        return taskQueue + "-ai";
+    }
+
     /** If a "hold released" signal is ever lost, the saga still looks again once a day. */
     static final Duration RECHECK_HOLDS_EVERY = Duration.ofHours(24);
 
@@ -90,9 +113,11 @@ public class ErasureWorkflowImpl implements ErasureWorkflow {
         this.stateSince = startedAt;
         this.traceparent = Spans.traceparent();         // Day 18: comes from the workflow's header, so a replay sees the same
         ErasureActivities activities = Workflow.newActivityStub(ErasureActivities.class, activityOptions(request));
+        ai = activities;
+        planning = Workflow.getVersion("plan-lane", Workflow.DEFAULT_VERSION, 1) < 1 ? activities : lane(planQueue(taskQueue()));
 
         // 1. Dry run: work out what WOULD be erased. Nothing is touched yet.
-        plan = activities.plan(request.subjectId(), request.kindOrDefault(), request.purposesOrEmpty());
+        plan = planning.plan(request.subjectId(), request.kindOrDefault(), request.purposesOrEmpty());
 
         // 2. Stop and wait for a human decision (this wait survives crashes and restarts).
         to(ErasureState.AWAITING_APPROVAL);
@@ -111,6 +136,10 @@ public class ErasureWorkflowImpl implements ErasureWorkflow {
         //    Only steps a human approved ever run: the plan's steps, plus the ones it deferred for a hold.
         //    Day 12: just before SHRED_KEY, the Adversary attacks (version-gated: older runs replay unchanged).
         int adversaryVersion = Workflow.getVersion("adversary-before-shred", Workflow.DEFAULT_VERSION, 1);
+        //    Day 19: steps that ask the AI model wait in their own queue (version-gated as well).
+        if (Workflow.getVersion("ai-lane", Workflow.DEFAULT_VERSION, 1) >= 1) {
+            ai = lane(aiQueue(taskQueue()));
+        }
         to(ErasureState.ERASING);
         Set<String> approved = new HashSet<>();
         plan.steps().forEach(s -> approved.add(s.step()));
@@ -140,7 +169,7 @@ public class ErasureWorkflowImpl implements ErasureWorkflow {
             to(ErasureState.WAITING_FOR_HOLDS);
             Workflow.await(RECHECK_HOLDS_EVERY, () -> holdsChanged);
             holdsChanged = false;
-            latest = activities.plan(request.subjectId(), request.kindOrDefault(), request.purposesOrEmpty());
+            latest = planning.plan(request.subjectId(), request.kindOrDefault(), request.purposesOrEmpty());
             pending = latest.steps().stream()
                     .filter(s -> approved.contains(s.step()) && !done.contains(s.step()))
                     .toList();
@@ -255,7 +284,7 @@ public class ErasureWorkflowImpl implements ErasureWorkflow {
             repairNeeded = false;
             blockedReason = null;
             to(ErasureState.ERASING);
-            ErasurePlan repair = activities.plan(request.subjectId(), request.kindOrDefault(), request.purposesOrEmpty());
+            ErasurePlan repair = planning.plan(request.subjectId(), request.kindOrDefault(), request.purposesOrEmpty());
             for (PlannedStep step : repair.steps()) {
                 if (KeyShredEraser.STEP.equals(step.step()) || ArmAdversaryStep.STEP.equals(step.step())) {
                     continue;
@@ -277,7 +306,7 @@ public class ErasureWorkflowImpl implements ErasureWorkflow {
         currentStep = "ATTACK";
         while (true) {
             try {
-                AttackSummary summary = activities.attack(request.subjectId(), workflowId, round);
+                AttackSummary summary = ai.attack(request.subjectId(), workflowId, round);
                 attacks.add(summary);
                 return summary;
             } catch (ActivityFailure failure) {
@@ -298,7 +327,7 @@ public class ErasureWorkflowImpl implements ErasureWorkflow {
         currentStep = step.step();
         while (true) {
             try {
-                StepResult result = activities.runStep(request.subjectId(), step.step(), step.purposes());
+                StepResult result = (AI_STEPS.contains(step.step()) ? ai : activities).runStep(request.subjectId(), step.step(), step.purposes());
                 steps.add(result);
                 return result;
             } catch (ActivityFailure failure) {

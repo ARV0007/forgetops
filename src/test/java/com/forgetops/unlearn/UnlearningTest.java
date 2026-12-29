@@ -169,6 +169,36 @@ class UnlearningTest {
         assertThat(other.checkpoints.values().stream().map(Checkpoint::weightsSha256).toList()).isEqualTo(unlearned);
     }
 
+    /**
+     * Day 19: Rahul's rows are gone, his retraining runs a moment later. A word he shares with Priya looks like
+     * hers alone for that moment. Looking twice tells the two cases apart.
+     */
+    @Test
+    void someoneElsesUnfinishedRetrainingIsNoAlarmButARealLeftoverIs() {
+        int[] looks = {0};
+        int[] cleanFromLook = {3};
+        com.forgetops.unlearn.TrainedModel busy = new com.forgetops.unlearn.TrainedModel() {
+            @Override public String store() { return IntentModelService.STORE_MODEL; }
+            @Override public String trainingStore() { return IntentModelService.STORE_TRAINING; }
+            @Override public Unlearned unlearn() { throw new AssertionError("the Adversary only looks"); }
+            @Override public boolean trained() { return true; }
+            @Override public int labelOf(String text) { return 0; }
+            @Override public double confidence(String text, int label) { return 0.5; }
+            @Override public Traces traces(String customerRef, String message) {
+                return new Traces(1, ++looks[0] >= cleanFromLook[0] ? Set.of() : Set.of(2));
+            }
+        };
+        ModelMembership test = new ModelMembership(List.of(busy));
+
+        assertThat(test.test("cust-priya", List.of(message("Kapoor")), Set.of()).results())
+                .extracting(r -> r.verdict()).containsExactly(Membership.NOT_A_MEMBER);
+        assertThat(looks[0]).isEqualTo(3);
+
+        cleanFromLook[0] = Integer.MAX_VALUE;
+        assertThat(test.test("cust-priya", List.of(message("Kapoor")), Set.of()).results())
+                .extracting(r -> r.verdict()).containsExactly(Membership.MEMBER);
+    }
+
     @Test
     void theTeamThatForgetsTheWeightsIsCaughtAndTheLeadNamesTheShard() {
         model.train();

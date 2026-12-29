@@ -36,4 +36,11 @@ public final class SagaExceptions {
             super("Four-eyes rule: " + by + " requested this erasure, so someone else must approve it");
         }
     }
+
+    /** Day 19: Temporal didn't answer in time. Nothing is lost, the erasure goes on; ask again in a moment. */
+    public static class Busy extends RuntimeException {
+        public Busy(Throwable cause) {
+            super("The erasure is running, but its status is not available right now. Ask again in a few seconds.", cause);
+        }
+    }
 }

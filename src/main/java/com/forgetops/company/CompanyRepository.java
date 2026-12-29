@@ -7,6 +7,7 @@ import com.forgetops.company.CompanyModel.Invoice;
 import com.forgetops.company.CompanyModel.MarketingContact;
 import com.forgetops.company.CompanyModel.MemoryFact;
 import com.forgetops.company.CompanyModel.Summary;
+import com.forgetops.surgeon.CopyConnector.Echo;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -59,6 +60,18 @@ public class CompanyRepository {
     public List<ChatMessage> findCustomerMessages() {
         return jdbc.sql("select * from company_chat_message where role = 'customer' order by created_at")
                 .query(MESSAGE).list();
+    }
+
+    /** Day 19: other customers who typed this phrase themselves, inside a message or as the whole message. */
+    public Echo echo(String phrase, String customerRef) {
+        return jdbc.sql("""
+                        select count(distinct customer_ref) as inside,
+                               count(distinct customer_ref) filter (where lower(btrim(content)) = lower(btrim(:phrase))) as whole
+                        from company_chat_message
+                        where role = 'customer' and customer_ref <> :ref and position(lower(:phrase) in lower(content)) > 0
+                        """)
+                .param("phrase", phrase).param("ref", customerRef)
+                .query((rs, n) -> new Echo(rs.getInt("inside"), rs.getInt("whole"))).single();
     }
 
     public void insertMemory(MemoryFact f) {

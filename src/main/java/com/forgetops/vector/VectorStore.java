@@ -18,7 +18,7 @@ public interface VectorStore {
     /**
      * What a purge did.
      *
-     * @param softDeleted       points removed through the normal delete API first (removed AND repaired ones)
+     * @param softDeleted       points that did not make it into the new version as they were (removed AND repaired ones)
      * @param pointsCopied      points that survived untouched and were copied into the new physical collection
      * @param pointsRepaired    points written into the new collection with a cleaned text and a fresh vector
      * @param snapshotsDeleted  backups that held the removed points and had to go
@@ -70,6 +70,14 @@ public interface VectorStore {
      * Afterwards no file and no backup holds the removed points or the old versions of the repaired ones.
      */
     PurgeReport purge(String collection, Collection<UUID> remove, Map<UUID, Replacement> repair);
+
+    /**
+     * Day 19: delete what a rebuild left behind when it died half-way (it may still hold people who were purged).
+     * Returns how many leftovers there were. Never call it while a purge of the same collection is running.
+     */
+    default int dropLeftovers(String collection) {
+        return 0;
+    }
 
     /** Take a backup (snapshot). Returns its name. */
     String snapshot(String collection);

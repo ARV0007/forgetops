@@ -6,6 +6,7 @@ import org.springframework.stereotype.Repository;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -50,6 +51,13 @@ public class SubjectRepository {
                 .param("id", id)
                 .query(SUBJECT)
                 .optional();
+    }
+
+    public List<Subject> findAllById(Collection<UUID> ids) {
+        return ids.isEmpty() ? List.of() : jdbc.sql("select * from data_subject where id in (:ids)")
+                .param("ids", ids)
+                .query(SUBJECT)
+                .list();
     }
 
     public Optional<Subject> findByExternalRef(String externalRef) {

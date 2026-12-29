@@ -19,6 +19,9 @@ spring:
     url: ${DB_URL:jdbc:postgresql://localhost:5435/forgetops}
     username: ${DB_USER:forgetops}
     password: ${DB_PASSWORD:forgetops}
+    hikari:
+      # Day 19: enough for every parallel step plus the API. Postgres allows 100 in total by default.
+      maximum-pool-size: ${DB_POOL:30}
   flyway:
     enabled: true
 
@@ -104,6 +107,11 @@ forgetops:
     step-timeout: 10m         # hard upper limit for one erase step
     heartbeat-timeout: 15s    # a step that stops saying "still alive" for this long is retried
     max-attempts: 5           # after this many failures a step is BLOCKED and waits for a human
+    # Day 19: how many steps run at the same time; the rest wait in Temporal's queue, where no clock is running.
+    parallel-steps: ${FORGETOPS_PARALLEL_STEPS:20}
+    parallel-ai-steps: ${FORGETOPS_PARALLEL_AI_STEPS:2}     # steps that ask the AI model (a laptop answers 1-2 at a time)
+    parallel-plans: ${FORGETOPS_PARALLEL_PLANS:8}           # planning: somebody is waiting for the answer
+    workflows-in-memory: ${FORGETOPS_WORKFLOWS_IN_MEMORY:2000}
     # Chaos testing only: crash the whole JVM right after this step's work is done,
     # BEFORE Temporal hears about it (first attempt only). Empty = off.
     crash-after-step: ${FORGETOPS_CRASH_AFTER_STEP:}

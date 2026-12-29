@@ -51,4 +51,16 @@ public interface CopyConnector extends CopyScanner {
     default int regenerate(Collection<String> locators) {
         throw new UnsupportedOperationException(store() + " cannot regenerate copies");
     }
+
+    /**
+     * Day 19: how many OTHER customers typed this phrase themselves, as part of a message or as a whole message.
+     * Only a store that holds people's own words knows; the others say nobody.
+     */
+    default Echo echo(String phrase, String subjectRef) {
+        return Echo.NOBODY;
+    }
+
+    record Echo(int inTheirWords, int asWholeMessage) {
+        public static final Echo NOBODY = new Echo(0, 0);
+    }
 }

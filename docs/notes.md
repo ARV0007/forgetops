@@ -411,3 +411,34 @@ Audit against the 30 items of the "Vibe Coding Security Audit" guide; full repor
 - A caller's `traceparent` header is ignored, so nobody outside can write into our traces.
 - After a crash, spans of the last second are gone; the ones that hang below them look like orphans.
 - The mini Temporal server used for workspace runs can't continue after a dead worker; the crash is tested on the Mac, plus a history replay in the unit tests.
+
+## Day 19 (27 Dec 2026): load test
+
+**Built**
+- `loadtest/erasures.js` (k6 1.8.1): PEOPLE customers write to the shop's AI, then all ask to be forgotten within a minute; a second person approves at once. `StandInModel.java` speaks Ollama's protocol with canned answers. `after.py` reads the raw data afterwards.
+- `SharedRun` (group commit) for index rebuilds, retraining and the signed log; `ClusterLock`/`PostgresLock` (advisory lock) across instances.
+- Temporal lanes: steps 20, AI steps 2, plans 8 (`FORGETOPS_PARALLEL_*`). 2,000 workflows in memory.
+- `SentenceVectors`: one embedding per sentence, 64 per call, 5 minutes in RAM, no text.
+- `TraceLog` keeps its lines parsed while the file is unchanged. A busy Temporal is a 503 "ask again", no longer a 500.
+- `Http`: one careful HTTP client for Qdrant, OpenBao and Ollama (hangs up after 2 idle seconds, asks again if the line broke before an answer and asking twice is harmless, time limit on every call).
+- Tests: 303 → 332.
+
+**Bugs the load test found**
+1. **False "forgotten".** Purge deleted her from the old index first; if the rebuild failed, the retry saw "gone" and certified (score 100) with her data still in the files. Reproduced with one person and a leftover `support_chunks__v2`.
+2. A leftover half-built index made every later attempt fail once; an old version left by a crash after the swap was never deleted.
+3. Two first customers at the same moment: 500 (both created the collection).
+4. The flag "this chunk was repaired" was for everybody: a second person in the same chunk was taken for repaired.
+5. A message written during a rebuild could be lost.
+6. "Where is my order?" counted as her data: other customers' identical messages were taken for hers, and the Adversary raised false alarms.
+7. plan, verify, score and notarize sent no heartbeat: too slow = retried = even slower.
+8. The model test raised a false alarm while someone else's retraining was under way.
+9. A status question that timed out was a 500, and starting an erasure could answer 500 although it had started.
+10. (Found on the Mac, first run, customer 690) Qdrant closed an idle connection in the moment it was used again: the customer got a 503. Qdrant and OpenBao calls also had no time limit at all.
+
+**Gotchas**
+- Virtual threads don't help code that computes. They share a few real threads, and a few Tracers starved Temporal's workflow threads (1,829 "potential deadlock" errors).
+- A thread that waits for an advisory lock holds a database connection. Queue in the JVM first.
+- Temporal keeps 600 workflows in memory by default. Above that, every status question replays a history.
+- A task queue without a worker is silent: the tests simply hung.
+- `String.replaceFirst` compiles its regular expression on every call: 30% of all CPU time in the 1,000-person run.
+- Raise the rate limits for a load test, or you measure the rate limiter.

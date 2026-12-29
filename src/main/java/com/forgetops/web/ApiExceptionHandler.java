@@ -93,6 +93,13 @@ public class ApiExceptionHandler {
                         "A service ForgetOps depends on is not reachable right now. Try again shortly."));
     }
 
+    /** Day 19: under load a status question can time out. That is "ask again", not "broken" (it used to be a 500). */
+    @ExceptionHandler(SagaExceptions.Busy.class)
+    ResponseEntity<ProblemDetail> busy(SagaExceptions.Busy e) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).header(HttpHeaders.RETRY_AFTER, "5")
+                .body(ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage()));
+    }
+
     /** Two requests raced to register the same copy; the unique index caught it. */
     @ExceptionHandler(DuplicateKeyException.class)
     ProblemDetail duplicate(DuplicateKeyException e) {

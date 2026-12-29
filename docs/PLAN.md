@@ -37,7 +37,7 @@ Stretch items are marked (stretch) and get cut first if a day runs long.
 | 16 | 26 Dec ✅ | SISA exact unlearning for a small classifier (stretch) | Retrain one shard only; membership test passes |
 | 17 | 26 Dec ✅ | Kafka/Redpanda lineage events + outbox pattern | Passports created from events, exactly once |
 | 18 | 27 Dec ✅ | OpenTelemetry traces for every agent and saga step | Full erasure visible in Jaeger/Grafana |
-| 19 | 7 Jan | Load test with k6 (stretch) | p95 time-to-forget for 1,000 requests |
+| 19 | 27 Dec ✅ | Load test with k6 (stretch) | p95 time-to-forget for 1,000 requests |
 
 ## Phase 4: Cloud and DevOps (Days 20–25)
 

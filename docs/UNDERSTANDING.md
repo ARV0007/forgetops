@@ -3536,3 +3536,180 @@ It's often the longest part. If the timeline showed only computer work, you'd op
 
 The bars of the last second or so, which hadn't been sent yet. The work itself is safe in Temporal.
 </details>
+
+## Chapter 19: A thousand people at once (Day 19)
+
+Until now one person at a time asked to be forgotten. On Day 19 a thousand do, within one minute. The plan was to
+measure speed. What we found first was worse than slow: it was **wrong**.
+
+### 19.1 What a load test is
+
+You wouldn't test a bridge with one bicycle. **k6** is a program that plays many users at once: it asks, approves,
+waits, and writes down how long everything took.
+
+The number we want is the **p95**: 95 of 100 people were done within this time. The average hides the unlucky ones.
+If 95 people wait 1 minute and 5 wait an hour, the average (4 minutes) describes nobody.
+
+### 19.2 Measure the right thing
+
+One attack with a real AI model takes about 90 seconds on this laptop. A thousand of them would take 26 hours, and
+we would have measured the graphics chip, not ForgetOps. So:
+
+- **1,000 people with a stand-in** that speaks the model's language and answers at once with canned sentences.
+  This measures our own system.
+- **3 people with the real AI.** This measures real life.
+
+A number without "with what?" is worth nothing. Always say which of the two it is.
+
+### 19.3 The bug: "Forgotten, score 100", and the number still on disk
+
+To erase someone from the vector index we build a new index without them and throw the old one away (Day 4). The
+old code did it in this order:
+
+```
+1. delete her from the old index
+2. build the new index          <- the app dies here
+3. switch over, throw the old one away
+```
+
+On the retry, the app looked for her: not there. "Then an earlier attempt must have finished", it decided, and
+signed the certificate. But step 1 only hides her. Her bytes were still in the old files.
+
+It needed a crash at exactly the wrong moment, so eighteen days of tests never saw it. With 30 people at once it
+happened again and again, because they kept tripping over each other's half-built index.
+
+Three changes:
+
+1. **Don't touch the old index until the new one is complete.** If anything fails, she's still visible, so nobody
+   can think she's gone.
+2. **"I can't see her" proves nothing.** As long as her passport says LIVE, rebuild.
+3. **Sweep up.** Half-built and forgotten old versions are deleted before every rebuild.
+
+The lesson: a retry must ask "did the work *finish*?", never "does it look finished?".
+
+### 19.4 A bus instead of a taxi
+
+A rebuild costs the same for one person as for fifty. So whoever is waiting shares the next one. Databases have done
+this with their disk for decades and call it **group commit**. `SharedRun` is 100 lines: a queue and a lock. Whoever
+gets the lock takes everybody in the queue along.
+
+And if one passenger is trouble? Then each is tried alone, so one bad request can't fail the others.
+
+### 19.5 The hidden square
+
+The Tracer compares a person with every sentence the company has. With 5 customers nobody notices. With 1,000
+customers and 1,000 erasures, it's 1,000 times a thousand: twice the customers means **four times** the work.
+
+The fixes are ordinary: ask the model once per sentence and remember the answer, send 64 sentences per call, ask the
+database one question instead of one per row.
+
+Careful with "remember": the vector of her sentence is a copy of her data (Day 13)! So the memory lives only in RAM,
+holds no sentences, and throws everything away after 5 minutes.
+
+### 19.6 Lanes
+
+- Steps that ask the **AI** get a narrow lane (2 at a time). They wait in Temporal's queue, where no clock runs.
+  Inside a step they would wait too, but against their own 10-minute limit, and fail.
+- **Planning** gets its own lane, because a person is looking at the screen.
+- Everything else shares the wide lane (20).
+
+This is **backpressure**: when more comes in than goes out, let it wait in a place that is built for waiting.
+
+### 19.7 Virtual threads are for waiting, not for computing
+
+A normal thread is an employee. A virtual thread is a task card: thousands of cards, handled by a few employees. As
+soon as a task waits (for a database, a reply), the employee puts the card down and takes another. Wonderful.
+
+But the Tracer *computes* for seconds and never puts its card down. A few Tracers kept all employees busy, everyone
+else stood still, and Temporal reported 1,829 "potential deadlocks". Now heavy work has real threads.
+
+### 19.8 What everybody says is nobody's data
+
+"Where is my order?" was one of Priya's sentences, so ForgetOps looked for it everywhere, and found it at every other
+customer who had ever written it. The Adversary then raised the alarm: in the first run, for all 30 people. A sentence that others wrote too doesn't point at
+anyone. So it's no longer used to find her, unless it holds a number, an e-mail address or a word of her name.
+
+### 19.9 The line that goes dead
+
+Opening a connection takes time, so programs keep it open and use it again, like staying on the phone between two
+questions. But the other side hangs up after a while. Ask your next question in exactly that moment, and nobody hears
+it. On the Mac this hit customer number 690: "503, service unavailable".
+
+Three rules, all in `Http`:
+
+1. **Hang up first.** We close after 2 idle seconds, before the database does (about 5).
+2. **Ask again, but only if asking twice is harmless.** Searching twice is fine. Making a backup twice isn't: there
+   would be a second one that nobody knows about, with her data in it. This property is called **idempotent**.
+3. **Never wait for ever.** Every call has a time limit.
+
+The test for it is a bad telephone line on purpose: a proxy that drops 1 in 100 requests. This is called **fault
+injection**. 254 broken connections, and still 300 of 300 people were forgotten.
+
+### 19.10 Afterwards, trust nobody
+
+k6 only sees what the API says. So `after.py` reads the raw data: the database dump, the AI logs, the vector index and
+its files on disk. All who left must be nowhere, and **all who stayed must still have everything**. Deleting too much
+is a bug too, and it's the one people forget to test.
+
+### Counter-questions
+
+<details><summary>1. What does p95 = 60 seconds mean?</summary>
+
+95 of 100 people were done within 60 seconds. 5 took longer.
+</details>
+
+<details><summary>2. Isn't a stand-in for the AI cheating?</summary>
+
+Only if you hide it. It answers "how fast is our system?". The real model answers "how long does it take in real
+life?". Both are measured, and both are labelled.
+</details>
+
+<details><summary>3. Why did the app think Anil was gone?</summary>
+
+It couldn't see him in the index and took that for proof. He had only been hidden, by its own first step.
+</details>
+
+<details><summary>4. Why did no test find it in eighteen days?</summary>
+
+It needs a failure between two particular steps. Our crash tests killed the app after a *finished* step. Load makes
+rare moments common.
+</details>
+
+<details><summary>5. How does one rebuild serve fifty people safely if two of them share a text?</summary>
+
+The requests are applied one after another to a plan, and only then is the index built once. Rahul's change starts
+from the text that Priya's change left behind, so nobody's cut is lost.
+</details>
+
+<details><summary>6. What if two copies of the app run at the same time?</summary>
+
+A lock inside one program can't stop another program. So there's a second lock in Postgres. If an app dies, its
+connection closes and the lock is free again.
+</details>
+
+<details><summary>7. A customer writes while the index is being rebuilt. Is the message lost?</summary>
+
+It lands in the old index. After the switch nobody writes there any more, so whatever is only there is copied over
+before the old one is deleted.
+</details>
+
+<details><summary>8. Why not simply allow 100 AI steps at once?</summary>
+
+The model answers one or two at a time anyway. The other 98 would wait inside their time limit and fail.
+</details>
+
+<details><summary>9. What's a false alarm worth, if nothing was really left?</summary>
+
+A lot. Each one stops an erasure until a person looks at it. People who see too many false alarms stop looking.
+</details>
+
+<details><summary>10. Why not simply repeat every failed request?</summary>
+
+Because no answer doesn't mean nothing happened. Maybe the backup was made and only the reply got lost. Repeat only
+what does no harm the second time.
+</details>
+
+<details><summary>11. The Adversary now looks again before it raises an alarm about the trained model. Isn't that hiding problems?</summary>
+
+No. One clean look proves it, because nothing puts her words back. A real leftover is there on every look.
+</details>

@@ -45,6 +45,7 @@ public class NeedleFinder {
 
     private static final Pattern PHONE = Pattern.compile("(?<![\\d+])\\+?\\d[\\d \\-]{8,15}\\d(?!\\d)");
     private static final Pattern EMAIL = Pattern.compile("[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+");
+    private static final Pattern MANY_DIGITS = Pattern.compile("\\d{4,}");
     private static final Pattern WORD = Pattern.compile("\\p{L}{" + MIN_LENGTH + ",}");
 
     private final SubjectService subjects;
@@ -105,6 +106,7 @@ public class NeedleFinder {
         add(byValue, new Needle("customer-id", subject.externalRef(), Weight.UNIQUE));
 
         List<String> texts = new ArrayList<>();
+        Set<String> nameWords = new LinkedHashSet<>();
         for (RecordView record : subjects.readRecords(subjectId)) {
             if (!record.readable() || record.value() == null) {
                 continue;
@@ -113,15 +115,19 @@ public class NeedleFinder {
             boolean unique = field.contains("phone") || field.contains("mobile") || field.contains("email");
             add(byValue, new Needle("record:" + field, record.value().trim(), unique ? Weight.UNIQUE : Weight.QUASI));
             if (field.contains("name")) {
-                words(record.value()).forEach(w -> add(byValue, new Needle("name-word", w, Weight.WEAK)));
+                nameWords.addAll(words(record.value()));
+                nameWords.forEach(w -> add(byValue, new Needle("name-word", w, Weight.WEAK)));
             }
             texts.add(record.value());
         }
         for (String message : originalTexts(subjectId)) {
-            add(byValue, new Needle("message", message.trim(), Weight.UNIQUE));
+            if (!everybodySays(message.trim(), subject.externalRef(), nameWords)) {
+                add(byValue, new Needle("message", message.trim(), Weight.UNIQUE));
+            }
             // Day 9: each sentence too. If an earlier step already cut one sentence out of a copy of her
             // message, the whole message no longer matches, but every remaining sentence still does.
-            sentences(message).forEach(s -> add(byValue, new Needle("sentence", s, Weight.WEAK)));
+            sentences(message).stream().filter(s -> !everybodySays(s, subject.externalRef(), nameWords))
+                    .forEach(s -> add(byValue, new Needle("sentence", s, Weight.WEAK)));
             texts.add(message);
         }
         for (String text : texts) {
@@ -135,6 +141,29 @@ public class NeedleFinder {
                 .filter(n -> n.value() != null && n.value().length() >= MIN_LENGTH)
                 .sorted(Comparator.comparingInt((Needle n) -> n.value().length()).reversed())
                 .toList();
+    }
+
+    /**
+     * Day 19: "Where is my order?" is not her data, even though she wrote it. With a handful of customers nobody
+     * noticed; with a thousand, such a sentence pointed at everyone who ever typed it: their messages were taken
+     * for hers, and the Adversary raised a false alarm for everybody.
+     * A phrase is nobody's when another customer sent exactly the same message, or two others used it in theirs
+     * (one could be quoting her). Never when it holds a number, an e-mail address or a word of her name.
+     */
+    private boolean everybodySays(String phrase, String customerRef, Set<String> nameWords) {
+        String lower = phrase.toLowerCase(Locale.ROOT);
+        if (MANY_DIGITS.matcher(phrase).find() || phrase.contains("@")
+                || nameWords.stream().anyMatch(w -> lower.contains(w.toLowerCase(Locale.ROOT)))) {
+            return false;
+        }
+        int inside = 0;
+        int whole = 0;
+        for (CopyConnector connector : connectors.values()) {
+            CopyConnector.Echo echo = connector.echo(phrase, customerRef);
+            inside = Math.max(inside, echo.inTheirWords());
+            whole = Math.max(whole, echo.asWholeMessage());
+        }
+        return whole >= 1 || inside >= 2;
     }
 
     /** First one wins, except that a stronger weight replaces a weaker one for the same value. */

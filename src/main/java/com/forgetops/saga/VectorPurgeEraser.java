@@ -69,7 +69,7 @@ public class VectorPurgeEraser implements StoreEraser {
                     "An earlier attempt already rebuilt the collection; passports brought up to date");
         }
         return new EraseOutcome(result.passportsErased(), false,
-                "Rebuilt %s -> %s: removed %d chunk(s), repaired %d shared chunk(s) (her details cut out, embedded again), kept %d other(s), replaced %d snapshot(s)"
+                "Rebuilt %s -> %s (one rebuild for everyone waiting): removed %d chunk(s), repaired %d shared chunk(s) (details cut out, embedded again), kept %d other(s), replaced %d snapshot(s)"
                         .formatted(purge.oldPhysical(), purge.newPhysical(), purge.softDeleted() - purge.pointsRepaired(),
                                 purge.pointsRepaired(), purge.pointsCopied(), purge.snapshotsDeleted().size()));
     }

@@ -27,6 +27,8 @@ import com.forgetops.telemetry.Spans;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.time.Clock;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -67,6 +69,7 @@ public class Tracer {
 
     public static final String PURPOSE = "paraphrase";
     private static final Pattern SENTENCE_BREAK = Pattern.compile("(?<=[.!?])\\s+|\\n+");
+    private static final Pattern BULLET = Pattern.compile("^[-*\u2022]\\s*");
     private static final Pattern CAPITALISED = Pattern.compile("\\b[A-Z][\\p{L}]{2,}\\b");
     private static final Pattern NUMBER = Pattern.compile("\\d{3,}");
     private static final Pattern WORD = Pattern.compile("[\\p{L}]{3,}|\\d{3,}");
@@ -75,6 +78,9 @@ public class Tracer {
             "lane", "size", "call", "live", "lives", "customer", "name", "phone", "address", "email", "my", "hi");
     private static final int MAX_SENTENCES_PER_COPY = 60;
     private static final int EXCERPT_SENTENCES = 3;
+    /** Day 19: how long a sentence's vector may stay in memory, and how many (3 KB each). */
+    private static final Duration KEEP_VECTORS = Duration.ofMinutes(5);
+    private static final int MOST_VECTORS = 50_000;
 
     private final SubjectService subjects;
     private final LineageService lineage;
@@ -82,7 +88,7 @@ public class Tracer {
     private final NeedleFinder needleFinder;
     private final List<CopyScanner> scanners;
     private final Map<String, CopyConnector> connectors;
-    private final EmbeddingModel embeddings;
+    private final SentenceVectors sentenceVectors;
     private final ParaphraseJudge judge;
     private final EvidenceStore evidence;
     private final double similarityFloor;
@@ -101,7 +107,7 @@ public class Tracer {
         this.needleFinder = needleFinder;
         this.scanners = scanners;
         this.connectors = connectors.stream().collect(Collectors.toMap(CopyConnector::store, Function.identity()));
-        this.embeddings = embeddings;
+        this.sentenceVectors = new SentenceVectors(embeddings, KEEP_VECTORS, MOST_VECTORS, Clock.systemUTC());
         this.judge = new ParaphraseJudge(chat);
         this.evidence = evidence;
         this.similarityFloor = similarityFloor;
@@ -133,18 +139,34 @@ public class Tracer {
     private TraceResult analyseNow(UUID subjectId) {
         Profile profile = profile(subjectId);
         Map<String, float[]> cache = new HashMap<>();
-        List<float[]> factVectors = profile.sentences().stream().map(s -> embed(s, cache)).toList();
+        cache.putAll(sentenceVectors.of(profile.sentences()));
+        List<float[]> factVectors = profile.sentences().stream().map(cache::get).toList();
 
         String herRef = needleFinder.customerRef(subjectId);
         List<Candidate> candidates = new ArrayList<>();
+        Map<String, Double> similar = new HashMap<>();       // Day 19: one sentence sits in many copies; compare it once
         for (CopyScanner scanner : scanners) {
             Map<String, String> texts = scanner.scanAll();
             Map<String, String> owners = scanner.owners(texts.keySet());
+            // Day 19: ask once which copies she is in, not once per copy of every customer.
+            Set<String> hers = stores.find(scanner.store()).isEmpty() ? Set.of()
+                    : lineage.liveCopies(subjectId, scanner.store()).stream().map(Passport::locator).collect(Collectors.toSet());
+            // Day 19: all sentences of this store in a few big calls, not one call per sentence.
+            Set<String> unknown = new LinkedHashSet<>();
+            Map<String, List<String>> split = new HashMap<>();
+            texts.forEach((locator, text) -> {
+                if (text != null && !hers.contains(locator) && !herRef.equals(owners.get(locator))) {
+                    split.computeIfAbsent(text, Tracer::sentences).stream().filter(s -> !cache.containsKey(s) && !profile.ownWords().contains(s.toLowerCase(Locale.ROOT)))
+                            .forEach(unknown::add);
+                }
+            });
+            cache.putAll(sentenceVectors.of(unknown));
             texts.forEach((locator, text) -> {
                 if (herRef.equals(owners.get(locator))) {
                     return;        // her own conversation: the surgeon deletes it, whoever else was mixed in
                 }
-                Candidate c = candidate(subjectId, scanner.store(), locator, text, profile, factVectors, cache);
+                Candidate c = candidate(subjectId, scanner.store(), locator, text, profile, factVectors, cache, similar, hers,
+                        split.computeIfAbsent(text == null ? "" : text, Tracer::sentences));
                 if (c != null) {
                     candidates.add(c);
                 }
@@ -275,17 +297,17 @@ public class Tracer {
 
     /** null = not a candidate (empty, or a copy only she is in: the surgeon deletes those anyway). */
     private Candidate candidate(UUID subjectId, String store, String locator, String text, Profile profile,
-                                List<float[]> factVectors, Map<String, float[]> cache) {
+                                List<float[]> factVectors, Map<String, float[]> cache, Map<String, Double> similar,
+                                Set<String> hers, List<String> all) {
         if (text == null || text.isBlank()) {
             return null;
         }
-        List<Occupant> occupants = stores.find(store).isPresent() ? lineage.occupants(store, locator).subjects() : List.of();
-        boolean herLive = occupants.stream().anyMatch(o -> o.subjectId().equals(subjectId) && o.status() == PassportStatus.LIVE);
-        boolean othersLive = occupants.stream().anyMatch(o -> !o.subjectId().equals(subjectId) && o.status() == PassportStatus.LIVE);
-        if (herLive && !othersLive) {
+        boolean herLive = hers.contains(locator);
+        if (herLive && lineage.occupants(store, locator).subjects().stream()
+                .noneMatch(o -> !o.subjectId().equals(subjectId) && o.status() == PassportStatus.LIVE)) {
             return null;
         }
-        List<String> sentences = sentences(text).stream()
+        List<String> sentences = all.stream()
                 .filter(s -> !profile.ownWords().contains(s.toLowerCase(Locale.ROOT)))
                 .toList();
         if (sentences.isEmpty()) {
@@ -293,8 +315,10 @@ public class Tracer {
         }
         Map<String, Double> scores = new LinkedHashMap<>();
         for (String s : sentences) {
-            float[] v = embed(s, cache);
-            scores.put(s, factVectors.stream().mapToDouble(f -> cosine(v, f)).max().orElse(0));
+            scores.put(s, similar.computeIfAbsent(s, x -> {
+                float[] v = embed(x, cache);
+                return factVectors.stream().mapToDouble(f -> cosine(v, f)).max().orElse(0);
+            }));
         }
         List<String> top = scores.entrySet().stream()
                 .sorted(Map.Entry.<String, Double>comparingByValue().reversed())
@@ -354,6 +378,7 @@ public class Tracer {
                 }
             }
         }
+        sentenceVectors.forget(profile(subjectId).sentences());
         return new ApplyResult(result.judged(), result.followUps(), cut, adopted, human, kept);
     }
 
@@ -426,7 +451,7 @@ public class Tracer {
     static List<String> sentences(String text) {
         return SENTENCE_BREAK.splitAsStream(text)
                 .map(String::trim)
-                .map(s -> s.replaceFirst("^[-*\u2022]\\s*", ""))   // "- a bullet" -> "a bullet" (still a substring)
+                .map(s -> BULLET.matcher(s).replaceFirst(""))   // "- a bullet" -> "a bullet" (still a substring)
                 .filter(s -> s.length() >= 12)
                 .map(s -> truncate(s, 400))
                 .limit(MAX_SENTENCES_PER_COPY)
@@ -434,7 +459,7 @@ public class Tracer {
     }
 
     private float[] embed(String text, Map<String, float[]> cache) {
-        return cache.computeIfAbsent(text, embeddings::embed);
+        return cache.computeIfAbsent(text, sentenceVectors::of);
     }
 
     static double cosine(float[] a, float[] b) {

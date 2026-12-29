@@ -72,6 +72,11 @@ public final class Fakes {
         }
 
         @Override
+        public List<Subject> findAllById(java.util.Collection<UUID> ids) {
+            return subjects.values().stream().filter(s -> ids.contains(s.id())).toList();
+        }
+
+        @Override
         public Optional<Subject> findByExternalRef(String externalRef) {
             return subjects.values().stream().filter(s -> s.externalRef().equals(externalRef)).findFirst();
         }

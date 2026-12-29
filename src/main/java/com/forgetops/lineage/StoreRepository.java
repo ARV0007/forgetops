@@ -7,7 +7,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Repository
 public class StoreRepository {
@@ -19,6 +21,8 @@ public class StoreRepository {
             rs.getString("description"));
 
     private final JdbcClient jdbc;
+    /** Day 19: stores are only ever added, never changed, and every lineage question asks for one. */
+    private final Map<String, DataStore> known = new ConcurrentHashMap<>();
 
     public StoreRepository(JdbcClient jdbc) {
         this.jdbc = jdbc;
@@ -29,6 +33,16 @@ public class StoreRepository {
     }
 
     public Optional<DataStore> find(String name) {
+        DataStore store = known.get(name);
+        if (store != null) {
+            return Optional.of(store);
+        }
+        Optional<DataStore> found = query(name);
+        found.ifPresent(s -> known.put(name, s));
+        return found;
+    }
+
+    private Optional<DataStore> query(String name) {
         return jdbc.sql("select * from data_store where name = :name").param("name", name).query(STORE).optional();
     }
 
@@ -41,6 +55,6 @@ public class StoreRepository {
                 .param("name", name).param("kind", kind).param("method", method.name())
                 .param("description", description)
                 .update();
-        return find(name).orElseThrow();
+        return query(name).orElseThrow();        // not remembered yet: this transaction may still fail
     }
 }

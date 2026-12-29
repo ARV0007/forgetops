@@ -55,6 +55,11 @@ public class LyingConnector implements CopyConnector {
     }
 
     @Override
+    public Echo echo(String phrase, String subjectRef) {
+        return real.echo(phrase, subjectRef);
+    }
+
+    @Override
     public boolean editable() {
         return real.editable();
     }

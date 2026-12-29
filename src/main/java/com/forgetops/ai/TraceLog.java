@@ -31,6 +31,17 @@ public class TraceLog {
 
     private final Path file;
 
+    /**
+     * Day 19: one parsed line. A thousand erasures read this file several thousand times; parsing all of its JSON
+     * each time was slow, and everyone waited for it in one queue. The lines are kept here as long as the file is
+     * exactly the one we last saw (size and time), so a change made by hand is noticed.
+     */
+    private record Line(String id, String customer, String json, String text) {
+    }
+
+    private List<Line> lines = new ArrayList<>();
+    private String seen = "";
+
     public TraceLog(Path file) {
         this.file = file;
     }
@@ -60,8 +71,11 @@ public class TraceLog {
         try {
             Files.createDirectories(file.toAbsolutePath().getParent());
             ownerOnly(file);
-            Files.writeString(file, JSON.writeValueAsString(line) + "\n", StandardCharsets.UTF_8,
-                    StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+            String json = JSON.writeValueAsString(line);
+            lines();                              // up to date before we add to it
+            Files.writeString(file, json + "\n", StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+            lines.add(line(json));
+            seen = fingerprint();
         } catch (IOException e) {
             throw new UncheckedIOException("Could not write trace to " + file, e);
         }
@@ -82,13 +96,9 @@ public class TraceLog {
 
     private Map<String, String> texts(java.util.function.Predicate<String> wanted) {
         Map<String, String> out = new LinkedHashMap<>();
-        for (String line : readLines()) {
-            Map<String, Object> parsed = parse(line);
-            String id = String.valueOf(parsed.get("traceId"));
-            if (wanted.test(id)) {
-                StringBuilder text = new StringBuilder();
-                collectStrings(parsed, text);
-                out.put(id, text.toString());
+        for (Line line : lines()) {
+            if (wanted.test(line.id())) {
+                out.put(line.id(), line.text());
             }
         }
         return out;
@@ -97,11 +107,9 @@ public class TraceLog {
     /** Whose conversation each of these lines belongs to (lines without a customer are left out). */
     public synchronized Map<String, String> customers(Collection<String> traceIds) {
         Map<String, String> out = new LinkedHashMap<>();
-        for (String line : readLines()) {
-            Map<String, Object> parsed = parse(line);
-            String id = String.valueOf(parsed.get("traceId"));
-            if (traceIds.contains(id) && parsed.get("customer") != null) {
-                out.put(id, String.valueOf(parsed.get("customer")));
+        for (Line line : lines()) {
+            if (line.customer() != null && traceIds.contains(line.id())) {
+                out.put(line.id(), line.customer());
             }
         }
         return out;
@@ -130,29 +138,32 @@ public class TraceLog {
         if (!Files.exists(file)) {
             return 0;
         }
-        List<String> kept = new ArrayList<>();
+        List<Line> kept = new ArrayList<>();
         int changed = 0;
-        for (String line : readLines()) {
-            Map<String, Object> parsed = parse(line);
-            if (!traceIds.contains(String.valueOf(parsed.get("traceId")))) {
+        for (Line line : lines()) {
+            if (!traceIds.contains(line.id())) {
                 kept.add(line);
                 continue;
             }
+            Map<String, Object> parsed = parse(line.json());
             Map<String, Object> replaced = change.apply(parsed);
             if (replaced == null) {
                 changed++;
                 continue;
             }
-            String newLine = JSON.writeValueAsString(replaced);
-            if (!newLine.equals(JSON.writeValueAsString(parsed))) {
+            Line now = line(JSON.writeValueAsString(replaced));
+            if (!now.json().equals(JSON.writeValueAsString(parsed))) {
                 changed++;
             }
-            kept.add(newLine);
+            kept.add(now);
+        }
+        if (changed == 0) {
+            return 0;
         }
         Path tmp = file.resolveSibling(file.getFileName() + ".rewrite");
         try {
             StringBuilder content = new StringBuilder();
-            kept.forEach(l -> content.append(l).append('\n'));
+            kept.forEach(l -> content.append(l.json()).append('\n'));
             Files.deleteIfExists(tmp);
             ownerOnly(tmp);
             Files.writeString(tmp, content.toString(), StandardCharsets.UTF_8);
@@ -160,15 +171,41 @@ public class TraceLog {
         } catch (IOException e) {
             throw new UncheckedIOException("Could not rewrite " + file, e);
         }
+        lines = kept;
+        seen = fingerprint();
         return changed;
     }
 
-    private List<String> readLines() {
-        if (!Files.exists(file)) {
-            return List.of();
+    /** The file's lines, parsed; read again only if the file is not the one we last saw. */
+    private List<Line> lines() {
+        String now = fingerprint();
+        if (!now.equals(seen)) {
+            try {
+                lines = new ArrayList<>();
+                if (!now.isEmpty()) {
+                    Files.readAllLines(file, StandardCharsets.UTF_8).stream().filter(l -> !l.isBlank())
+                            .map(TraceLog::line).forEach(lines::add);
+                }
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+            seen = now;
         }
+        return lines;
+    }
+
+    private static Line line(String json) {
+        Map<String, Object> parsed = parse(json);
+        StringBuilder text = new StringBuilder();
+        collectStrings(parsed, text);
+        Object customer = parsed.get("customer");
+        return new Line(String.valueOf(parsed.get("traceId")), customer == null ? null : customer.toString(), json, text.toString());
+    }
+
+    private String fingerprint() {
         try {
-            return Files.readAllLines(file, StandardCharsets.UTF_8).stream().filter(l -> !l.isBlank()).toList();
+            return Files.exists(file) ? Files.size(file) + " " + Files.getLastModifiedTime(file) + " "
+                    + Files.readAttributes(file, java.nio.file.attribute.BasicFileAttributes.class).fileKey() : "";
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

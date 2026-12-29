@@ -1,12 +1,11 @@
 package com.forgetops.ai;
 
+import com.forgetops.common.Http;
 import com.forgetops.telemetry.Attr;
 import com.forgetops.telemetry.Spans;
 import org.springframework.http.MediaType;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
-import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -25,10 +24,8 @@ public class OllamaClient implements ChatModel, EmbeddingModel {
     private final String embedModel;
 
     public OllamaClient(String baseUrl, String chatModel, String embedModel, Duration timeout) {
-        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
-                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build());
-        factory.setReadTimeout(timeout);   // the first call loads the model into memory, which is slow
-        this.http = RestClient.builder().requestFactory(factory).baseUrl(baseUrl).build();
+        // The time limit is generous: the first call loads the model into memory, which is slow.
+        this.http = Http.client(baseUrl, timeout, r -> true).build();
         this.chatModel = chatModel;
         this.embedModel = embedModel;
     }
@@ -135,21 +132,33 @@ public class OllamaClient implements ChatModel, EmbeddingModel {
     }
 
     @Override
-    @SuppressWarnings("unchecked")
     public float[] embed(String text) {
+        return embedAll(List.of(text)).getFirst();
+    }
+
+    /** /api/embed takes a list: one trip for many sentences, and the model works on them together. */
+    @Override
+    @SuppressWarnings("unchecked")
+    public List<float[]> embedAll(List<String> texts) {
+        if (texts.isEmpty()) {
+            return List.of();
+        }
         Map<String, Object> response = Spans.calling("embeddings", now -> {
             now.put(Attr.AI_PROVIDER, "ollama").put(Attr.AI_OPERATION, "embeddings").put(Attr.AI_MODEL, embedModel);
-            Spans.debug(text);
+            Spans.debug(texts.getFirst());
             return (Map<String, Object>) http.post().uri("/api/embed")
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(Map.of("model", embedModel, "input", text))
+                    .body(Map.of("model", embedModel, "input", texts))
                     .retrieve()
                     .body(Map.class);
         });
-        if (response == null || !(response.get("embeddings") instanceof List<?> embeddings) || embeddings.isEmpty()) {
-            throw new IllegalStateException("Ollama returned no embedding (is '" + embedModel + "' pulled?)");
+        if (response == null || !(response.get("embeddings") instanceof List<?> embeddings) || embeddings.size() != texts.size()) {
+            throw new IllegalStateException("Ollama did not return one embedding per text (is '" + embedModel + "' pulled?)");
         }
-        List<Number> values = (List<Number>) embeddings.getFirst();
+        return ((List<List<Number>>) embeddings).stream().map(OllamaClient::toVector).toList();
+    }
+
+    private static float[] toVector(List<Number> values) {
         float[] vector = new float[values.size()];
         for (int i = 0; i < vector.length; i++) {
             vector[i] = values.get(i).floatValue();

@@ -423,3 +423,16 @@ copies as deleted. In production, only the company's own accounts may write to t
 
 **Open:** Jaeger on the laptop has no login (bound to 127.0.0.1). Traces hold random subject ids and staff-visible
 timings; in production Jaeger belongs behind a login, with a short retention.
+
+## 16. Day 19 addendum: load
+
+| Item | What went wrong | What stops it now | Test |
+|------|-----------------|-------------------|------|
+| Integrity of the certificate | After a crash during an index rebuild, she was certified as forgotten while her data was still in the old index files | The old version is untouched until the new one is complete; a missing point forces a rebuild; leftovers are dropped | QdrantVectorStoreTest, VectorErasureServiceTest `aMissingPointProvesNothing`, day19-verify step 5 (searches the raw files) |
+| Other people's data | A sentence many customers use was treated as hers, so their identical messages were matched | Phrases others typed too are no longer used to find her | NeedleFinderTest `whatEverybodySaysIsNotHerData` |
+| Other people's data | A message written during a rebuild could disappear from the index | Swept over after the switch | QdrantVectorStoreTest `whoeverWritesDuringTheCopyIsNotLost` |
+| Availability | A burst used up all database connections and model time | Lanes, shared runs, one waiting connection per lock | day19-verify step 6 |
+| New copy of personal data | Vectors of sentences are remembered in RAM | 5 minutes, keyed hash instead of the text, never on disk | SentenceVectorsTest |
+| Availability | Calls to the vector store and the key vault had no time limit; a hanging service would have blocked every erasure | Time limits, and a retry only where asking twice is harmless | HttpTest |
+
+The load test raises the rate limits for its own run only. The defaults are unchanged.

@@ -69,4 +69,41 @@ class NeedleFinderTest {
                 "priya.s@example.com", "9876543210", "Hi! Mail me at priya.s@example.com or call +91 98765 43210");
         assertThat(needles.get(0)).startsWith("Hi! Mail me");   // longest first
     }
+
+    /** Day 19: with a thousand customers, "where is my order?" would point at everyone who ever asked. */
+    @Test
+    void whatEverybodySaysIsNotHerData() {
+        FakeSubjectRepository subjectRepo = new FakeSubjectRepository();
+        FakeStoreRepository stores = new FakeStoreRepository();
+        LineageService lineage = new LineageService(new FakePassportRepository(stores), stores, subjectRepo);
+        SubjectService subjects = new SubjectService(subjectRepo, new InMemoryKeyVault(), lineage);
+        java.util.Map<String, CopyConnector.Echo> echoes = new java.util.HashMap<>();
+        SurgeonEraserTest.MapConnector chat = new SurgeonEraserTest.MapConnector("chat.transcripts") {
+            @Override
+            public Echo echo(String phrase, String subjectRef) {
+                assertThat(subjectRef).isEqualTo("cust-priya");
+                return echoes.getOrDefault(phrase, Echo.NOBODY);
+            }
+        };
+        UUID priya = subjects.register("cust-priya").id();
+        subjects.addRecord(priya, "name", "Priya Sharma", "support");
+        lineage.recordOriginal(priya, "chat.transcripts", "msg:1", "support");
+        lineage.recordOriginal(priya, "chat.transcripts", "msg:2", "support");
+        String common = "The parcel never arrived at all.";
+        String quoted = "My blue kurta has a hole in the left sleeve.";
+        String withName = "I am Priya Sharma from the shop.";
+        String withNumber = "It was order 773112 last week.";
+        chat.copies.put("msg:1", String.join(" ", common, quoted, withName, withNumber));
+        chat.copies.put("msg:2", "Where is my order please?");
+        echoes.put(common, new CopyConnector.Echo(2, 0));                       // two others wrote it too
+        echoes.put(quoted, new CopyConnector.Echo(1, 0));                       // one: could be quoting her
+        echoes.put(withName, new CopyConnector.Echo(5, 5));
+        echoes.put(withNumber, new CopyConnector.Echo(5, 5));
+        echoes.put("Where is my order please?", new CopyConnector.Echo(1, 1));  // someone sent exactly this message
+
+        List<String> needles = new NeedleFinder(subjects, lineage, List.of(chat)).needlesFor(priya);
+
+        assertThat(needles).contains(quoted, withName, withNumber, chat.copies.get("msg:1"))
+                .doesNotContain(common, "Where is my order please?");
+    }
 }

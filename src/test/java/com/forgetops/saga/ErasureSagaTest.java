@@ -284,6 +284,8 @@ class ErasureSagaTest {
         Worker worker = env.newWorker(QUEUE);
         worker.registerWorkflowImplementationTypes(ErasureWorkflowImpl.class);
         worker.registerActivitiesImplementations(activities);
+        env.newWorker(ErasureWorkflowImpl.aiQueue(QUEUE)).registerActivitiesImplementations(activities);
+        env.newWorker(ErasureWorkflowImpl.planQueue(QUEUE)).registerActivitiesImplementations(activities);
         env.start();
         client = env.getWorkflowClient();
         ErasureWorkflow workflow = client.newWorkflowStub(ErasureWorkflow.class, WorkflowOptions.newBuilder()

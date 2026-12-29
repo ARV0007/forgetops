@@ -1,8 +1,10 @@
 package com.forgetops.notary;
 
+import com.forgetops.common.Http;
 import org.springframework.http.MediaType;
 import org.springframework.web.client.RestClient;
 
+import java.time.Duration;
 import java.util.Base64;
 import java.util.Map;
 
@@ -21,7 +23,7 @@ public class OpenBaoNotarySigner implements NotarySigner {
     private final String keyName;
 
     public OpenBaoNotarySigner(String baseUrl, String token, String keyName) {
-        this.http = RestClient.builder().baseUrl(baseUrl).defaultHeader("X-Vault-Token", token).build();
+        this.http = Http.client(baseUrl, Duration.ofSeconds(15), r -> true).defaultHeader("X-Vault-Token", token).build();
         this.keyName = keyName;
     }
 

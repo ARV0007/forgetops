@@ -126,10 +126,11 @@ public class LineageService {
     /** "Whose data is inside this copy?" */
     public CopyOccupants occupants(String store, String locator) {
         requireStore(store);
-        List<Occupant> occupants = passports.findByCopy(store, locator).stream()
-                .map(p -> new Occupant(p.subjectId(),
-                        subjects.findById(p.subjectId()).map(Subject::externalRef).orElse("?"),
-                        p.id(), p.status()))
+        List<Passport> inside = passports.findByCopy(store, locator);
+        Map<UUID, String> refs = subjects.findAllById(inside.stream().map(Passport::subjectId).collect(Collectors.toSet()))
+                .stream().collect(Collectors.toMap(Subject::id, Subject::externalRef));      // one question, not one per person
+        List<Occupant> occupants = inside.stream()
+                .map(p -> new Occupant(p.subjectId(), refs.getOrDefault(p.subjectId(), "?"), p.id(), p.status()))
                 .toList();
         return new CopyOccupants(store, locator, occupants);
     }

@@ -67,6 +67,8 @@ class ErasureWorkflowTest {
         worker.registerWorkflowImplementationTypes(ErasureWorkflowImpl.class);
         activities = new FakeActivities();
         worker.registerActivitiesImplementations(new TracedActivities(activities));
+        env.newWorker(ErasureWorkflowImpl.aiQueue(QUEUE)).registerActivitiesImplementations(new TracedActivities(activities));
+        env.newWorker(ErasureWorkflowImpl.planQueue(QUEUE)).registerActivitiesImplementations(new TracedActivities(activities));
         env.start();
         client = env.getWorkflowClient();
     }
@@ -387,6 +389,20 @@ class ErasureWorkflowTest {
         }
     }
 
+    /** Day 19: a model answers one or two questions at a time, so asking it has a queue of its own. */
+    @Test
+    void planningAndTheStepsThatAskTheAiHaveTheirOwnQueues() {
+        activities.armed = true;
+        activities.traced = true;
+        ErasureWorkflow workflow = start(3);
+        waitFor(workflow, ErasureState.AWAITING_APPROVAL);
+        workflow.approve("dpo-meera");
+        assertThat(result(workflow).state()).isEqualTo(ErasureState.COMPLETED);
+
+        assertThat(activities.queues).containsEntry("plan", QUEUE + "-plan").containsEntry("attack", QUEUE + "-ai").containsEntry("TRACE_PARAPHRASES", QUEUE + "-ai")
+                .containsEntry("PURGE_VECTORS", QUEUE).containsEntry("SHRED_KEY", QUEUE);
+    }
+
     /** What a new worker does after a crash: run the workflow code again against the history. Any difference fails. */
     @Test
     void theHistoryOfAFinishedErasureReplaysWithoutADifference() throws Exception {
@@ -466,6 +482,9 @@ class ErasureWorkflowTest {
         volatile String replanExtra;
         /** Day 12: the plan starts with ARM_ADVERSARY, so the Adversary attacks before SHRED_KEY. */
         volatile boolean armed;
+        /** Day 19: the plan has the Tracer's step, and which task queue each activity came from. */
+        volatile boolean traced;
+        final Map<String, String> queues = new ConcurrentHashMap<>();
         /** Day 12: what each attack round finds, in order (CLEAN once the list runs out). */
         final java.util.Queue<AttackSummary> attackResults = new java.util.concurrent.ConcurrentLinkedQueue<>();
 
@@ -476,10 +495,14 @@ class ErasureWorkflowTest {
         @Override
         public ErasurePlan plan(UUID subjectId, RequestKind kind, List<String> purposes) {
             calls.add("plan");
+            queues.put("plan", Activity.getExecutionContext().getInfo().getActivityTaskQueue());
             plans.incrementAndGet();
             List<PlannedStep> steps = new ArrayList<>(List.of(
                     new PlannedStep(1, "PURGE_VECTORS", List.of("qdrant.support_chunks", "backups.qdrant"), 3, "purge"),
                     new PlannedStep(2, "SHRED_KEY", List.of("postgres.personal_record"), 2, "shred")));
+            if (traced) {
+                steps.addFirst(new PlannedStep(0, "TRACE_PARAPHRASES", List.of("paraphrases"), 0, "trace"));
+            }
             if (armed) {
                 steps.addFirst(new PlannedStep(0, ArmAdversaryStep.STEP, List.of("adversary.kit"), 0, "arm"));
             }
@@ -492,6 +515,7 @@ class ErasureWorkflowTest {
         @Override
         public StepResult runStep(UUID subjectId, String step, List<String> purposes) {
             calls.add(step);
+            queues.put(step, Activity.getExecutionContext().getInfo().getActivityTaskQueue());
             int attempt = Activity.getExecutionContext().getInfo().getAttempt();
             if (heldOnce.remove(step)) {
                 return new StepResult(step, attempt, 0, false, "Not run: legal hold CC-1 freezes it", "t0", "t0", true);
@@ -528,6 +552,7 @@ class ErasureWorkflowTest {
 
         @Override
         public AttackSummary attack(UUID subjectId, String workflowId, int round) {
+            queues.put("attack", Activity.getExecutionContext().getInfo().getActivityTaskQueue());
             calls.add("attack");
             if (down.contains("ATTACK")) {
                 throw new IllegalStateException("ATTACK: the model is not answering");

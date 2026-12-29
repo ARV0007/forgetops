@@ -474,6 +474,22 @@ sequenceDiagram
 - An erasure starts with CATCH_UP_EVENTS: the company flushes its outbox, ForgetOps reads up to the current end of
   the log, and no unexplained message may be about her. Otherwise it stops before anything is erased.
 
+## Many at once (Day 19)
+
+```mermaid
+flowchart LR
+    A[1,000 requests] --> T[(Temporal<br/>task queues)]
+    T -->|plan lane: 8| P[plan]
+    T -->|wide lane: 20| S[erase steps]
+    T -->|AI lane: 2| M[Tracer, Adversary] --> O[AI model]
+    S --> Q{SharedRun:<br/>who waits, shares}
+    Q -->|one at a time,<br/>Postgres lock| R[rebuild index<br/>retrain model<br/>sign the log]
+```
+
+- Waiting happens in Temporal's queues, where no time limit is running, not inside a step.
+- An index rebuild never touches the old version before the new one is complete; leftovers are dropped first; messages written meanwhile are swept over.
+- A missing vector is no proof. Only a finished rebuild is.
+
 ## Traces (Day 18)
 
 ```mermaid
@@ -703,6 +719,9 @@ One physical summary, two passports. Each points only at its own person's parent
 | Certificates are signed *and* logged (Day 14) | A signature stops outsiders; the log stops the signer from issuing two versions or denying one |
 | Standard Merkle hashing (RFC 9162), not our own (Day 14) | Published test values, known proofs, and any other verifier can check us |
 | The offline verifier is separate code in another language (Day 14) | A bug shared by maker and checker would stay invisible |
+| Group commit for rebuilds (Day 19) | A rebuild costs the same for one person as for fifty |
+| Postgres advisory lock instead of a lock service (Day 19) | Already there, and it frees itself when an app dies |
+| Sentence vectors only in RAM, 5 minutes, without the text (Day 19) | They are copies of personal data |
 | Allowlist, not redaction, for traces (Day 18) | A filter misses the detail nobody thought of |
 | No automatic instrumentation (Day 18) | It would record addresses, SQL and headers; we write a few chosen spans by hand |
 | Outbox + inbox instead of "exactly-once" Kafka transactions (Day 17) | Those only cover Kafka itself, not the two databases at its ends |
@@ -744,6 +763,9 @@ One physical summary, two passports. Each points only at its own person's parent
 - The Forget Score's weights are a judgement, and it covers what was measured: the registered stores, the plugged-in AI features, the vector index. It is evidence, not a legal finding (Day 13).
 - The log can't stop an insider who holds both the database and the signing key; it only makes the rewrite visible to someone who kept an older head. Receipt holders can now check that themselves (Day 15), but nobody outside collects heads automatically.
 - OpenBao runs in dev mode: a restart loses the signing key. Old receipts stay valid (public keys are kept), but the audit warns about the change (Day 14; persistent storage is Day 20).
+- Up to 5 minutes after an erasure, the vector of one of her sentences can still be in the app's memory, if someone else's Tracer read it just before it was deleted (Day 19). Never on disk.
+- A crash within the few milliseconds between the index switch and the sweep can lose the search entry of a message written in just that moment; the message itself is safe in the database (Day 19).
+- The Tracer still reads every sentence per erasure, so the work grows with customers times erasures (Day 19).
 - Traces of the last second before a crash are lost, and Jaeger keeps traces in memory only (Day 18).
 - Only the returns desk announces its copies through events; the older demo systems call ForgetOps directly (Day 17).
 - On the laptop Kafka has no login, so any local program could send lineage events (Day 17).

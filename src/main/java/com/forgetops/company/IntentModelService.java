@@ -1,5 +1,6 @@
 package com.forgetops.company;
 
+import com.forgetops.common.SharedRun;
 import com.forgetops.company.CompanyModel.ChatMessage;
 import com.forgetops.company.IntentModelRepository.TrainingRow;
 import com.forgetops.unlearn.SisaClassifier;
@@ -19,6 +20,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
@@ -62,6 +64,8 @@ public class IntentModelService implements TrainedModel {
     private final ForgetOpsClient forgetOps;
     private final byte[] pepper;
     private final List<Example> seeds;
+    /** Day 19: one retraining for everyone whose rows were deleted before it started. */
+    private final SharedRun<Boolean, Unlearned> together = new SharedRun<>(1000, this::unlearn);
 
     public IntentModelService(CompanyRepository company, IntentModelRepository repo, ForgetOpsClient forgetOps,
                               @Value("${forgetops.company.suppression-pepper}") String pepper) {
@@ -169,7 +173,12 @@ public class IntentModelService implements TrainedModel {
 
     @Override
     public Unlearned unlearn() {
-        return repo.exclusively(() -> trained() ? refresh() : new Unlearned(Set.of(), 0, 0, true));
+        return together.submit(true);
+    }
+
+    private List<Unlearned> unlearn(List<Boolean> waiting) {
+        Unlearned done = repo.exclusively(() -> trained() ? refresh() : new Unlearned(Set.of(), 0, 0, true));
+        return Collections.nCopies(waiting.size(), done);
     }
 
     /**

@@ -125,6 +125,11 @@ public class CompanyConnectors {
             return repo.deleteMessages(ids(locators, PREFIX));
         }
 
+        @Override
+        public Echo echo(String phrase, String subjectRef) {
+            return repo.echo(phrase, subjectRef);
+        }
+
         /**
          * Day 9: a message in HER conversation is hers (her words, or a reply written to her), even if other
          * customers' chunks were retrieved into it: it is deleted. Messages in other conversations only

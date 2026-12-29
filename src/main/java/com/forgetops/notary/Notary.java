@@ -1,5 +1,6 @@
 package com.forgetops.notary;
 
+import com.forgetops.common.SharedRun;
 import com.forgetops.notary.NotaryModel.Audit;
 import com.forgetops.notary.NotaryModel.Consistency;
 import com.forgetops.notary.NotaryModel.LogEntry;
@@ -57,6 +58,7 @@ public class Notary {
     private final NotarySigner signer;
     private final NotaryRepository repo;
     private final CertificateRepository certificates;
+    private final SharedRun<UUID, NotarySummary> together = new SharedRun<>(100, this::notarize);
 
     public Notary(NotarySigner signer, NotaryRepository repo, CertificateRepository certificates) {
         this.signer = signer;
@@ -66,31 +68,47 @@ public class Notary {
 
     /** Idempotent: a certificate is signed once and logged once, however often this runs. */
     public NotarySummary notarize(UUID certificateId) {
-        return repo.exclusively(() -> {
-            Certificate c = certificates.find(certificateId).orElseThrow(() -> new NoSuchCertificate(certificateId));
-            List<LogEntry> entries = repo.entries();
-            LogEntry mine = entries.stream().filter(e -> e.certificateId().equals(certificateId)).findFirst().orElse(null);
-            if (mine != null) {
-                TreeHead head = repo.latestHead().orElseThrow();
-                return new NotarySummary(certificateId, c.keyId(), mine.index(), head.treeSize(), head.rootHash());
-            }
-            if (!sha256(c.body()).equals(c.bodySha256())) {
-                throw new IllegalStateException("Certificate " + certificateId + " was changed after it was issued; not signing it");
-            }
-            Signed signed = signer.sign(c.body().getBytes(StandardCharsets.UTF_8));
-            remember(signed);
-            certificates.sign(certificateId, signed.signature(), signed.keyId());
+        return together.submit(certificateId);
+    }
 
-            String leafInput = leafInput(c.bodySha256(), signed.signature());
-            LogEntry entry = new LogEntry(entries.size(), certificateId, leafInput, MerkleTree.hex(MerkleTree.leafHash(leafInput)));
-            repo.append(entry);
-            List<byte[]> leaves = hashes(entries);
-            leaves.add(MerkleTree.unhex(entry.leafHash()));
-            TreeHead head = signHead(leaves);
-            repo.saveHead(head);
-            log.info("Certificate {} signed by {} and logged as entry {} (log size {}, root {})", certificateId,
-                    signed.keyId(), entry.index(), head.treeSize(), head.rootHash());
-            return new NotarySummary(certificateId, signed.keyId(), entry.index(), head.treeSize(), head.rootHash());
+    /**
+     * Day 19: everyone who is waiting is logged in one go, under one new signed head. Before, each of them held a
+     * database connection while waiting for the lock, and a rush of certificates used up all connections.
+     */
+    private List<NotarySummary> notarize(List<UUID> ids) {
+        return repo.exclusively(() -> {
+            List<LogEntry> entries = new ArrayList<>(repo.entries());
+            Map<UUID, LogEntry> logged = new HashMap<>();
+            entries.forEach(e -> logged.put(e.certificateId(), e));
+            int before = entries.size();
+            Map<UUID, String> keyIds = new HashMap<>();
+            for (UUID id : ids) {
+                Certificate c = certificates.find(id).orElseThrow(() -> new NoSuchCertificate(id));
+                if (logged.containsKey(id)) {
+                    keyIds.putIfAbsent(id, c.keyId());
+                    continue;
+                }
+                if (!sha256(c.body()).equals(c.bodySha256())) {
+                    throw new IllegalStateException("Certificate " + id + " was changed after it was issued; not signing it");
+                }
+                Signed signed = signer.sign(c.body().getBytes(StandardCharsets.UTF_8));
+                remember(signed);
+                certificates.sign(id, signed.signature(), signed.keyId());
+                String leafInput = leafInput(c.bodySha256(), signed.signature());
+                LogEntry entry = new LogEntry(entries.size(), id, leafInput, MerkleTree.hex(MerkleTree.leafHash(leafInput)));
+                repo.append(entry);
+                entries.add(entry);
+                logged.put(id, entry);
+                keyIds.put(id, signed.keyId());
+            }
+            TreeHead head = entries.size() == before ? repo.latestHead().orElseThrow() : signHead(hashes(entries));
+            if (entries.size() > before) {
+                repo.saveHead(head);
+                log.info("{} certificate(s) signed and logged as entries {} to {} (log size {}, root {})", entries.size() - before,
+                        before, entries.size() - 1, head.treeSize(), head.rootHash());
+            }
+            return ids.stream().map(id -> new NotarySummary(id, keyIds.get(id), logged.get(id).index(), head.treeSize(),
+                    head.rootHash())).toList();
         });
     }
 

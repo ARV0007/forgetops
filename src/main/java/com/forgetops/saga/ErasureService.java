@@ -15,6 +15,7 @@ import io.temporal.client.WorkflowException;
 import io.temporal.client.WorkflowExecutionAlreadyStarted;
 import io.temporal.client.WorkflowNotFoundException;
 import io.temporal.client.WorkflowOptions;
+import io.temporal.client.WorkflowServiceException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.event.EventListener;
@@ -33,7 +34,8 @@ import java.util.function.Predicate;
 @Service
 public class ErasureService {
 
-    private static final Duration POLL_EVERY = Duration.ofMillis(200);
+    private static final long FIRST_POLL_MS = 50;
+    private static final long SLOWEST_POLL_MS = 1600;
 
     private static final Logger log = LoggerFactory.getLogger(ErasureService.class);
 
@@ -77,7 +79,10 @@ public class ErasureService {
         } catch (WorkflowExecutionAlreadyStarted e) {
             throw new SagaExceptions.AlreadyRunning(subjectId);
         }
-        return waitUntil(subjectId, s -> s.state() != ErasureState.PLANNING, Duration.ofSeconds(20));
+        // Started, whatever happens next. If Temporal is too busy to say how far it is, the answer is "planning".
+        return waitUntil(subjectId, s -> s.state() != ErasureState.PLANNING, Duration.ofSeconds(20),
+                new ErasureStatus(workflowId(subjectId), subjectId, ErasureState.PLANNING, requestedBy, reason, null, null,
+                        null, null, null, List.of(), null, null, null));
     }
 
     public ErasureStatus status(UUID subjectId) {
@@ -85,6 +90,8 @@ public class ErasureService {
             return stub(subjectId).status();
         } catch (WorkflowNotFoundException e) {
             throw new SagaExceptions.NoErasure(subjectId);
+        } catch (WorkflowServiceException e) {
+            throw new SagaExceptions.Busy(e);
         }
     }
 
@@ -95,13 +102,14 @@ public class ErasureService {
         }
         waited("wait for approval", now);
         stub(subjectId).approve(by);
-        return waitUntil(subjectId, s -> s.state() != ErasureState.AWAITING_APPROVAL, Duration.ofSeconds(10));
+        return waitUntil(subjectId, s -> s.state() != ErasureState.AWAITING_APPROVAL, Duration.ofSeconds(10), now);
     }
 
     public ErasureStatus reject(UUID subjectId, String by, String reason) {
-        waited("wait for approval", requireState(subjectId, ErasureState.AWAITING_APPROVAL, "reject"));
+        ErasureStatus now = requireState(subjectId, ErasureState.AWAITING_APPROVAL, "reject");
+        waited("wait for approval", now);
         stub(subjectId).reject(by, reason);
-        return waitUntil(subjectId, s -> s.state() != ErasureState.AWAITING_APPROVAL, Duration.ofSeconds(10));
+        return waitUntil(subjectId, s -> s.state() != ErasureState.AWAITING_APPROVAL, Duration.ofSeconds(10), now);
     }
 
     /** Day 10: her retention timer (keeps invoices until the law allows erasing them). */
@@ -141,7 +149,7 @@ public class ErasureService {
         }
         waited("wait for a human", now);
         stub(subjectId).retry(by);
-        return waitUntil(subjectId, s -> s.state() != ErasureState.BLOCKED, Duration.ofSeconds(10));
+        return waitUntil(subjectId, s -> s.state() != ErasureState.BLOCKED, Duration.ofSeconds(10), now);
     }
 
     /** Day 18: the hours an erasure waited for a person are part of its timeline too. */
@@ -160,10 +168,15 @@ public class ErasureService {
         return now;
     }
 
-    /** Signals are asynchronous; poll the query briefly so the caller sees the effect. */
-    private ErasureStatus waitUntil(UUID subjectId, Predicate<ErasureStatus> done, Duration max) {
+    /**
+     * Signals are asynchronous; poll the query briefly so the caller sees the effect. Day 19: soon at first, then
+     * less and less often. At a steady 5 times a second, 200 waiting people were 1,000 questions a second.
+     */
+    private ErasureStatus waitUntil(UUID subjectId, Predicate<ErasureStatus> done, Duration max,
+                                    ErasureStatus ifNobodyAnswers) {
         long deadline = System.nanoTime() + max.toNanos();
         ErasureStatus last = null;
+        long pause = FIRST_POLL_MS;
         while (System.nanoTime() < deadline) {
             try {
                 last = stub(subjectId).status();
@@ -173,18 +186,19 @@ public class ErasureService {
             } catch (WorkflowException notReadyYet) {
                 // a brand-new workflow can take a moment before it answers queries
             }
-            sleep();
+            sleep(pause);
+            pause = Math.min(pause * 2, SLOWEST_POLL_MS);
         }
-        return last != null ? last : status(subjectId);
+        return last != null ? last : ifNobodyAnswers;
     }
 
     private ErasureWorkflow stub(UUID subjectId) {
         return client.newWorkflowStub(ErasureWorkflow.class, workflowId(subjectId));
     }
 
-    private static void sleep() {
+    private static void sleep(long ms) {
         try {
-            Thread.sleep(POLL_EVERY);
+            Thread.sleep(ms);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Interrupted while waiting for the erasure workflow", e);

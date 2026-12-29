@@ -2,6 +2,7 @@ package com.forgetops.erasure;
 
 import com.forgetops.ai.AiConfig.CompanyProperties;
 import com.forgetops.ai.TraceLog;
+import com.forgetops.common.ClusterLock;
 import com.forgetops.company.CompanyBackupService;
 import com.forgetops.company.ForgetOpsClient;
 import com.forgetops.company.InProcessForgetOpsClient;
@@ -28,6 +29,12 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -202,6 +209,80 @@ class VectorErasureServiceTest {
         assertThat(vectors.count(COLLECTION)).isEqualTo(1);                     // Rahul's chunk is still there
         assertThat(vectors.listSnapshots(COLLECTION)).isEqualTo(snapshots);
         assertThat(lineage.liveCopies(priya, CHUNKS)).isEmpty();
+    }
+
+    // ---------------------------------------------------------------- Day 19: many at once
+
+    /** "It's not in the index" is what a soft delete looks like too. Her passport is LIVE, so: rebuild. */
+    @Test
+    void aMissingPointProvesNothing() {
+        erasure.erase(priya, CHUNKS, Mode.SOFT_DELETE);
+        assertThat(vectors.ghosts(COLLECTION)).hasSize(2);
+
+        VectorErasureResult result = erasure.erase(priya, CHUNKS, Mode.PURGE);
+
+        assertThat(result.purge()).isNotNull();
+        assertThat(vectors.ghosts(COLLECTION)).isEmpty();
+        assertThat(lineage.liveCopies(priya, CHUNKS)).isEmpty();
+    }
+
+    /** Priya and Rahul leave together. His chunk holds both; neither may stay in it. */
+    @Test
+    void twoPeopleInOneChunkLeaveInTheSameRebuild() throws Exception {
+        UUID rahul = subjects.findByExternalRef("cust-rahul").orElseThrow().id();
+        lineage.adopt(priya, CHUNKS, "point:" + rahulPoint(), "test");
+        UUID anil = UUID.randomUUID();
+        subjects.insertSubject(anil, "cust-anil", "key-anil");
+        lineage.adopt(anil, CHUNKS, "point:" + rahulPoint(), "test");
+        CountDownLatch anilIsFirst = new CountDownLatch(1);
+        CountDownLatch goOn = new CountDownLatch(1);
+        AtomicInteger rebuilds = new AtomicInteger();
+        ClusterLock lock = new ClusterLock() {
+            @Override
+            public <T> T alone(String name, Supplier<T> work) {
+                if (rebuilds.incrementAndGet() == 1) {
+                    anilIsFirst.countDown();
+                    try {
+                        goOn.await();
+                    } catch (InterruptedException e) {
+                        throw new IllegalStateException(e);
+                    }
+                }
+                return work.get();
+            }
+        };
+        VectorErasureService together = new VectorErasureService(vectors, lineage, new FakeEmbeddingModel(), lock, false);
+        try (ExecutorService people = Executors.newVirtualThreadPerTaskExecutor()) {
+            people.submit(() -> together.erase(anil, CHUNKS, Mode.PURGE, List.of("refund")));
+            anilIsFirst.await();                                               // his rebuild is running...
+            Future<VectorErasureResult> hers = people.submit(() -> together.erase(priya, CHUNKS, Mode.PURGE, HER_DETAILS));
+            Future<VectorErasureResult> his = people.submit(() -> together.erase(rahul, CHUNKS, Mode.PURGE, List.of("Rahul", "Pune")));
+            Thread.sleep(300);                                                 // ...so these two wait for the next one
+            goOn.countDown();
+            assertThat(hers.get().pointsStillVisibleInApi()).isZero();
+            assertThat(his.get().pointsStillVisibleInApi()).isZero();
+        }
+
+        assertThat(rebuilds.get()).isEqualTo(2);
+        assertThat(lineage.liveCopies(priya, CHUNKS)).isEmpty();
+        assertThat(lineage.liveCopies(rahul, CHUNKS)).isEmpty();
+        assertThat(vectors.scroll(COLLECTION, 10)).allSatisfy(h -> assertThat(String.valueOf(h.payload().get("text")))
+                .doesNotContain("Priya", "98765", "Rahul", "Pune"));
+    }
+
+    /** Rahul's chunk was repaired for Priya. Later Anil turns out to be in it, and nobody can say where. */
+    @Test
+    void aChunkRepairedForPriyaIsNotTakenForRepairedForAnil() {
+        lineage.adopt(priya, CHUNKS, "point:" + rahulPoint(), "test");
+        erasure.erase(priya, CHUNKS, Mode.PURGE, HER_DETAILS);
+        UUID anil = UUID.randomUUID();
+        subjects.insertSubject(anil, "cust-anil", "key-anil");
+        lineage.adopt(anil, CHUNKS, "point:" + rahulPoint(), "test");
+
+        erasure.erase(anil, CHUNKS, Mode.PURGE, List.of("Bengaluru"));
+
+        assertThat(vectors.count(COLLECTION)).isZero();                        // when in doubt, take it out
+        assertThat(lineage.liveCopies(anil, CHUNKS)).isEmpty();
     }
 
     private UUID rahulPoint() {

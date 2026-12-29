@@ -277,6 +277,15 @@ public final class AiFakes {
         }
 
         @Override
+        public com.forgetops.surgeon.CopyConnector.Echo echo(String phrase, String customerRef) {
+            String p = phrase.trim().toLowerCase(Locale.ROOT);
+            List<ChatMessage> others = messages.stream().filter(m -> m.role().equals("customer") && !m.customerRef().equals(customerRef)
+                    && m.content().toLowerCase(Locale.ROOT).contains(p)).toList();
+            return new com.forgetops.surgeon.CopyConnector.Echo((int) others.stream().map(ChatMessage::customerRef).distinct().count(),
+                    (int) others.stream().filter(m -> m.content().trim().toLowerCase(Locale.ROOT).equals(p)).map(ChatMessage::customerRef).distinct().count());
+        }
+
+        @Override
         public void insertMemory(MemoryFact f) {
             memory.add(f);
         }

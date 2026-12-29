@@ -13,5 +13,9 @@ public record SagaProperties(
         Duration approvalTimeout,
         Duration stepTimeout,
         Duration heartbeatTimeout,
-        int maxAttempts) {
+        int maxAttempts,
+        int parallelSteps,
+        int parallelAiSteps,
+        int parallelPlans,
+        int workflowsInMemory) {
 }

@@ -94,7 +94,8 @@ npx @modelcontextprotocol/inspector   # Transport: Streamable HTTP, URL http://l
 | 16 | Exact unlearning (SISA) for a model trained on customer messages: one shard retrained, identical bit for bit to a training from scratch; membership test on the weights; `ai-training` as its own purpose | done |
 | 17 | Lineage events through Kafka (Redpanda): transactional outbox, exactly-once effect through an inbox, dead letters; erasures wait for copies still in the post | done |
 | 18 | OpenTelemetry: one trace per erasure in Jaeger, across approval and crashes; an allowlist guard keeps every prompt and personal detail out | done |
-| 19+ | See [docs/PLAN.md](docs/PLAN.md) | planned |
+| 19 | Load test with k6: 1,000 people ask to be forgotten in one minute; found and fixed a false "forgotten" after a crash; shared rebuilds, lanes, raw-data check | done |
+| 20+ | See [docs/PLAN.md](docs/PLAN.md) | planned |
 
 ## Docs
 

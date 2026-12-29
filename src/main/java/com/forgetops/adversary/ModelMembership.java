@@ -7,8 +7,11 @@ import com.forgetops.cartographer.LeadSource.Lead;
 import com.forgetops.surgeon.NeedleFinder.Needle;
 import com.forgetops.unlearn.TrainedModel;
 import com.forgetops.unlearn.TrainedModel.Traces;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -30,10 +33,39 @@ import java.util.Set;
 @Component
 public class ModelMembership {
 
+    private static final int LOOKS = 5;
+
     private final List<TrainedModel> models;
+    private final Duration betweenLooks;
 
     public ModelMembership(List<TrainedModel> models) {
+        this(models, Duration.ZERO);
+    }
+
+    @Autowired
+    public ModelMembership(List<TrainedModel> models,
+                           @Value("${forgetops.adversary.look-again-after:2s}") Duration betweenLooks) {
         this.models = models;
+        this.betweenLooks = betweenLooks;
+    }
+
+    /**
+     * Day 19: look again before raising the alarm. When many people leave at once, someone else's rows can be gone
+     * while the model is still being retrained without them. A word they shared with her (a surname) then looks like
+     * hers alone. One clean look is proof: nothing puts her words back. A real leftover is there on every look.
+     */
+    private Traces traces(TrainedModel model, String customerRef, String message) {
+        Traces found = model.traces(customerRef, message);
+        for (int look = 1; look < LOOKS && !found.shards().isEmpty(); look++) {
+            try {
+                Thread.sleep(betweenLooks);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("Interrupted while testing a trained model", e);
+            }
+            found = model.traces(customerRef, message);
+        }
+        return found;
     }
 
     public Outcome test(String customerRef, List<Needle> needles, Set<String> keptStores) {
@@ -59,7 +91,7 @@ public class ModelMembership {
                     sum += twin;
                     asSure += twin >= score ? 1 : 0;
                 }
-                Traces traces = model.traces(customerRef, message);
+                Traces traces = traces(model, customerRef, message);
                 Membership verdict = !traces.shards().isEmpty() ? kept ? Membership.KEPT : Membership.MEMBER
                         : traces.exclusiveWords() == 0 ? Membership.NOT_IDENTIFYING : Membership.NOT_A_MEMBER;
                 if (verdict == Membership.MEMBER) {

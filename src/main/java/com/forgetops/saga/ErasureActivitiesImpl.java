@@ -35,17 +35,20 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * The activities the Temporal worker runs. Each erase step runs on its own (virtual) thread
+ * The activities the Temporal worker runs. Each erase step runs on its own thread
  * while this thread sends Temporal a heartbeat every 2 seconds: "still alive, still working".
  * If the app dies, the heartbeats stop, Temporal notices within the heartbeat timeout and
  * hands the step to the next worker that comes up.
@@ -63,7 +66,21 @@ public class ErasureActivitiesImpl implements ErasureActivities {
     private final LineageCatchUp catchUp;
     private final Map<String, StoreEraser> erasers;
     private final String crashAfterStep;
-    private final ExecutorService workers = Spans.carrying(Executors.newVirtualThreadPerTaskExecutor());
+    /**
+     * Real threads, not virtual ones (Day 19). Virtual threads share a few real ones and are great for waiting, but
+     * the Tracer computes for seconds without a pause: it kept everyone else on them waiting, Temporal's workflow
+     * threads too, which then reported "potential deadlock". How many run at once is limited in TemporalConfig.
+     */
+    private static ThreadFactory realThread() {
+        AtomicInteger no = new AtomicInteger();
+        return work -> {
+            Thread t = new Thread(work, "erase-step-" + no.incrementAndGet());
+            t.setDaemon(true);
+            return t;
+        };
+    }
+
+    private final ExecutorService workers = Spans.carrying(Executors.newCachedThreadPool(realThread()));
 
     public ErasureActivitiesImpl(ErasurePlanner planner, Adversary adversary, ForgetScoreService scores,
                                  Notary notary, LineageCatchUp catchUp,
@@ -97,7 +114,8 @@ public class ErasureActivitiesImpl implements ErasureActivities {
             log.warn("Planning for {} without knowing if every announced copy has arrived: {}", subjectId, e.getMessage());
         }
         try {
-            return planner.plan(subjectId, kind == null ? RequestKind.ERASE_ALL : kind, purposes == null ? List.of() : purposes);
+            return withHeartbeats("PLAN", () -> planner.plan(subjectId, kind == null ? RequestKind.ERASE_ALL : kind,
+                    purposes == null ? List.of() : purposes));
         } catch (SubjectExceptions.NotFound | IllegalArgumentException e) {
             // Retrying won't make an unknown person appear, or an unknown purpose valid.
             throw ApplicationFailure.newNonRetryableFailure(e.getMessage(), "BadRequest");
@@ -150,30 +168,38 @@ public class ErasureActivitiesImpl implements ErasureActivities {
 
     @Override
     public VerifyResult verify(UUID subjectId, RequestKind kind, List<String> purposes, boolean keyRequired) {
-        return planner.verify(subjectId, kind == null ? RequestKind.ERASE_ALL : kind,
-                purposes == null ? List.of() : purposes, keyRequired);
+        return withHeartbeats("VERIFY", () -> planner.verify(subjectId, kind == null ? RequestKind.ERASE_ALL : kind,
+                purposes == null ? List.of() : purposes, keyRequired));
     }
 
     @Override
     public ScoreSummary score(ScoreRequest request) {
-        return scores.certify(request);
+        return withHeartbeats("SCORE", () -> scores.certify(request));
     }
 
     @Override
     public NotarySummary notarize(UUID certificateId) {
-        return notary.notarize(certificateId);
+        return withHeartbeats("NOTARIZE", () -> notary.notarize(certificateId));
     }
 
     @Override
     public RetentionCheck recheckRetention(UUID subjectId, String store, String purpose, RequestKind kind,
                                            List<String> purposes) {
-        return planner.recheckRetention(subjectId, store, purpose, kind == null ? RequestKind.ERASE_ALL : kind,
-                purposes == null ? List.of() : purposes);
+        return withHeartbeats("RETENTION", () -> planner.recheckRetention(subjectId, store, purpose,
+                kind == null ? RequestKind.ERASE_ALL : kind, purposes == null ? List.of() : purposes));
     }
 
     @PreDestroy
     void stopWorkers() {
         workers.shutdownNow();
+    }
+
+    /**
+     * Day 19: every activity says "still alive", not only the erase steps. On a busy day planning takes longer than
+     * the heartbeat timeout; without a sign of life Temporal gave up on it, tried again, and made the queue longer.
+     */
+    private <T> T withHeartbeats(String what, Callable<T> work) {
+        return waitWithHeartbeats(Activity.getExecutionContext(), workers.submit(work), what);
     }
 
     private static <T> T waitWithHeartbeats(ActivityExecutionContext context, Future<T> work, String step) {

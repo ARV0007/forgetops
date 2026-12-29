@@ -84,11 +84,13 @@ public class MembershipInference {
         int no = 0;
         for (String message : messages.stream().limit(MAX_MESSAGES).toList()) {
             no++;
-            float[] hers = embedder.embed(message);
-            List<float[]> twins = new ArrayList<>();
+            List<String> texts = new ArrayList<>(List.of(message));
             for (int i = 0; i < TWINS; i++) {
-                twins.add(embedder.embed(twin(message, needles, i)));
+                texts.add(twin(message, needles, i));
             }
+            List<float[]> embedded = embedder.embedAll(texts);
+            float[] hers = embedded.getFirst();
+            List<float[]> twins = embedded.subList(1, embedded.size());
             double closestTwin = twins.stream().mapToDouble(t -> cosine(hers, t)).max().orElse(1);
             for (Map.Entry<String, String> index : INDEXES.entrySet()) {
                 List<Hit> hits = vectors.search(index.getValue(), hers, 10);

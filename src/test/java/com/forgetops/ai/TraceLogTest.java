@@ -48,6 +48,28 @@ class TraceLogTest {
         assertThat(Files.readString(log.file())).contains("I am Rahul").doesNotContain("Priya");
     }
 
+    /** Day 19: lines are kept parsed in memory. The file still decides: a change behind our back is noticed. */
+    @Test
+    void aChangeMadeByAnotherProgramIsNoticedAndNothingDeletedStaysInMemory() throws Exception {
+        TraceLog log = new TraceLog(tmp.resolve("traces.jsonl"));
+        String hers = log.write("support-answer", "m", "cust-priya", List.of(Message.user("I am Priya")), "ok");
+        String his = log.write("support-answer", "m", "cust-rahul", List.of(Message.user("I am Rahul")), "ok");
+        assertThat(log.allTexts()).containsOnlyKeys(hers, his);
+
+        log.delete(List.of(hers));
+        assertThat(log.allTexts()).containsOnlyKeys(his);
+        assertThat(log.customers(List.of(hers, his))).containsOnly(java.util.Map.entry(his, "cust-rahul"));
+
+        Files.writeString(log.file(), "{\"traceId\":\"by-hand\",\"customer\":\"cust-zara\",\"response\":\"Zara\"}\n",
+                java.nio.file.StandardOpenOption.APPEND);
+        assertThat(log.allTexts()).containsOnlyKeys(his, "by-hand");
+        assertThat(log.write("support-answer", "m", List.of(Message.user("more")), "ok")).isNotNull();
+        assertThat(log.allTexts()).hasSize(3);
+        assertThat(new TraceLog(log.file()).allTexts()).isEqualTo(log.allTexts());      // memory and file agree
+        Files.delete(log.file());
+        assertThat(log.allTexts()).isEmpty();
+    }
+
     /** Day S: prompt logs hold personal data: owner-only, also after a rewrite (redaction). */
     @Test
     void theLogFileIsReadableByItsOwnerOnly() throws Exception {

@@ -166,4 +166,14 @@
 - Nothing personal in it: an allowlist of fields at the pen, and a guard in front of the exporter. A chaos switch writes every prompt into the traces, and none of it gets out.
 - Log lines carry the trace id. With Jaeger down, erasing works the same.
 - Tests: 289 → 303. Verify script: scripts/day18-verify.command (pauses once so you can look at the trace).
+- Verified on the Mac (225985a): one trace before and after the crash, nothing personal in any trace.
 - Next: Day 19, load test with k6 (stretch).
+
+## 2026-12-27 (Day 19)
+- Load test with k6: 1,000 people ask to be forgotten within one minute, with a stand-in for the AI; three people with the real one. Afterwards a script reads the raw data (database, AI logs, vector index and its files).
+- It found a false "forgotten, score 100": after a crash during an index rebuild, the retry took "not visible" for "gone". Fixed, with nine more bugs (docs/notes.md).
+- Shared index rebuilds, lanes for AI steps and planning, one embedding per sentence.
+- In the workspace (2 small cores, stand-in for the AI): the first run with 30 people finished 0; the last one with 1,000 finished 1,000, with 221 rebuilds, p95 11 minutes. The Mac's numbers come from scripts/day19-verify.command.
+- First run on the Mac: stopped at customer 690 with a 503, because an idle connection to Qdrant was closed in the moment it was used again. New `Http` client. Tested against a proxy that breaks 1 in 100 requests: 254 broken connections, 300 of 300 people finished.
+- Tests: 303 → 332.
+- Next: Day 20, keys that survive a restart (persistent OpenBao).

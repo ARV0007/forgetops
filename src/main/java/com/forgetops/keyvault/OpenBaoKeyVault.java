@@ -1,9 +1,12 @@
 package com.forgetops.keyvault;
 
+import com.forgetops.common.Http;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 
+import java.time.Duration;
 import java.util.Base64;
 import java.util.Map;
 
@@ -25,8 +28,8 @@ public class OpenBaoKeyVault implements KeyVault {
     private final RestClient http;
 
     public OpenBaoKeyVault(String baseUrl, String token) {
-        this.http = RestClient.builder()
-                .baseUrl(baseUrl)
+        // Asking twice for a key or an answer does no harm; destroying is left to the caller, who checks.
+        this.http = Http.client(baseUrl, Duration.ofSeconds(15), r -> r.getMethod() != HttpMethod.DELETE)
                 .defaultHeader("X-Vault-Token", token)
                 .build();
     }
