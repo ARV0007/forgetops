@@ -26,6 +26,7 @@ jobs:
         run: |
           echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
           python3 -B canary/test_canary.py
+          python3 -B demo/test_demo.py
       - name: Unit tests, then the jar
         run: ./mvnw -B -ntp package
       - name: An empty company

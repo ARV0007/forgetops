@@ -121,12 +121,14 @@ public class NeedleFinder {
             texts.add(record.value());
         }
         for (String message : originalTexts(subjectId)) {
-            if (!everybodySays(message.trim(), subject.externalRef(), nameWords)) {
+            boolean everybodys = everybodySays(message.trim(), subject.externalRef(), nameWords, true);
+            if (!everybodys) {
                 add(byValue, new Needle("message", message.trim(), Weight.UNIQUE));
             }
             // Day 9: each sentence too. If an earlier step already cut one sentence out of a copy of her
             // message, the whole message no longer matches, but every remaining sentence still does.
-            sentences(message).stream().filter(s -> !everybodySays(s, subject.externalRef(), nameWords))
+            sentences(message).stream().filter(s -> !(s.equals(message.trim()) ? everybodys
+                            : everybodySays(s, subject.externalRef(), nameWords, false)))
                     .forEach(s -> add(byValue, new Needle("sentence", s, Weight.WEAK)));
             texts.add(message);
         }
@@ -148,12 +150,18 @@ public class NeedleFinder {
      * noticed; with a thousand, such a sentence pointed at everyone who ever typed it: their messages were taken
      * for hers, and the Adversary raised a false alarm for everybody.
      * A phrase is nobody's when another customer sent exactly the same message, or two others used it in theirs
-     * (one could be quoting her). Never when it holds a number, an e-mail address or a word of her name.
+     * (one could be quoting her). Never when it holds a phone number, an e-mail address or a word of her name.
+     * Day 24: any other long number (an order) keeps a sentence hers, but not a whole message that somebody else
+     * sent, too: that one is theirs.
      */
-    private boolean everybodySays(String phrase, String customerRef, Set<String> nameWords) {
+    private boolean everybodySays(String phrase, String customerRef, Set<String> nameWords, boolean wholeMessage) {
         String lower = phrase.toLowerCase(Locale.ROOT);
-        if (MANY_DIGITS.matcher(phrase).find() || phrase.contains("@")
+        if (!phones(phrase).isEmpty() || phrase.contains("@")
                 || nameWords.stream().anyMatch(w -> lower.contains(w.toLowerCase(Locale.ROOT)))) {
+            return false;
+        }
+        boolean number = MANY_DIGITS.matcher(phrase).find();
+        if (number && !wholeMessage) {
             return false;
         }
         int inside = 0;
@@ -163,7 +171,7 @@ public class NeedleFinder {
             inside = Math.max(inside, echo.inTheirWords());
             whole = Math.max(whole, echo.asWholeMessage());
         }
-        return whole >= 1 || inside >= 2;
+        return whole >= 1 || (inside >= 2 && !number);
     }
 
     /** First one wins, except that a stronger weight replaces a weaker one for the same value. */

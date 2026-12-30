@@ -214,3 +214,11 @@
 - GitHub Actions written, not run yet (no repository).
 - Tests: 347 → 349, plus 10 for the canary. Verify script: scripts/day23-verify.command.
 - Next: the first push; Day 24, demo UI.
+
+## 2026-12-31 (Day 24)
+- Verified Day 23 on the Mac (49eeaff, 30 Dec 22:28). First upload to GitHub at 22:33; the first run waited in GitHub's queue.
+- The demo page: one customer's data spreads, is erased, attacked and certified; live or as a recording.
+- Playing the story several times found two bugs: the same question after an erasure made the chat fail for a living customer (409), and an identical return by another customer blocked an erasure for ever. Both fixed, with tests; the canary checks the first one on every push.
+- Left out: ForgetBench (stretch goal).
+- Tests: 349 → 351, plus 4 for the demo. Verify script: scripts/day24-verify.command (it also makes the recording).
+- Next: Day 25: documents, resume, LinkedIn, and the demo on the portfolio.

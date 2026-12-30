@@ -500,3 +500,14 @@ until Oracle's key takes over. Images are pinned by version, not by digest.
 **Known limits:** on the free plan GitHub can't forbid merging a red pull request into a private repository; it only
 shows it. The canary uses an answering machine instead of the AI model: she proves the plumbing, not the model (that is
 the Adversary's job). She does not visit invoices (the law keeps them), summaries and cached answers.
+
+## 21. Day 24 addendum: the demo
+
+| Item | What could go wrong | What stops it | Test |
+|------|---------------------|---------------|------|
+| Exposure | The demo opens a door into production | It isn't in the app or in the image; `demo/server.py` listens on 127.0.0.1 | read in Dockerfile, .dockerignore |
+| Cross-site requests | A website in another tab presses the demo's buttons | Host and Origin are checked, and a header that foreign forms can't send | tried: 403 |
+| 3 Secrets | API keys in the browser or in the published recording | Only the little server has them | day24-verify step 4 |
+| XSS | What the AI model says becomes part of the page | textContent only; the recording can't leave its place; the page may load nothing | test_demo.py |
+| Availability | The same question after an erasure made the chat fail for a living customer | V15: one living passport per place | LineageServiceTest, canary.py ("the shop still works") |
+| Availability | An identical return by another customer blocked an erasure for ever | It is the other one's own request | NeedleFinderTest `anIdenticalReturnOfAnotherCustomerIsTheirsUnlessItNamesHer` |

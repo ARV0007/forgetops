@@ -47,5 +47,5 @@ Stretch items are marked (stretch) and get cut first if a day runs long.
 | 21 | 29 Dec (code) | OpenTofu for Oracle Always Free + hardened k3s, with a cost guard | Tested without an account; the real `apply` waits for the Oracle account |
 | 22 | 30 Dec (on the Mac) | Image, Helm chart, Argo CD (the operator was left out) | A commit is deployed, a change by hand is undone; on the real server: waits for GitHub and Oracle |
 | 23 | 30 Dec (code) | GitHub Actions; the canary person and a privacy check on every push | A forgotten detail anywhere turns the push red; the first run on GitHub waits for the repository |
-| 24 | 12 Jan | Demo UI polish, demo video, ForgetBench dataset (stretch) | 3-minute video |
+| 24 | 31 Dec | Demo page (live and as a recording), script for the video (ForgetBench was left out) | The story runs from start to end; the video is recorded by Aman |
 | 25 | 13 Jan | Buffer, docs, resume and LinkedIn | Public repo + live link |

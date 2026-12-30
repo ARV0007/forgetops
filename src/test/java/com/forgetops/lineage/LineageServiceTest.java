@@ -130,6 +130,24 @@ class LineageServiceTest {
                 .isInstanceOf(LineageExceptions.SourceNotLive.class);
     }
 
+    /** Day 24, found by the demo: the same question again after an erasure made the chat fail for a living customer. */
+    @Test
+    void aNewCopyInThePlaceOfAnErasedOneGetsItsOwnPassportAndTheOldOneStaysAsProof() {
+        Passport first = lineage.derive("cache.answers", "q:1", "support", List.of(priyaChat.id(), rahulChat.id())).getLast();
+        lineage.markErasedCopies("cache.answers", List.of("q:1"));          // Priya is forgotten; the shared answer goes
+
+        Passport second = lineage.derive("cache.answers", "q:1", "support", List.of(rahulChat.id())).getFirst();
+
+        assertThat(second.id()).isNotEqualTo(first.id());
+        assertThat(lineage.liveCopies(rahul, "cache.answers")).extracting(Passport::id).containsExactly(second.id());
+        assertThat(lineage.liveCopies(priya, "cache.answers")).isEmpty();
+        assertThat(passports.findById(first.id()).orElseThrow().status()).isEqualTo(PassportStatus.ERASED);
+        // One living passport per place is still the limit, and an adopted copy is the living one.
+        assertThatThrownBy(() -> lineage.recordOriginal(rahul, "cache.answers", "q:1", "support"))
+                .isInstanceOf(LineageExceptions.CopyAlreadyRegistered.class);
+        assertThat(lineage.adopt(rahul, "cache.answers", "q:1", "support").id()).isEqualTo(second.id());
+    }
+
     @Test
     void unknownStoresMissingPassportsAndDuplicatesAreRejected() {
         assertThatThrownBy(() -> lineage.recordOriginal(priya, "s3.mystery-bucket", "x", "support"))

@@ -243,9 +243,9 @@ public final class Fakes {
         }
 
         @Override
-        public boolean copyExists(UUID subjectId, String store, String locator) {
+        public boolean liveCopyExists(UUID subjectId, String store, String locator) {
             return passports.values().stream().anyMatch(p ->
-                    p.subjectId().equals(subjectId) && p.store().equals(store) && p.locator().equals(locator));
+                    p.isLive() && p.subjectId().equals(subjectId) && p.store().equals(store) && p.locator().equals(locator));
         }
 
         /** Breadth-first walk: the same answer the recursive SQL gives. */

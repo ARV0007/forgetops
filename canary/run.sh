@@ -7,6 +7,7 @@
 #   canary/run.sh walk      the canary walks through, is forgotten, and is searched for in the raw data
 #   canary/run.sh restart   start the app again (with other environment variables, for sabotage)
 #   canary/run.sh down      remove all of it
+# CANARY_AI=real: the real AI model (Ollama on this computer) instead of the answering machine. For the demo.
 # It has its own Docker project with its own disks; your normal ForgetOps data is not touched. Both use the same ports,
 # so only one of them can run at a time.
 set -u
@@ -35,8 +36,9 @@ app_start() {
   source "$STATE/keys"
   # Somebody else on this port would answer our questions, and we would test the wrong program.
   curl -s -m 2 "$APP/actuator/health" >/dev/null && stop "port 8085 is in use"
+  local ai=http://127.0.0.1:11500; [ "${CANARY_AI:-}" = real ] && ai=http://localhost:11434
   FORGETOPS_TRACES=false FORGETOPS_ADVERSARY_TURNS=1 FORGETOPS_LLM_CALLS_PER_MINUTE=100000 FORGETOPS_CALLS_PER_MINUTE=100000 \
-    FORGETOPS_SWEEP_EVERY=0 OLLAMA_URL=http://127.0.0.1:11500 nohup "$JAVA" -jar target/forgetops-0.0.1-SNAPSHOT.jar >> "$STATE/app.log" 2>&1 &
+    FORGETOPS_SWEEP_EVERY=0 OLLAMA_URL="$ai" nohup "$JAVA" -jar target/forgetops-0.0.1-SNAPSHOT.jar >> "$STATE/app.log" 2>&1 &
   echo $! > "$STATE/app.pid"
   wait_for 180 "The app (see $STATE/app.log)" sh -c "curl -s $APP/actuator/health | grep -q '\"UP\"'"
   kill -0 "$(cat "$STATE/app.pid")" 2>/dev/null || stop "the app died (see $STATE/app.log)"
@@ -53,8 +55,11 @@ up() {
   wait_for 120 Qdrant curl -sf http://localhost:6343/readyz
   wait_for 120 Temporal dc exec -T temporal temporal operator cluster health
   wait_for 120 Kafka dc exec -T redpanda rpk cluster info -X brokers=redpanda:9092
-  nohup "$JAVA" loadtest/StandInModel.java > "$STATE/model.log" 2>&1 & echo $! > "$STATE/model.pid"
-  wait_for 60 "The answering machine" curl -sf http://127.0.0.1:11500/api/tags
+  if [ "${CANARY_AI:-}" != real ]; then
+    nohup "$JAVA" loadtest/StandInModel.java > "$STATE/model.log" 2>&1 &
+    echo $! > "$STATE/model.pid"
+    wait_for 60 "The answering machine" curl -sf http://127.0.0.1:11500/api/tags
+  fi
   local company operator approver admin
   company=$(openssl rand -hex 32); operator=$(openssl rand -hex 32); approver=$(openssl rand -hex 32); admin=$(openssl rand -hex 32)
   hash() { printf %s "$1" | openssl dgst -sha256 -r | cut -d' ' -f1; }

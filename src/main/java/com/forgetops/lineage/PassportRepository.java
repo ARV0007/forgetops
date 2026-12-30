@@ -76,8 +76,11 @@ public class PassportRepository {
                 .param("store", store).param("locator", locator).query(PASSPORT).list();
     }
 
-    public boolean copyExists(UUID subjectId, String store, String locator) {
-        return jdbc.sql("select count(*) from data_passport where subject_id = :sid and store = :store and locator = :locator")
+    /** A living copy. An erased one in the same place is history (Day 24). */
+    public boolean liveCopyExists(UUID subjectId, String store, String locator) {
+        return jdbc.sql("""
+                        select count(*) from data_passport
+                        where subject_id = :sid and store = :store and locator = :locator and status = 'LIVE'""")
                 .param("sid", subjectId).param("store", store).param("locator", locator)
                 .query(Integer.class).single() > 0;
     }

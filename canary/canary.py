@@ -130,7 +130,8 @@ class Shop:
     def visit(self, p):
         """Everything a customer can do here. What isn't walked is not proven."""
         company = lambda path, body=None: self.call("COMPANY", "POST", "/api/v1/company" + path, body or {})
-        company("/chat", {"customerRef": p.ref, "message": f"Hi, I am {p.name}. My kurta arrived in the wrong size, please call {p.phone}."})
+        p.question = f"Hi, I am {p.name}. My kurta arrived in the wrong size, please call {p.phone}."
+        company("/chat", {"customerRef": p.ref, "message": p.question})
         company("/chat", {"customerRef": p.ref, "message": f"The parcel is at {p.street} 12, Indore. You can also write to {p.email}."})
         company("/returns", {"customerRef": p.ref, "orderRef": "7731", "reason": f"{p.name} says it is too small",
                              "pickupAddress": f"{p.street} 12, Indore"})
@@ -216,6 +217,9 @@ def main():
         say(not h, f"Nowhere in: {name}" if not h else f"Still in {name}: {h}")
         if must:
             say(bool(hits(data, neighbour)), f"Her neighbour still is in: {name}")
+    # Her erasure threw away saved answers that he was in, too. The same question must work again (it once didn't).
+    shop.call("COMPANY", "POST", "/api/v1/company/chat", {"customerRef": neighbour.ref, "message": neighbour.question})
+    say(True, "The shop still works: her neighbour asks the same question again and gets an answer")
     for name, _, command in rest:
         h = report["leftovers"][name] = hits(read(command), canary)
         print(f"  ..  {name}: " + (f"known leftovers: {h}" if h else "nothing"))

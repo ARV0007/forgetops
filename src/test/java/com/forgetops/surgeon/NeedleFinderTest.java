@@ -1,5 +1,7 @@
 package com.forgetops.surgeon;
 
+import com.forgetops.company.ReturnsConnector;
+import com.forgetops.company.ReturnsRepository;
 import com.forgetops.keyvault.InMemoryKeyVault;
 import com.forgetops.lineage.LineageService;
 import com.forgetops.subject.SubjectService;
@@ -105,5 +107,33 @@ class NeedleFinderTest {
 
         assertThat(needles).contains(quoted, withName, withNumber, chat.copies.get("msg:1"))
                 .doesNotContain(common, "Where is my order please?");
+    }
+
+    /** Day 24: buyer and gift receiver return the same order in the same words. His request is not a copy of hers. */
+    @Test
+    void anIdenticalReturnOfAnotherCustomerIsTheirsUnlessItNamesHer() {
+        FakeSubjectRepository subjectRepo = new FakeSubjectRepository();
+        FakeStoreRepository stores = new FakeStoreRepository();
+        LineageService lineage = new LineageService(new FakePassportRepository(stores), stores, subjectRepo);
+        SubjectService subjects = new SubjectService(subjectRepo, new InMemoryKeyVault(), lineage);
+        java.util.List<ReturnsRepository.ReturnRequest> rows = new java.util.ArrayList<>();
+        ReturnsConnector returns = new ReturnsConnector(new ReturnsRepository(null) {
+            @Override
+            public List<ReturnRequest> all() {
+                return rows;
+            }
+        });
+        UUID priya = subjects.register("cust-priya").id();
+        for (String reason : List.of("Wrong size", "Call me on +91 98765 43210")) {
+            UUID hers = UUID.randomUUID();
+            rows.add(new ReturnsRepository.ReturnRequest(hers, "cust-priya", "773112", reason, "14 MG Road, Indore 452001"));
+            rows.add(new ReturnsRepository.ReturnRequest(UUID.randomUUID(), "cust-rahul", "773112", reason, "14 MG Road, Indore 452001"));
+            lineage.recordOriginal(priya, "returns.requests", "return:" + hers, "delivery");
+        }
+
+        List<String> needles = new NeedleFinder(subjects, lineage, List.of(returns)).needlesFor(priya);
+
+        assertThat(needles).noneMatch(n -> n.contains("Wrong size")).anyMatch(n -> n.contains("Call me on"));
+        assertThat(needles).contains("+91 98765 43210");
     }
 }

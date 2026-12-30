@@ -67,7 +67,7 @@ public class LineageService {
         requireStore(store);
         Optional<Passport> existing = passports.findByCopy(store, locator).stream()
                 .filter(p -> p.subjectId().equals(subjectId))
-                .findFirst();
+                .reduce((older, newer) -> older.isLive() ? older : newer);      // the living one, else the newest
         if (existing.isPresent()) {
             if (!existing.get().isLive()) {
                 passports.markLive(existing.get().id());
@@ -174,7 +174,7 @@ public class LineageService {
 
     private Passport insert(UUID subjectId, String store, String locator, String purpose,
                             PassportKind kind, List<UUID> parents) {
-        if (passports.copyExists(subjectId, store, locator)) {
+        if (passports.liveCopyExists(subjectId, store, locator)) {
             throw new LineageExceptions.CopyAlreadyRegistered(subjectId, store, locator);
         }
         Passport passport = new Passport(UUID.randomUUID(), subjectId, store, locator, purpose,

@@ -4194,3 +4194,109 @@ one version of the code.
 "I tested my test. I let a database lie about deleting, and my own system signed the certificate. Then I changed it so
 that it looks instead of believing."
 </details>
+
+## Chapter 24: Showing it (Day 24)
+
+### 24.1 The problem
+
+Twenty-three days of work, and a recruiter has two minutes. He doesn't know what a vector database is, and he won't
+install Docker. What does he have to see?
+
+Not the technology. One **person**, and what happens to her.
+
+### 24.2 One rule instead of an explanation
+
+Everything in one colour is Priya. Her message is in it, and so is every copy. When she's forgotten, the colour
+disappears, place by place. At the end it must be gone. Nobody has to read an explanation for that.
+
+This rule is also strict with us. If anything in that colour were left, everybody would see it.
+
+### 24.3 Live, or a recording?
+
+| | Live | Recording |
+|---|---|---|
+| impressive | very | yes |
+| works on a phone, on a train | no | yes |
+| can fail in the interview | yes | no |
+| costs a server | yes | no |
+
+So: both, with the same page. A small program plays the story against the real app and writes down each event with its
+time. The page doesn't care whether the events come now or from a file.
+
+**Honesty:** the page says "a recording of a real run on ...", how long it really took, and that waits were shortened.
+Whoever fakes a demo gets caught by the first good question.
+
+### 24.4 Why the demo isn't in the app
+
+The page needs three roles at once: shop, agent and privacy officer. In the real app nobody may have that. So a little
+server of its own holds the three keys, on your computer only. The browser never sees one.
+
+### 24.5 Do it twice
+
+The first run was perfect. The second one crashed. Between them lay an erasure, and that was the point:
+
+1. Priya is forgotten. Saved answers that others share with her are thrown away. Right.
+2. Later Rahul asks the same question as before. The same answer is saved in the same place.
+3. ForgetOps: "But there already was a passport for this place!" Yes, an **erased** one.
+
+The rule had been "one passport per place". It has to be "one **living** passport per place". Rahul had done nothing
+wrong, and got an error.
+
+The lesson: tests start with an empty world. Real life comes after yesterday.
+
+### Counter-questions
+
+<details><summary>1. Is the demo real?</summary>
+
+The shop and the people are invented. The databases, the erasure, the attacks, the times and the receipt are real, and
+the page says so.
+</details>
+
+<details><summary>2. Why three clicks and not just a film?</summary>
+
+Each click is a decision of a person: write, ask, approve. That sticks better than a film, and you can talk between them.
+</details>
+
+<details><summary>3. What is the difference between "had it at hand" and "said it out loud"?</summary>
+
+"At hand" means her data was given to the AI model with the question. It didn't use it this time. Tomorrow, with
+another question, it might. So both count as a danger.
+</details>
+
+<details><summary>4. Why does the page load nothing from the internet?</summary>
+
+Then it works everywhere, nobody follows the visitor, and nobody can slip foreign code into it.
+</details>
+
+<details><summary>5. How can a recording be dangerous?</summary>
+
+It contains text from an AI model. If the page treated it as HTML, the text could run as a program. We show it only as
+text.
+</details>
+
+<details><summary>6. Why keep the old, erased passport at all?</summary>
+
+It is the proof that the first copy was erased. If you overwrote it, the proof would be gone.
+</details>
+
+<details><summary>7. Why didn't the canary find that bug?</summary>
+
+She looked for herself, and not whether the shop still works for the others. Now she does: her neighbour asks his
+question again.
+</details>
+
+<details><summary>8. Somebody saves the page. Can he read Priya's phone number?</summary>
+
+In the file, yes, it's a recording and she is invented. In the receipt, no: there is no name and no number in it.
+</details>
+
+<details><summary>9. What would you show with more time?</summary>
+
+The receipt checker: take the saved receipt, change one letter, and watch the seal break.
+</details>
+
+<details><summary>10. What did you learn from it?</summary>
+
+"I built the demo to show my system, and it tested my system. Two bugs appeared only because I ran the same story
+again and again."
+</details>

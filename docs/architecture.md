@@ -475,6 +475,17 @@ sequenceDiagram
 - An erasure starts with CATCH_UP_EVENTS: the company flushes its outbox, ForgetOps reads up to the current end of
   the log, and no unexplained message may be about her. Otherwise it stops before anything is erased.
 
+## The demo (Day 24)
+
+```mermaid
+flowchart LR
+    B[browser: page.html] -->|what happened since?<br/>go on| D[demo/server.py<br/>holds the keys, this computer only]
+    D -->|the normal API| A[ForgetOps]
+    D --> R[(recording.json)] --> H[build.py] --> P[replay.html<br/>plays anywhere]
+```
+
+Not part of the app, so production has no demo page to attack. The live page and the recording use the same code.
+
 ## The canary person (Day 23)
 
 ```mermaid
@@ -802,6 +813,8 @@ One physical summary, two passports. Each points only at its own person's parent
 | Certificates are signed *and* logged (Day 14) | A signature stops outsiders; the log stops the signer from issuing two versions or denying one |
 | Standard Merkle hashing (RFC 9162), not our own (Day 14) | Published test values, known proofs, and any other verifier can check us |
 | The offline verifier is separate code in another language (Day 14) | A bug shared by maker and checker would stay invisible |
+| One *living* passport per place, not one for ever (Day 24) | An erased answer can be asked for again. The old passport stays as proof |
+| The demo is a program of its own (Day 24) | The page needs three roles at once; no real user may have that, and no key should lie in a browser |
 | The canary looks past ForgetOps, into raw files (Day 23) | Every check inside ForgetOps can share its mistakes |
 | Disk sweep: VACUUM FULL, new statistics, journal files thrown away (Day 23) | Measured: a normal VACUUM leaves bytes in the gaps, and Postgres keeps samples in pg_statistic |
 | Look after every delete (Day 23) | "Deleted 1" is a claim. The returns database could have lied, and we would have signed |

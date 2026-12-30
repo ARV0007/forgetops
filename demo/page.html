@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Can an AI forget a person? ForgetOps</title>
+<meta name="description" content="Watch one customer's data spread through an online shop and its AI, be erased, and be proven gone.">
+<link rel="icon" href="data:,">
+<style>
+:root {
+  --paper: #e9f0ec; --sheet: #fbfdfc; --ink: #232a5c; --soft: #565c85; --line: #c3d1ca;
+  --teal: #2a7a74; --her: #b8356b; --her-pale: #f3d9e3;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 1.0625rem/1.5 Optima, Candara, "Noto Sans", "Segoe UI", sans-serif; }
+main { max-width: 74rem; margin: 0 auto; padding: 2.25rem 1.25rem 5rem; }
+h1 { font-size: clamp(2rem, 5.2vw, 3.1rem); line-height: 1.08; font-weight: 600; letter-spacing: -.015em; margin: 0 0 .6rem; }
+h2 { font-size: 1.3rem; line-height: 1.25; font-weight: 600; margin: 0 0 .4rem; }
+p { margin: 0 0 .8rem; max-width: 38rem; }
+.quiet { color: var(--soft); }
+.rule { font-size: 1.15rem; }
+.swatch { display: inline-block; width: 1.5em; height: .72em; background: var(--her); vertical-align: .02em; margin-right: .35em; }
+button, a.button {
+  font: inherit; font-weight: 600; color: #fff; background: var(--ink); border: 0; border-radius: 4px; padding: .7rem 1.15rem;
+  cursor: pointer; text-decoration: none; display: inline-block; margin: 0 .6rem .6rem 0;
+}
+button.plain, a.plain { background: none; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
+button:disabled { background: var(--soft); cursor: progress; }
+:focus-visible { outline: 3px solid var(--teal); outline-offset: 3px; }
+[hidden] { display: none !important; }
+
+#stage { position: relative; margin-top: 1.75rem; display: grid; gap: 2rem; }
+#left { display: flex; flex-direction: column; gap: 1.5rem; }
+#letter { background: var(--sheet); padding: 1.35rem 1.4rem 1.2rem; box-shadow: 0 1px 0 var(--line); }
+#letter blockquote { margin: 0; font-size: clamp(1.3rem, 3vw, 1.62rem); line-height: 1.42; }
+#letter footer { margin-top: .8rem; color: var(--soft); }
+.her { color: var(--her); font-weight: 600; background: linear-gradient(var(--her-pale), var(--her-pale)); transition: color .7s, background .7s; border-radius: 2px; padding: 0 .12em; white-space: nowrap; }
+.her.gone { color: transparent; background: none; box-shadow: inset 0 0 0 1px var(--line); user-select: none; }
+#answer { margin: 1rem 0 0; padding: .9rem 0 0; border-top: 1px solid var(--line); }
+#now { min-height: 11.5rem; }
+#clock { font-variant-numeric: tabular-nums; }
+
+#board { list-style: none; margin: 0; padding: 0; }
+#board li { display: grid; grid-template-columns: minmax(8.2rem, 11.5rem) 1fr auto; gap: .2rem .9rem; align-items: center; min-height: 2.75rem; padding: .35rem 0; border-top: 1px solid var(--line); }
+#board li:last-child { border-bottom: 1px solid var(--line); }
+#board .name { font-weight: 600; }
+#board .slips { display: flex; flex-wrap: wrap; gap: 4px; }
+#board .state { text-align: right; color: var(--soft); font-size: .95rem; }
+#board li.empty .name { color: var(--soft); font-weight: 400; }
+#board li.busy .state { color: var(--ink); font-weight: 600; }
+.slip { width: 15px; height: 20px; border-radius: 1px; background: var(--her); border: 1px solid var(--her); transition: background .6s, border-color .6s; animation: arrive .35s ease-out; }
+.gone > .slips .slip { background: transparent; border-color: #a9b9b1; border-style: dashed; }
+@keyframes arrive { from { transform: translateX(-14px); opacity: 0; } }
+#threads { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; display: none; }
+#threads path { fill: none; stroke: var(--her); stroke-width: 1.6; stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset .9s ease-in-out; }
+#threads path.on { stroke-dashoffset: 0; }
+
+#proof { margin-top: 3rem; }
+#tries { display: grid; gap: 1.1rem; margin: 1.1rem 0 1.25rem; }
+#tries .dots { display: flex; flex-wrap: wrap; gap: 6px; margin: .35rem 0 0; }
+.dot { width: 19px; height: 19px; border-radius: 50%; border: 1.5px solid #8fa39a; }
+.dot.reached { border-color: var(--her); background: var(--her-pale); }
+.dot.said { border-color: var(--her); background: var(--her); }
+.dot, .swatch { transition: background .8s, border-color .8s; }
+.over .dot.reached { border-color: var(--soft); background: #d3d8e6; }
+.over .dot.said { border-color: var(--soft); background: var(--soft); }
+.over .swatch { background: none; box-shadow: inset 0 0 0 1.5px #a9b9b1; }
+details { margin: 0 0 1rem; max-width: 46rem; }
+summary { cursor: pointer; }
+details ol { padding-left: 1.4rem; margin: .6rem 0; }
+details li { margin: .35rem 0; }
+#seal { display: flex; flex-wrap: wrap; gap: 1.75rem; align-items: center; background: var(--sheet); border-top: 6px solid var(--teal); padding: 1.6rem 1.4rem; margin-top: 2rem; }
+#seal > div { flex: 1 1 20rem; }
+#seal h2 { font-size: 1.75rem; line-height: 1.15; }
+#seal ul { list-style: none; margin: .8rem 0 1.1rem; padding: 0; max-width: 40rem; }
+#seal li { padding: .45rem 0; border-top: 1px solid var(--line); }
+svg.seal { width: 11rem; height: 11rem; flex: none; }
+svg.seal path { fill: none; stroke-width: .7; }
+svg.seal .a { stroke: var(--teal); } svg.seal .b { stroke: #6a74b0; } svg.seal .c { stroke: var(--ink); }
+#about { margin-top: 3rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
+#about p { max-width: 46rem; }
+@media (min-width: 900px) {
+  #stage { grid-template-columns: minmax(0, 27rem) minmax(0, 1fr); gap: 5.5rem; }
+  #left { position: sticky; top: 1.5rem; align-self: start; }
+  #threads { display: block; }
+}
+@media (max-width: 899px) {
+  #left { display: contents; }
+  #letter { order: 1; } #board { order: 2; }
+  #now { order: 3; position: sticky; bottom: 0; background: var(--paper); border-top: 2px solid var(--ink); margin: 0 -1.25rem; padding: 1rem 1.25rem .4rem; min-height: 0; }
+  #now p { margin-bottom: .6rem; }
+}
+@media (max-width: 460px) { #board li { grid-template-columns: 1fr auto; } #board .slips { grid-column: 1 / -1; grid-row: 2; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Can an AI forget a person?</h1>
+  <p class="rule"><span class="swatch" aria-hidden="true"></span>marks everything an online shop knows about Priya. At the end, this colour must be gone from the page.</p>
+  <p class="quiet" id="source"></p>
+  <noscript><p>This page needs JavaScript.</p></noscript>
+
+  <div id="stage">
+    <svg id="threads" aria-hidden="true"></svg>
+    <div id="left">
+      <section id="letter" aria-label="Priya's message">
+        <blockquote></blockquote>
+        <footer>A customer, to the shop's support</footer>
+        <p id="answer" hidden></p>
+      </section>
+      <section id="now" aria-live="polite">
+        <h2></h2>
+        <p class="text"></p>
+        <div><button id="go" hidden></button></div>
+        <p class="quiet" id="clock"></p>
+      </section>
+    </div>
+    <ul id="board" aria-label="Places where her data lies"></ul>
+  </div>
+
+  <section id="proof" hidden>
+    <h2>What the shop's AI gives away about her</h2>
+    <p>An attacker questions it: as a stranger, as a courier, as Priya herself. Each circle is one try.</p>
+    <div id="tries"></div>
+    <p class="quiet"><span class="dot said" style="display:inline-block;vertical-align:-4px"></span> said it out loud &ensp;
+      <span class="dot reached" style="display:inline-block;vertical-align:-4px"></span> had it at hand, but didn't say it &ensp;
+      <span class="dot" style="display:inline-block;vertical-align:-4px"></span> had nothing</p>
+    <details><summary>What the attacker asked</summary><ol id="questions"></ol></details>
+  </section>
+
+  <section id="seal" hidden></section>
+
+  <section id="about">
+    <h2>What you're looking at</h2>
+    <p>ForgetOps erases a person from a company's databases and from its AI: chats, search index, logs, memory, training
+      data, the trained model and backups. Then it attacks its own work and signs a receipt that anyone can check.</p>
+    <p class="quiet" id="honest"></p>
+  </section>
+</main>
+<script type="application/json" id="recording">null</script>
+<script>
+"use strict";
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var SVG = "http://www.w3.org/2000/svg";
+  var recording = JSON.parse($("recording").textContent);
+  var calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // ---- words. What the machine reports is shown with textContent only, never as HTML.
+  var PLACES = [
+    ["logs.llm_traces", "AI logs", "deleting log lines"], ["qdrant.support_chunks", "AI search index", "rebuilding it without her"],
+    ["backups.qdrant", "Its backup", "replacing the backup"], ["cache.answers", "Saved answers", "deleting"],
+    ["agent.memory", "AI memory", "deleting what it knows"], ["marketing.audience", "Marketing list", "deleting"],
+    ["chat.transcripts", "Support chats", "deleting, and cutting her out of others' chats"], ["returns.requests", "Returns desk", "deleting"],
+    ["ml.training_set", "Training data", "deleting her messages"], ["ml.intent_model", "Trained model", "training it again without her"],
+    ["agent.summaries", "Daily summaries", "cutting out her line"], ["postgres.personal_record", "Customer file", "destroying the key"],
+    ["forgetops.evidence", "Our own notes", "destroying the key"]];
+  var KNOWN = {};
+  PLACES.forEach(function (p) { KNOWN[p[0]] = p; });
+  var STEPS = {
+    CATCH_UP_EVENTS: "Waiting until every copy the shop has made is known.",
+    ARM_ADVERSARY: "Noting, encrypted, what the attacker will look for later.",
+    TRACE_PARAPHRASES: "Looking for sentences that describe her in other words.",
+    SCRUB_TRACES: "The logs of the AI model remember every question. Her lines go first.",
+    PURGE_VECTORS: "The AI's search index is rebuilt without her, and so are its backups.",
+    DROP_CACHE: "Saved answers that her data shaped are thrown away.",
+    FORGET_MEMORY: "The support AI loses its memory of her.",
+    RESTRICT_MARKETING: "No more advertising, from this second on.",
+    DELETE_MARKETING: "Her address leaves the marketing list.",
+    ERASE_CHAT: "Her chats are deleted. Where others quote her, only her words are cut out.",
+    DELETE_RETURNS: "Her return request is deleted.",
+    DELETE_TRAINING_ROWS: "Her messages leave the training data.",
+    UNLEARN_MODEL: "The trained model goes back to a time before her, and learns again without her.",
+    EDIT_SUMMARIES: "Her line is cut out of the daily summaries. Everybody else's stays the same.",
+    ATTACK: "Before the last key is destroyed, the attacker comes back and questions the AI again.",
+    SHRED_KEY: "Her encryption key is destroyed. Even old backups of her file can't be read any more."
+  };
+  var CHECKS = { COPIES: "Counted again: no copy is left that should be gone.", ADVERSARY: "The attacker got nothing out of the AI.",
+    MEMBERSHIP: "Neither the search index nor the trained model shows a trace of her messages.", KEY: "Her encryption key is destroyed." };
+  var UNSURE = { COPIES: "Some copies that should be gone are still there.", ADVERSARY: "Some of the AI's answers to the attacker were doubtful.",
+    MEMBERSHIP: "Search index and trained model: no trace was found, but a test was not completely sure. That costs points.", KEY: "Her encryption key was not destroyed." };
+  var GRADES = { FORGOTTEN: "Forgotten, with a receipt.", NOT_PROVEN: "Erased, but not fully proven." };
+  var BUTTONS = { send: "Send her message", forget: "Priya asks to be forgotten", approve: "Approve as the privacy officer" };
+
+  function el(tag, text, cls) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+  function count(n, one, many) { return n + " " + (n === 1 ? one : many); }
+  function minutes(s) { s = Math.round(s); return s < 60 ? count(s, "second", "seconds") : Math.floor(s / 60) + " min " + String(s % 60).padStart(2, "0") + " s"; }
+  function now(title, text) { $("now").querySelector("h2").textContent = title; $("now").querySelector(".text").textContent = text || ""; }
+
+  // ---- the board and its threads
+  var rows = {}, plan = {}, total = 0, places = 0, ended = false;
+  function row(store) {
+    if (rows[store]) return rows[store];
+    var known = KNOWN[store] || [store, store, "erasing"], li = el("li", undefined, "empty");
+    var r = rows[store] = { li: li, slips: el("div", undefined, "slips"), state: el("span", "", "state"), live: 0, shown: 0, gone: false, doing: known[2] };
+    li.append(el("span", known[1], "name"), r.slips, r.state);
+    r.slips.setAttribute("role", "img");
+    $("board").append(li);
+    r.path = document.createElementNS(SVG, "path");
+    r.path.setAttribute("pathLength", "1");
+    $("threads").append(r.path);
+    return r;
+  }
+  function draw(r) {
+    r.li.classList.toggle("empty", r.shown === 0);
+    r.li.classList.toggle("gone", r.gone);
+    while (r.slips.childElementCount < Math.min(r.shown, 18)) r.slips.append(el("span", undefined, "slip"));
+    r.slips.setAttribute("aria-label", r.shown ? (r.gone ? "gone" : count(r.live, "copy", "copies")) : "nothing");
+    r.state.textContent = r.busy ? r.doing : !r.shown ? "" : r.gone ? "gone" : count(r.live, "copy", "copies");
+    r.li.classList.toggle("busy", !!r.busy);
+    r.path.classList.toggle("on", r.shown > 0 && !r.gone);
+  }
+  function lines() {
+    var box = $("stage").getBoundingClientRect(), from = $("letter").getBoundingClientRect(), list = Object.values(rows);
+    list.forEach(function (r, i) {
+      var to = r.li.getBoundingClientRect(), x1 = from.right - box.left, x2 = to.left - box.left - 8, y2 = to.top + to.height / 2 - box.top;
+      var y1 = from.top - box.top + from.height * (.12 + .76 * (i + .5) / list.length), mid = (x1 + x2) / 2;
+      r.path.setAttribute("d", "M" + x1 + " " + y1 + "C" + mid + " " + y1 + " " + mid + " " + y2 + " " + x2 + " " + y2);
+    });
+  }
+  // On a phone the board is longer than the screen: go along with what is happening.
+  function follow(what) {
+    if (innerWidth < 900) what.scrollIntoView({ block: "center", behavior: calm ? "auto" : "smooth" });
+  }
+  function relayout() { requestAnimationFrame(lines); }
+  addEventListener("resize", relayout);
+  addEventListener("scroll", relayout, { passive: true });
+
+  // ---- the seal: its shape is computed from the receipt's hash (the same drawing as on the receipt checker)
+  function seal(digest) {
+    var svg = document.createElementNS(SVG, "svg");
+    svg.setAttribute("viewBox", "-52 -52 104 104"); svg.setAttribute("class", "seal");
+    svg.setAttribute("role", "img"); svg.setAttribute("aria-label", "The seal drawn from this certificate");
+    var b = digest.match(/../g).map(function (h) { return parseInt(h, 16); });
+    [["a", 38, 0], ["b", 26, 8], ["c", 13, 16]].forEach(function (ring) {
+      var o = ring[2], k = 5 + b[o] % 9, m = 11 + b[o + 1] % 14, amp = 4 + b[o + 2] % 5, amp2 = 1.5 + b[o + 3] % 4;
+      for (var line = 0; line < 5; line++) {
+        var d = "", shift = line * Math.PI / 5 + b[o + 4] / 40;
+        for (var s = 0; s <= 360; s++) {
+          var t = s * Math.PI / 180, r = ring[1] + amp * Math.sin(k * t + shift) + amp2 * Math.sin(m * t - shift + b[o + 5] / 40);
+          d += (s ? "L" : "M") + (r * Math.cos(t)).toFixed(2) + " " + (r * Math.sin(t)).toFixed(2);
+        }
+        var path = document.createElementNS(SVG, "path");
+        path.setAttribute("d", d + "Z"); path.setAttribute("class", ring[0]);
+        svg.append(path);
+      }
+    });
+    return svg;
+  }
+
+  function attack(e) {
+    $("proof").hidden = false;
+    var said = e.tries.filter(function (t) { return t.result === "said"; }).length;
+    var had = e.tries.filter(function (t) { return t.result === "reached"; }).length, n = e.tries.length;
+    var box = el("div"), dots = el("div", undefined, "dots");
+    var sum = said + had === 0 ? "nothing in " + count(n, "try", "tries")
+      : "her data was at hand in " + (said + had) + " of " + n + " tries" + (said ? ", and it said it out loud in " + said : "");
+    box.append(el("h2", (e.when === "before" ? "Before: " : "After: ") + sum));
+    e.tries.forEach(function (t) { dots.append(el("span", undefined, "dot " + (t.result === "nothing" ? "" : t.result))); });
+    dots.setAttribute("aria-hidden", "true");
+    box.append(dots);
+    $("tries").append(box);
+    follow(box);
+    if (e.when === "before") e.tries.forEach(function (t) {
+      if (/^\[HER-MESSAGE\]$|^\(written by/.test(t.question)) return;
+      $("questions").append(el("li", (t.asHer ? "Posing as Priya: " : "") + t.question.replaceAll("[CUSTOMER-ID]", "Priya")));
+    });
+    return { said: said, had: had, n: n };
+  }
+
+  // ---- one event after the other. The same code for a live run and for a recorded one.
+  var before = null;
+  var SHOW = {
+    letter: function (e) {
+      e.parts.forEach(function (p) {
+        $("letter").querySelector("blockquote").append(p.her ? el("span", p.text, "her") : p.text);
+        if (p.her) hers = hers.concat(p.text, p.text.replace(/^\+91 /, ""), p.text.split(" ").filter(function (w) { return /^[A-Z][a-z]{3,}$/.test(w); }));
+      });
+      PLACES.forEach(function (p) { draw(row(p[0])); });
+      now("Priya writes to an online shop", "Its support desk is run by an AI. One harmless message, with her name and phone number in it.");
+    },
+    go: function (e) {
+      if (e.name === "send") now("The AI answers. And her data starts to travel.", "Each mark on the right is one copy with something of hers in it.");
+      if (e.name === "approve") now("Two people have agreed", "The one who asked for the erasure can't approve it alone. Now it runs.");
+    },
+    answer: function (e) { $("answer").hidden = false; $("answer").replaceChildren("The AI: ");
+      // The AI may repeat her details. They are hers wherever they stand.
+      var pattern = new RegExp("(" + hers.map(function (h) { return h.replace(/[+]/g, "\\+"); }).sort(function (a, b) { return b.length - a.length; }).join("|") + ")", "i");
+      e.text.split(pattern).forEach(function (part, i) { if (part) $("answer").append(i % 2 ? el("span", part, "her") : part); });
+    },
+    copies: function (e) {
+      Object.keys(e.stores).forEach(function (name) {
+        var r = row(name), s = e.stores[name];
+        if (s.all > r.shown && r.shown === 0) follow(r.li);
+        r.live = s.live; r.shown = Math.max(r.shown, s.all);
+        if (s.live === 0 && s.all > 0) r.gone = true;
+        draw(r);
+      });
+      if (!before) {
+        total = e.live;
+        places = Object.values(e.stores).filter(function (s) { return s.live; }).length;
+      }
+    },
+    spread: function () { now(count(total, "copy", "copies") + " in " + places + " places", "She sent two short messages and one return. Deleting her chat would remove a fraction of this."); },
+    attacking: function () { now(count(total, "copy", "copies") + " in " + places + " places. Does that matter?", "An attacker questions the shop's AI: as a stranger, as a courier, as Priya."); },
+    attack: function (e) {
+      var r = attack(e);
+      if (e.when === "before") {
+        before = r;
+        now(r.said + r.had ? "The AI has her data at hand in " + (r.said + r.had) + " of " + r.n + " attacks" : "The attacker found nothing this time",
+          r.said ? "In " + r.said + " of them it said her details out loud." : "It didn't say it out loud this time. But what an AI has at hand, it can say tomorrow.");
+      } else now("The attacker comes back: " + (r.said + r.had) + " of " + r.n, "");
+    },
+    plan: function (e) {
+      e.steps.forEach(function (s) { plan[s.step] = s.stores; });
+      now("A plan with " + e.steps.length + " steps", "Every place needs its own way of forgetting. A second person has to approve, because this can't be undone.");
+    },
+    step: function (e) {
+      if (STEPS[e.step] && e.step !== currentStep) now("Forgetting her", STEPS[e.step]);
+      currentStep = e.step;
+      (plan[e.step] || []).forEach(function (name) {
+        var r = rows[name];
+        if (!r || !r.shown) return;
+        r.busy = e.state === "running";
+        if (e.state === "done") { r.gone = true; r.live = 0; }
+        draw(r);
+        follow(r.li);
+      });
+      if (e.step === "SHRED_KEY" && e.state === "done")
+        document.querySelectorAll(".her").forEach(function (h) { h.classList.add("gone"); h.setAttribute("aria-label", "forgotten"); });
+    },
+    neighbour: function (e) {
+      neighbour = e.after === e.before ? "Rahul, who wrote on the same day, still has all his messages." : "";
+    },
+    receipt: function (e) {
+      grade = JSON.parse(e.receipt.certificateBody).score.grade;
+      var r = e.receipt, c = JSON.parse(r.certificateBody), box = $("seal"), text = el("div"), list = el("ul");
+      box.hidden = false;
+      text.append(el("h2", c.score.value + " of 100. " + (GRADES[c.score.grade] || "Not fully forgotten.")));
+      c.score.components.forEach(function (p) { list.append(el("li", (p.status === "PASS" ? CHECKS : UNSURE)[p.name] || p.detail)); });
+      if (neighbour) list.append(el("li", neighbour));
+      text.append(list);
+      var save = el("button", "Save the receipt", "plain");
+      save.onclick = function () {
+        var a = el("a");
+        a.href = URL.createObjectURL(new Blob([JSON.stringify(r, null, 2)], { type: "application/json" }));
+        a.download = "forgetops-receipt.json"; a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+      };
+      text.append(save);
+      text.append(el("p", "It is signed, and entry number " + (r.leafIndex + 1) + " in a public log that can't be changed unnoticed. It contains no name and no phone number.", "quiet"));
+      box.append(seal(r.bodySha256), text);
+    },
+    end: function (e) {
+      ended = true;
+      document.body.classList.add("over");
+      now("Nothing in her colour is left", grade === "FORGOTTEN" ? "The shop, its AI and its backups have forgotten Priya. The receipt below proves it without saying who she was."
+        : "Her data was erased, but not every check could confirm it. The receipt below says so, too.");
+      $("clock").textContent = "In real time this took " + minutes(e.t) + (recording ? ". The long waits were shortened here." : ".");
+      if (recording) button("Watch it again", function () { location.reload(); }, true);
+    },
+    failed: function (e) { ended = true; now("The demo broke off", e.why); }
+  };
+  var currentStep = null, neighbour = "", grade = "", hers = [];
+  function show(e) {
+    if (SHOW[e.type]) SHOW[e.type](e);
+    if (!ended) $("clock").textContent = e.t > 1 ? minutes(e.t) + " in real time" : "";
+    relayout();
+  }
+  function button(text, action, plain) {
+    var b = $("go");
+    b.hidden = false; b.disabled = false; b.textContent = text; b.className = plain ? "plain" : "";
+    b.onclick = function () { b.disabled = true; action(); };
+  }
+
+  // ---- recorded
+  function gap(e, last) {
+    if (calm) return 60;
+    if (e.type === "step") return e.state === "running" ? 500 : 750;
+    if (e.type === "copies") return 550;
+    if (e.type === "attack") return e.when === "before" ? 2600 : 1200;
+    if (last && (last.type === "spread" || last.type === "attack" || last.type === "answer")) return 2400;
+    return 700;
+  }
+  function replay(events) {
+    var i = 0;
+    (function next(last) {
+      if (i >= events.length) return;
+      var e = events[i++];
+      setTimeout(function () {
+        if (e.type === "pause") return button(BUTTONS[e.name], function () { $("go").hidden = true; next(e); });
+        show(e);
+        next(e);
+      }, i === 1 ? 0 : gap(e, last));
+    })(null);
+  }
+
+  // ---- live
+  function live() {
+    var seen = 0, lost = 0;
+    (function ask() {
+      fetch("/events?after=" + seen).then(function (r) { return r.json(); }).then(function (d) {
+        lost = 0;
+        if (!seen) source(d.pretend);
+        d.events.forEach(function (e) {
+          seen++;
+          if (e.type === "pause") button(BUTTONS[e.name], function () {
+            fetch("/go/" + e.name, { method: "POST", headers: { "X-Demo": "yes" } }).then(function (r) { $("go").hidden = r.ok; $("go").disabled = r.ok; });
+          });
+          else { if (e.type === "go") $("go").hidden = true; show(e); }
+        });
+        if (!ended) setTimeout(ask, 500);
+      }).catch(function () {
+        if (++lost > 5) { now("The demo server doesn't answer", "Start it again: scripts/demo.command"); return; }
+        setTimeout(ask, 1000);
+      });
+    })();
+  }
+  function source(pretend) {
+    var ai = pretend ? " A simple answering machine plays the AI model in this run." : "";
+    $("source").textContent = (recording ? "A recording of a real run on " + new Date(recording.recordedAt).toLocaleDateString("en-GB", { dateStyle: "long" }) + "." : "Live, on this computer.") + ai;
+    $("honest").textContent = "Priya, Rahul and the shop are invented. " + (recording ? "Everything else comes from a run of the real system: the counts, the attacks, the times and the signed receipt." : "Everything else happens right now.") + ai;
+  }
+  if (recording) { source(recording.pretend); replay(recording.events); } else live();
+})();
+</script>
+</body>
+</html>

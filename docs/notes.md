@@ -535,3 +535,17 @@ With the real AI, looking for paraphrases alone takes 133 s (median); all the de
 - The Day 12 chaos switch now also lies when the eraser looks. Otherwise the eraser would catch it before the Adversary could.
 - `RUN` in a Dockerfile runs on the image's processor. Without any, an Arm image can be built on Intel without emulation.
 - GitHub's own commit ("Deploy ...") doesn't start the workflow again, so there is no loop. But fetch before you push: `scripts/push.command`.
+
+## Day 24 (31 Dec 2026): the demo
+
+**Built**
+- `demo/server.py` tells the story with the real API and writes down what happens; `demo/page.html` shows it; `demo/build.py` puts a recording into the page (one file, no server).
+- One rule carries the whole page: everything rose is Priya, and at the end nothing rose may be left. That includes the circles of the first attack and the AI's own answer, if it repeats her name.
+- `scripts/demo.command [--fast]`, `docs/DEMO.md` (video script).
+
+**Gotchas**
+- **Do it twice.** The first run was perfect, the second one failed: a saved answer had been erased, the same question created it again in the same place, and the old, erased passport was in the way. For a *living* customer.
+- **Same words, other person.** Buyer and gift receiver return the same order with the same reason. Her erasure took his request for a copy of hers, could not cut anything out, and hung for ever.
+- The demo's email address is new each time: ForgetOps refuses to put a forgotten address back on the marketing list. That's right.
+- ForgetBench, a public data set, would not have shown a visitor more. Left out on purpose.
+- A strict Content-Security-Policy also stops test tools that use eval.

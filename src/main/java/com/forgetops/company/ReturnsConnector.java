@@ -9,6 +9,7 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -48,6 +49,25 @@ public class ReturnsConnector implements CopyConnector {
     @Override
     public Map<String, String> owners(Collection<String> locators) {
         return by(find(locators), ReturnRequest::customerRef);
+    }
+
+    /**
+     * Day 24: the buyer and the one who got the gift return the same order, with the same reason, from the same
+     * address. The other one's request is their own, not a copy of hers. Without this, her erasure hung for ever.
+     */
+    @Override
+    public Echo echo(String phrase, String subjectRef) {
+        Set<String> inside = new HashSet<>();
+        Set<String> whole = new HashSet<>();
+        for (ReturnRequest r : repo.all()) {
+            if (!r.customerRef().equals(subjectRef) && r.text().toLowerCase(Locale.ROOT).contains(phrase.toLowerCase(Locale.ROOT))) {
+                inside.add(r.customerRef());
+                if (r.text().trim().equalsIgnoreCase(phrase.trim())) {
+                    whole.add(r.customerRef());
+                }
+            }
+        }
+        return new Echo(inside.size(), whole.size());
     }
 
     @Override
