@@ -41,12 +41,12 @@ public class CatchUpStep implements StoreEraser {
 
     @Override
     public String what() {
-        return "Wait until every copy the company has announced through Kafka is known";
+        return "Wait until every copy the company has announced is known";
     }
 
     @Override
     public boolean hasWork(UUID subjectId, Map<String, Integer> liveByStore) {
-        return catchUp.enabled();
+        return catchUp.enabled() || catchUp.pending() > 0;
     }
 
     /** Only reads: a legal hold doesn't stop it. */

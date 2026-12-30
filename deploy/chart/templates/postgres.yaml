@@ -1,0 +1,40 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: postgres, namespace: forgetops }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: postgres } }
+  template:
+    metadata: { labels: { app: postgres } }
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {{- include "user" 70 | nindent 8 }}
+      containers:
+        - name: postgres
+          image: {{ .Values.postgres.image }}
+          securityContext: {{- include "strict" . | nindent 12 }}
+          ports: [{ containerPort: 5432 }]
+          env:
+            - { name: POSTGRES_DB, value: forgetops }
+            - { name: POSTGRES_USER, value: forgetops }
+            - { name: POSTGRES_PASSWORD, valueFrom: { secretKeyRef: { name: forgetops, key: DB_PASSWORD } } }
+            - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }
+          startupProbe: { exec: { command: [pg_isready, -U, forgetops, -d, forgetops, -h, 127.0.0.1] }, periodSeconds: 3, failureThreshold: 60 }
+          readinessProbe: { exec: { command: [pg_isready, -U, forgetops, -d, forgetops, -h, 127.0.0.1] }, periodSeconds: 10, timeoutSeconds: 5 }
+          resources:
+            requests: { cpu: 100m, memory: {{ .Values.postgres.memory }} }
+            limits: { memory: {{ .Values.postgres.memory }} }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/postgresql/data }
+            - { name: run, mountPath: /var/run/postgresql }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: data, persistentVolumeClaim: { claimName: postgres } }
+        - { name: run, emptyDir: {} }
+        - { name: tmp, emptyDir: {} }
+---
+{{ include "disk" (dict "name" "postgres" "namespace" "forgetops" "size" .Values.postgres.disk) }}
+---
+{{ include "service" (dict "name" "postgres" "namespace" "forgetops" "port" 5432) }}

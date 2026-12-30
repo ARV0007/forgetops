@@ -2,7 +2,9 @@ package com.forgetops.company;
 
 import com.forgetops.events.EventSource;
 import com.forgetops.events.EventsProperties;
+import com.forgetops.events.InboxRepository.Position;
 import com.forgetops.events.KafkaClients;
+import com.forgetops.events.LineageInbox;
 import com.forgetops.company.OutboxRepository.Entry;
 import org.apache.kafka.clients.producer.Producer;
 import org.apache.kafka.clients.producer.ProducerRecord;
@@ -36,18 +38,20 @@ public class OutboxRelay implements EventSource, SmartLifecycle {
     private final OutboxRepository outbox;
     private final KafkaClients kafka;
     private final TransactionOperations tx;
-    private final boolean enabled;
+    private final EventsProperties props;
+    private final LineageInbox inbox;
     private final AtomicBoolean dieBeforeMarking;
     private volatile boolean running;
     private Producer<String, String> producer;
     private Thread thread;
 
-    public OutboxRelay(OutboxRepository outbox, KafkaClients kafka, TransactionOperations tx, EventsProperties props,
+    public OutboxRelay(OutboxRepository outbox, KafkaClients kafka, TransactionOperations tx, EventsProperties props, LineageInbox inbox,
                        @Value("${forgetops.chaos.relay-crash:false}") boolean relayCrash) {
         this.outbox = outbox;
         this.kafka = kafka;
         this.tx = tx;
-        this.enabled = props.enabled();
+        this.props = props;
+        this.inbox = inbox;
         this.dieBeforeMarking = new AtomicBoolean(relayCrash);
         if (relayCrash) {
             log.warn("CHAOS TEST ARMED: the outbox relay will fail once after sending, before writing that down");
@@ -67,6 +71,23 @@ public class OutboxRelay implements EventSource, SmartLifecycle {
     }
 
     private int sendBatch() {
+        return props.direct() ? handOver() : sendToKafka();
+    }
+
+    /**
+     * Day 22: without Kafka. Each announcement is applied in its own transaction (one bad one must not undo the
+     * others) and only then marked. If we die in between, it comes again, and the inbox knows its id.
+     */
+    private synchronized int handOver() {
+        List<Entry> batch = outbox.unsent(BATCH);
+        for (Entry e : batch) {
+            inbox.receive(e.payload(), new Position("direct", 0, e.id()));
+            outbox.markSent(List.of(e.id()));
+        }
+        return batch.size();
+    }
+
+    private int sendToKafka() {
         Integer sent = tx.execute(status -> {
             outbox.lock();
             List<Entry> batch = outbox.unsent(BATCH);
@@ -110,7 +131,7 @@ public class OutboxRelay implements EventSource, SmartLifecycle {
 
     @Override
     public void start() {
-        if (!enabled) {
+        if (!props.enabled()) {
             return;
         }
         running = true;

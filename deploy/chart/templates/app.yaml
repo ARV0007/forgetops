@@ -1,0 +1,53 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: forgetops, namespace: forgetops }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }            # its disk can only be used by one at a time
+  selector: { matchLabels: { app: forgetops } }
+  template:
+    metadata: { labels: { app: forgetops } }
+    spec:
+      automountServiceAccountToken: false # it has no business with Kubernetes
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 60   # finish the requests that are running
+      securityContext: {{- include "user" 10001 | nindent 8 }}
+      containers:
+        - name: forgetops
+          image: "{{ .Values.app.image }}:{{ .Values.app.tag }}"
+          imagePullPolicy: IfNotPresent
+          securityContext: {{- include "strict" . | nindent 12 }}
+          ports: [{ containerPort: 8085 }]
+          env:
+            - { name: SPRING_PROFILES_ACTIVE, value: prod } # refuses to start with any development shortcut
+            - { name: SERVER_ADDRESS, value: 0.0.0.0 }
+            - { name: DB_URL, value: "jdbc:postgresql://postgres:5432/forgetops" }
+            - { name: OPENBAO_URL, value: "http://openbao.forgetops-vault:8200" }
+            - { name: QDRANT_URL, value: "http://qdrant:6333" }
+            - { name: TEMPORAL_TARGET, value: "temporal:7233" }
+            - { name: OLLAMA_URL, value: {{ if .Values.ai.inCluster }}"http://ollama:11434"{{ else }}{{ .Values.ai.url | quote }}{{ end }} }
+            - { name: FORGETOPS_CHAT_MODEL, value: {{ .Values.ai.chatModel | quote }} }
+            - { name: FORGETOPS_EMBED_MODEL, value: {{ .Values.ai.embedModel | quote }} }
+            - { name: FORGETOPS_EVENTS_TRANSPORT, value: direct } # one server: no Kafka in between
+            - { name: FORGETOPS_TRACES, value: "false" }
+            {{- range $name, $value := .Values.app.settings }}
+            - { name: {{ $name }}, value: {{ $value | quote }} }
+            {{- end }}
+          envFrom: [{ secretRef: { name: forgetops } }]
+          # Slow to start is fine (up to 5 minutes). After that: not alive = restart, not ready = no requests.
+          startupProbe: { httpGet: { path: /actuator/health/liveness, port: 8085 }, periodSeconds: 5, failureThreshold: 60 }
+          livenessProbe: { httpGet: { path: /actuator/health/liveness, port: 8085 }, periodSeconds: 15, timeoutSeconds: 5, failureThreshold: 4 }
+          readinessProbe: { httpGet: { path: /actuator/health/readiness, port: 8085 }, periodSeconds: 5, timeoutSeconds: 5 }
+          resources:
+            requests: { cpu: 200m, memory: {{ .Values.app.memory }} }
+            limits: { memory: {{ .Values.app.memory }} }
+          volumeMounts:
+            - { name: data, mountPath: /app/data }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: data, persistentVolumeClaim: { claimName: forgetops } }
+        - { name: tmp, emptyDir: {} }
+---
+{{ include "disk" (dict "name" "forgetops" "namespace" "forgetops" "size" "5Gi") }}
+---
+{{ include "service" (dict "name" "forgetops" "namespace" "forgetops" "port" 8085) }}

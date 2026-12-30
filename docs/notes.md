@@ -489,8 +489,32 @@ With the real AI, looking for paraphrases alone takes 133 s (median); all the de
 - Oracle's Ubuntu has its own firewall rules on top of the ones in the console. Oracle warns against ufw there.
 - Our FORWARD rules are saved before k3s starts. Saving later would freeze k3s's own changing rules into a file.
 - `curl --retry` doesn't retry a reset connection; it needs `--retry-all-errors`. Found on the Mac at the first download; the server's first start would have died the same way.
+- Docker repeats a step when any file copied before it changes. The first run wrote `.terraform.lock.hcl`, so the second run downloaded the whole plugin again. Now the download depends on versions.tf only.
 - SSH is open to one address. Home addresses change, so it will lock us out some day; the fix is one line and an apply.
 
 **Not tested yet**
 - Oracle itself: that the plan is accepted, that a free server is available, that the server's identity may use the key.
 - On the real server: kernel settings, mounting the disk, the firewall between k3s and Oracle's rules.
+
+## Day 22 (30 Dec 2026): Kubernetes and GitOps
+
+**Built**
+- `Dockerfile`: Java 21, layers (libraries apart from our code), user 10001.
+- `deploy/chart`: app, Postgres, Qdrant, Temporal (one program, memory in a file), OpenBao in its own room, Ollama. Every program: not root, own files read-only, no rights in the cluster, memory promised = memory allowed. In total 9 GiB of the server's 11.2.
+- `deploy/argocd`: Argo CD v3.6.7 "core" (no web page, no login: nothing to attack), pinned by fingerprint. The project allows five kinds of things in two rooms.
+- `deploy/secrets.sh`: random secrets, made once in the cluster.
+- `events.transport=direct`.
+
+**Gotchas**
+- **The app would never have started in the cluster.** `application-prod.yml` (from the security day) still demanded `OPENBAO_TOKEN`, which Day 20 abolished in another file. My own test had set it to empty and hid the problem; the Mac found it. Production settings now live in one file, and a test loads the real files.
+- **Switching Kafka off was not harmless.** The returns desk still wrote announcements, nobody read them, and an erasure would have missed the copy. Now the step runs whenever something is waiting, and stops.
+- OpenBao 2.7 no longer has Oracle's seal built in; it's the plugin `ocikms`. Until that is set up, the seal key is a Kubernetes secret (encrypted on the disk).
+- Kubernetes gives every program variables about its neighbours (`QDRANT_PORT=...`), and Qdrant reads variables that start with QDRANT_. Switched off with `enableServiceLinks: false`.
+- Argo CD deletes what disappears from Git. The disks carry "never delete me".
+- Without `retry.refresh`, a repaired commit waits behind the retries of the broken one.
+- The Mac's tar packs hidden `._` files; Helm would read them as templates (`COPYFILE_DISABLE=1`).
+- Argo CD publishes no fingerprint for its install file. Ours is from the first download ("trust on first use").
+
+**Not tested**
+- Ollama inside the cluster (the test uses the Mac's). The models need 6 GB, and two Arm cores will be slow.
+- Everything on Oracle's server.

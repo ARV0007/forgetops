@@ -7,6 +7,7 @@ export JAVA_HOME="$(/usr/libexec/java_home -v 21 2>/dev/null)"
 mkdir -p logs
 source scripts/_secrets.sh
 LOG="$PWD/logs/${NAME}-verify.log"
+[ -f "$LOG" ] && mv -f "$LOG" "${LOG%.log}.previous.log" # a second run must not wipe out the first one's results
 exec > >(tee "$LOG") 2>&1
 
 APP=http://localhost:8085

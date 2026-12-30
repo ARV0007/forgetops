@@ -97,7 +97,8 @@ npx @modelcontextprotocol/inspector   # Transport: Streamable HTTP, URL http://l
 | 19 | Load test with k6: 1,000 people ask to be forgotten in one minute; found and fixed a false "forgotten" after a crash; shared rebuilds, lanes, raw-data check | done |
 | 20 | Key vault that survives restarts, with its own login and narrow rights; a key audit that catches keys an old backup brought back | done |
 | 21 | The cloud server as code ([infra](infra/README.md)): OpenTofu, hardened k3s, refused if it isn't free | code tested, server not created yet |
-| 22+ | See [docs/PLAN.md](docs/PLAN.md) | planned |
+| 22 | Everything in Kubernetes, deployed from Git by Argo CD ([deploy](deploy/README.md)) | works in a test cluster |
+| 23+ | See [docs/PLAN.md](docs/PLAN.md) | planned |
 
 ## Docs
 

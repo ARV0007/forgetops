@@ -77,7 +77,7 @@ class LineageEventsTest {
             }
         }
     };
-    private final EventsProperties props = new EventsProperties(true, "nowhere:1", TOPIC, "g", "PLAINTEXT", "", "");
+    private final EventsProperties props = new EventsProperties(true, "nowhere:1", TOPIC, "g", "PLAINTEXT", "", "", "kafka");
     private final KafkaClients kafka = new KafkaClients(props) {
         @Override
         public Producer<String, String> producer() {
@@ -169,7 +169,7 @@ class LineageEventsTest {
             @Override
             public void ensureTopic() {
             }
-        }, tx, props, false);
+        }, tx, props, inbox, false);
         assertThatThrownBy(relay::flush).hasMessageContaining("did not confirm");
         assertThat(outbox.pending()).isEqualTo(1);
     }
@@ -286,6 +286,43 @@ class LineageEventsTest {
         assertThat(new CatchUpStep(LineageCatchUp.off()).hasWork(priya, Map.of())).isFalse();
     }
 
+    // ---------------------------------------------------------------- Day 22: one server, no Kafka
+
+    @Test
+    void withoutKafkaTheOutboxHandsOverDirectlyAndEveryRuleStillHolds() {
+        EventsProperties direct = new EventsProperties(true, "", TOPIC, "g", "PLAINTEXT", "", "", "direct");
+        OutboxRelay relay = new OutboxRelay(outbox, null, tx, direct, inbox, false);
+        CatchUpStep step = new CatchUpStep(new LineageCatchUp(direct, null, List.of(relay), inboxRepo));
+        desk.open("cust-priya", "7731", "Wrong size", "14 MG Road, Indore");
+        List<OutboxRepository.Entry> announced = new ArrayList<>(outbox.unsent);
+
+        assertThat(step.hasWork(priya, Map.of())).isTrue();
+        step.erase(priya);                                          // catches up by itself, nobody else has to run
+        assertThat(lineage.liveCopies(priya, ReturnsDesk.STORE)).hasSize(1);
+        assertThat(outbox.pending()).isZero();
+
+        outbox.unsent.addAll(announced);                            // it died before writing "sent": the same again
+        relay.flush();
+        assertThat(lineage.liveCopies(priya, ReturnsDesk.STORE)).hasSize(1);
+
+        outbox.add(UUID.randomUUID(), priya.toString(), created("return:x").toJson().replace(ReturnsDesk.STORE, "no.such.store"));
+        desk.open("cust-priya", "7740", "Too small", "14 MG Road, Indore");
+        relay.flush();                                              // one bad message doesn't hold up the next
+        assertThat(lineage.liveCopies(priya, ReturnsDesk.STORE)).hasSize(2);
+        assertThatThrownBy(() -> step.erase(priya)).hasMessageContaining("may be about her");
+    }
+
+    @Test
+    void switchedOffWithAnnouncementsWaitingMeansNoErasure() {
+        EventsProperties off = new EventsProperties(false, "", TOPIC, "g", "PLAINTEXT", "", "", "kafka");
+        OutboxRelay relay = new OutboxRelay(outbox, null, tx, off, inbox, false);
+        CatchUpStep step = new CatchUpStep(new LineageCatchUp(off, null, List.of(relay), inboxRepo));
+        assertThat(step.hasWork(priya, Map.of())).isFalse();
+        desk.open("cust-priya", "7731", "Wrong size", "14 MG Road, Indore");
+        assertThat(step.hasWork(priya, Map.of())).isTrue();
+        assertThatThrownBy(() -> step.erase(priya)).hasMessageContaining("still in the outbox");
+    }
+
     @Test
     void theReturnsDeskCutsHerOutOfSomeoneElsesRequest() {
         UUID id = desk.open("cust-rahul", "6610", "Gift from Priya Sharma, wrong colour", "7 Park Street");
@@ -308,7 +345,7 @@ class LineageEventsTest {
     }
 
     private OutboxRelay relay(boolean chaos) {
-        return new OutboxRelay(outbox, kafka, tx, props, chaos);
+        return new OutboxRelay(outbox, kafka, tx, props, inbox, chaos);
     }
 
     private static EventSource source(Runnable flush) {

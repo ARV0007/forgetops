@@ -1,0 +1,38 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: qdrant, namespace: forgetops }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: qdrant } }
+  template:
+    metadata: { labels: { app: qdrant } }
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false           # otherwise Kubernetes sets QDRANT_... variables of its own
+      securityContext: {{- include "user" 1000 | nindent 8 }}
+      containers:
+        - name: qdrant
+          image: {{ .Values.qdrant.image }}
+          securityContext: {{- include "strict" . | nindent 12 }}
+          ports: [{ containerPort: 6333 }]
+          env:
+            - { name: QDRANT__TELEMETRY_DISABLED, value: "true" }
+            - { name: QDRANT__STORAGE__STORAGE_PATH, value: /data/storage }
+            - { name: QDRANT__STORAGE__SNAPSHOTS_PATH, value: /data/snapshots }
+            - { name: QDRANT_INIT_FILE_PATH, value: /data/.initialized }
+          startupProbe: { httpGet: { path: /readyz, port: 6333 }, periodSeconds: 3, failureThreshold: 60 }
+          readinessProbe: { httpGet: { path: /readyz, port: 6333 }, periodSeconds: 10, timeoutSeconds: 5 }
+          resources:
+            requests: { cpu: 100m, memory: {{ .Values.qdrant.memory }} }
+            limits: { memory: {{ .Values.qdrant.memory }} }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: data, persistentVolumeClaim: { claimName: qdrant } }
+        - { name: tmp, emptyDir: {} }
+---
+{{ include "disk" (dict "name" "qdrant" "namespace" "forgetops" "size" .Values.qdrant.disk) }}
+---
+{{ include "service" (dict "name" "qdrant" "namespace" "forgetops" "port" 6333) }}

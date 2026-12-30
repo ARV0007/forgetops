@@ -1,0 +1,37 @@
+# Argo CD: "make the cluster look like this folder in Git, and keep it that way."
+# deploy/install.sh fills in REPO, BRANCH and the AI address.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata: { name: forgetops, namespace: argocd }
+spec:
+  description: Only our repository, only our two rooms, only these kinds of things
+  sourceRepos: ["@REPO@"]
+  destinations:
+    - { server: https://kubernetes.default.svc, namespace: forgetops }
+    - { server: https://kubernetes.default.svc, namespace: forgetops-vault }
+  clusterResourceWhitelist: []            # nothing that is valid for the whole cluster
+  namespaceResourceWhitelist:             # no secrets, no roles: whoever can push to Git can't give himself rights
+    - { group: apps, kind: Deployment }
+    - { group: "", kind: Service }
+    - { group: "", kind: ConfigMap }
+    - { group: "", kind: PersistentVolumeClaim }
+    - { group: networking.k8s.io, kind: NetworkPolicy }
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: { name: forgetops, namespace: argocd }
+spec:
+  project: forgetops
+  source:
+    repoURL: "@REPO@"
+    targetRevision: "@BRANCH@"
+    path: deploy/chart
+    helm:
+      valuesObject: @VALUES@
+  destination: { server: https://kubernetes.default.svc, namespace: forgetops }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true } # removed in Git = removed; changed by hand = changed back
+    retry:
+      limit: 10
+      refresh: true                       # a repaired commit doesn't have to wait behind the retries of the broken one
+      backoff: { duration: 10s, factor: 2, maxDuration: 1m }

@@ -1,5 +1,6 @@
-# The prod profile (SPRING_PROFILES_ACTIVE=prod). ProductionSafetyCheck refuses to start if any dev
-# default is still in use: every secret below must come from the environment (a secret store in k8s).
+# The prod profile (SPRING_PROFILES_ACTIVE=prod): the only place for production settings.
+# Every secret comes from the environment (a Kubernetes secret). A missing one becomes an empty value here, and
+# ProductionSafetyCheck then refuses to start and lists everything that is missing at once.
 server:
   address: 0.0.0.0                  # inside a container; TLS ends at the ingress in front of it
   forward-headers-strategy: native  # the real client address comes from the trusted proxy, not from headers we parse
@@ -7,12 +8,12 @@ server:
 forgetops:
   keyvault:
     provider: openbao
-    openbao-token: ${OPENBAO_TOKEN}
+    openbao-token: ${OPENBAO_TOKEN:}   # must stay empty: the app logs in with a role (Day 20)
   company:
-    suppression-pepper: ${FORGETOPS_SUPPRESSION_PEPPER}
+    suppression-pepper: ${FORGETOPS_SUPPRESSION_PEPPER:}
   security:
-    api-keys: ${FORGETOPS_API_KEYS}
+    api-keys: ${FORGETOPS_API_KEYS:}
 
 spring:
   datasource:
-    password: ${DB_PASSWORD}
+    password: ${DB_PASSWORD:}

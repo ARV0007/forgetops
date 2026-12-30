@@ -3965,3 +3965,118 @@ would lie in a shared, locked storage.
 The configuration is; the availability isn't. If the server is down, everything is down. For real customers you'd take
 at least three, and that costs money. Say that in the interview before they ask.
 </details>
+
+## Chapter 22: What is in Git, runs (Day 22)
+
+### 22.1 From "works on my Mac" to an image
+
+On your Mac the app needs Java, the right settings and luck. An **image** is the app packed together with everything it
+needs, like a ready meal: whoever has it can serve it, without knowing the recipe. A running image is a **container**.
+
+Three decisions in ours:
+
+- **Not root.** If somebody breaks into the app, he's a nobody in there.
+- **Layers.** The libraries (big, rarely changed) lie under our code (small, often changed). A new version moves a few
+  megabytes.
+- **No secrets inside.** An image gets copied around. What is in it, is public.
+
+### 22.2 A chart: the menu for the kitchen
+
+Kubernetes wants a description of each program: which image, how much memory, which disk, who may talk to it. For six
+programs that's a lot of text with many repetitions. **Helm** lets you write it once with gaps (`{{ ... }}`) and keep
+the values that change in one file, `values.yaml`. Such a package is called a **chart**.
+
+### 22.3 GitOps
+
+Until now, "deploy" meant: somebody types commands. Then nobody knows exactly what is running, and why.
+
+**GitOps** turns it around. Git says what should run. **Argo CD**, a program inside the cluster, looks at Git again and
+again and makes the cluster equal to it.
+
+| What happens | What Argo CD does |
+|---|---|
+| a commit changes the version | installs the new one |
+| somebody changes something by hand | changes it back |
+| the new version is bad | you revert the commit, and it goes back |
+| who changed what, and when? | `git log` |
+
+And one thing about security that's worth remembering: Argo CD **fetches**. If GitHub pushed into the cluster, GitHub
+would need a key to it, and a stolen key would open everything.
+
+But now Git is powerful: whoever can commit decides what runs. So Argo CD gets limits too. It may create five kinds of
+things in two rooms. A commit that says "make me admin" is refused. We tried it.
+
+### 22.4 The switch that was not harmless
+
+The free server has 12 GB, and Kafka alone wants almost one. So: switch it off? There was a setting for that.
+
+Before using it, I asked what then happens to the announcements from Day 17. The returns desk still wrote them into its
+outbox, and nobody read them. An erasure would have run through, never heard of the return with Priya's address, and
+signed "forgotten".
+
+Two repairs:
+
+1. Without Kafka, the outbox hands its messages **directly** to the inbox. Same rules, no postman in between.
+2. Whenever something is waiting and nobody reads it, the erasure **stops**.
+
+The lesson: a switch that turns something off is code too, and usually the code nobody has tested.
+
+### Counter-questions
+
+<details><summary>1. What's the difference between an image and a container?</summary>
+
+The image is the packed meal, the container is the plate on the table. From one image you can serve many.
+</details>
+
+<details><summary>2. Why does every program get as much memory as it is promised, and not more?</summary>
+
+If the promises are smaller than the limits, all may eat more at the same time, and then Kubernetes kills somebody.
+With equal numbers we know in advance that it fits.
+</details>
+
+<details><summary>3. Liveness, readiness: isn't that the same?</summary>
+
+"Not alive" means restart it. "Not ready" means don't send requests now. If you mix them up, a program that is only
+waiting for the database gets killed again and again.
+</details>
+
+<details><summary>4. Why don't the secrets lie in Git, if everything is supposed to be in Git?</summary>
+
+Git remembers for ever, and it's copied to every laptop. There are ways to put encrypted secrets in Git. For one
+server, making them once in the cluster is simpler, and then nobody ever sees them.
+</details>
+
+<details><summary>5. secrets.sh stops if the cluster doesn't answer. Why so careful?</summary>
+
+"I can't see a secret" is not "there is none". If it made a new seal key while the old vault exists, that vault could
+never be opened again, and everybody would be forgotten.
+</details>
+
+<details><summary>6. Argo CD deletes what disappears from Git. What about the database?</summary>
+
+The disks carry a note: never delete me. A wrong commit may stop Postgres, but its data stays.
+</details>
+
+<details><summary>7. Why did you leave Kafka out? Isn't it on your resume?</summary>
+
+Kafka is good when many programs on many machines have to read the same messages. Here sender and receiver are one
+program. The guarantee (nothing lost, nothing twice) comes from outbox and inbox, not from Kafka. With more services
+it's one setting to switch back.
+</details>
+
+<details><summary>8. What happens during a new version?</summary>
+
+The old app finishes its requests and stops, the new one starts: about a minute without the app. Running erasures wait
+in Temporal and go on. Two at once would need a shared disk.
+</details>
+
+<details><summary>9. Why no web page for Argo CD?</summary>
+
+Every web page needs a login, and every login can be attacked. We need the part that keeps things equal, not the page.
+</details>
+
+<details><summary>10. How much of this is proven?</summary>
+
+In a real Kubernetes on the Mac: deployment, undoing changes, refusing rights, surviving a crash of all programs, and a
+complete erasure with the real AI. Not proven: the AI model inside the cluster, and Oracle's server.
+</details>

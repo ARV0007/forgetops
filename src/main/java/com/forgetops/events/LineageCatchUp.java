@@ -41,7 +41,7 @@ public class LineageCatchUp {
 
     /** For tests and setups without events. */
     public static LineageCatchUp off() {
-        return new LineageCatchUp(new EventsProperties(false, "", "", "", "PLAINTEXT", "", ""), null, List.of(), null);
+        return new LineageCatchUp(new EventsProperties(false, "", "", "", "PLAINTEXT", "", "", "kafka"), null, List.of(), null);
     }
 
     public boolean enabled() {
@@ -51,9 +51,23 @@ public class LineageCatchUp {
     /** Throws if it doesn't get there in time: then nobody may claim to know every copy. */
     public void await(Duration atMost) {
         if (!enabled()) {
+            nothingMayWait("and events are switched off, so nobody will ever read them");
+            return;
+        }
+        if (props.direct()) {                                           // Day 22: no Kafka in between
+            sources.forEach(EventSource::flush);
+            nothingMayWait("although they were just handed over");
             return;
         }
         together.submit(atMost);
+    }
+
+    /** Day 22: a copy that was announced but not read is a copy that would survive the erasure. */
+    private void nothingMayWait(String why) {
+        long waiting = pending();
+        if (waiting > 0) {
+            throw new IllegalStateException(waiting + " announcement(s) are still in the outbox, " + why);
+        }
     }
 
     /**
@@ -92,6 +106,9 @@ public class LineageCatchUp {
     }
 
     public long lag() {
+        if (props.direct()) {
+            return pending();
+        }
         try (Consumer<String, String> probe = kafka.consumer()) {
             List<TopicPartition> partitions = probe.partitionsFor(kafka.topic()).stream()
                     .map(p -> new TopicPartition(p.topic(), p.partition())).toList();

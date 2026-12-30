@@ -1,0 +1,5 @@
+apiVersion: v2
+name: forgetops
+description: ForgetOps with everything it needs, for one small server
+type: application
+version: 0.1.0

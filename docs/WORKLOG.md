@@ -193,4 +193,14 @@
 - Found by testing: a disk with partitions looked empty and would have been formatted; a replacement server would have been refused by its own cluster. Both fixed.
 - Not done: creating the real server. It needs an Oracle account and an explicit yes.
 - Verify script: scripts/day21-verify.command (no account needed).
+- Verified on the Mac (9f89764, 29 Dec 20:36). A second run at 22:18 failed on a bad connection only; it should not have downloaded the plugin again (fixed in infra/Dockerfile).
 - Next: Day 22, the app in the cluster (Helm, Argo CD).
+
+## 2026-12-30 (Day 22)
+- The app is an image, the whole system is a Helm chart, and Argo CD keeps the cluster equal to Git.
+- No Kafka on the small server: the outbox hands its announcements directly to the inbox (`FORGETOPS_EVENTS_TRANSPORT=direct`).
+- Hole found and closed: with events switched off, an erasure could have been certified while an announced copy was waiting unread. It stops now.
+- Left out: the Kubernetes operator (stretch goal). Argo CD already does what we need.
+- First run on the Mac failed at step 4: an old production setting would have kept the app from starting. Fixed, with a test on the real settings files.
+- Tests: 344 → 347, plus 7 checks of the chart. Verify script: scripts/day22-verify.command.
+- Next: Day 23, GitHub Actions (needs the repository on GitHub).

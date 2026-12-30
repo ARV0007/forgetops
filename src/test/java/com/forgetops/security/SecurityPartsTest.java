@@ -151,6 +151,32 @@ class SecurityPartsTest {
         assertThatThrownBy(() -> new ProductionSafetyCheck(dev).check()).hasMessageContaining("Refusing to start");
     }
 
+    /** Day 22: with the real files. An old line in application-prod.yml demanded a token that no longer exists. */
+    @Test
+    void theRealSettingsFilesListWhatIsMissingAndAcceptWhatTheClusterProvides() throws Exception {
+        List<String> missing = ProductionSafetyCheck.problems(realFiles(java.util.Map.of()));
+        assertThat(missing).anyMatch(p -> p.contains("OPENBAO_SECRET_ID")).anyMatch(p -> p.contains("DB_PASSWORD"))
+                .anyMatch(p -> p.contains("FORGETOPS_SUPPRESSION_PEPPER")).anyMatch(p -> p.contains("FORGETOPS_API_KEYS"))
+                .noneMatch(p -> p.contains("OPENBAO_TOKEN"));
+
+        // The four from deploy/secrets.sh and the one setting from the chart that matters here
+        MockEnvironment cluster = realFiles(java.util.Map.of("OPENBAO_SECRET_ID", "s".repeat(64), "DB_PASSWORD", "p".repeat(64),
+                "FORGETOPS_SUPPRESSION_PEPPER", "x".repeat(64), "FORGETOPS_API_KEYS", "ops:ADMIN:" + "a".repeat(64),
+                "FORGETOPS_EVENTS_TRANSPORT", "direct"));
+        assertThat(ProductionSafetyCheck.problems(cluster)).isEmpty();
+    }
+
+    private static MockEnvironment realFiles(java.util.Map<String, String> variables) throws Exception {
+        MockEnvironment env = new MockEnvironment();
+        variables.forEach(env::setProperty);
+        env.setActiveProfiles("prod");
+        var loader = new org.springframework.boot.env.YamlPropertySourceLoader();
+        for (String file : List.of("application-prod.yml", "application.yml")) {
+            loader.load(file, new org.springframework.core.io.ClassPathResource(file)).forEach(env.getPropertySources()::addLast);
+        }
+        return env;
+    }
+
     @Test
     void aProperProdConfigStartsAndTheDevProfileIsNotChecked() {
         MockEnvironment prod = new MockEnvironment()

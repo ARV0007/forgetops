@@ -63,5 +63,9 @@ docker image inspect "$IMAGE" >/dev/null 2>&1 || again docker pull -q "$IMAGE" >
 bash infra/tests/k3s_test.sh || bad "The cluster does not keep its rules"
 
 [ -z "$(git ls-files infra | grep -E 'tfvars$|tfstate|\.out$')" ] || bad "Private files of the server are in Git"
-commit "Day 21: the cloud server as code (OpenTofu, hardened k3s), refused if it isn't free"
+if git log --format=%s | grep -q "^Day 21: the cloud server"; then
+  commit "Day 21: downloads survive a bad connection and happen only once"
+else
+  commit "Day 21: the cloud server as code (OpenTofu, hardened k3s), refused if it isn't free"
+fi
 finish

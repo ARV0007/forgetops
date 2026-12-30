@@ -1,0 +1,26 @@
+# What runs in the cluster. A change here, pushed to Git, is a deployment. No secrets: those are made by deploy/secrets.sh.
+app:
+  image: ghcr.io/arv0007/forgetops
+  tag: "0.0.1"
+  memory: 1200Mi
+  # Settings that aren't secret (see application.yml)
+  settings:
+    FORGETOPS_ADVERSARY_TURNS: "3"
+    FORGETOPS_PARALLEL_AI_STEPS: "1"      # two cores: one question to the AI model at a time
+
+ai:
+  # true: Ollama runs in the cluster. false: it runs at "url" (for tests, your own computer).
+  inCluster: true
+  url: ""
+  address: ""                             # the only outside address the app may reach then, as x.x.x.x/32
+  port: 11434
+  chatModel: qwen2.5:7b-instruct
+  embedModel: nomic-embed-text
+  memory: 6Gi
+
+# Versions like in docker-compose.yml (a test compares them)
+postgres: { image: "postgres:17-alpine", memory: 512Mi, disk: 10Gi }
+qdrant: { image: "qdrant/qdrant:v1.20.4", memory: 512Mi, disk: 5Gi }
+temporal: { image: "temporalio/temporal:1.10.0", memory: 512Mi, disk: 5Gi }
+openbao: { image: "openbao/openbao:2.7.4", memory: 256Mi, disk: 2Gi }
+ollama: { image: "ollama/ollama:0.40.26", disk: 15Gi }

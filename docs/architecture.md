@@ -475,6 +475,29 @@ sequenceDiagram
 - An erasure starts with CATCH_UP_EVENTS: the company flushes its outbox, ForgetOps reads up to the current end of
   the log, and no unexplained message may be about her. Otherwise it stops before anything is erased.
 
+## Deployment (Day 22)
+
+```mermaid
+flowchart LR
+    P[commit] --> G[(Git)]
+    G -->|looks every 3 min| A[Argo CD]
+    A -->|five kinds of things,<br/>two rooms, nothing else| K[Kubernetes]
+    H[change by hand] -.->|undone| K
+    X[secrets.sh<br/>once] -->|not in Git| S[(secrets)]
+    subgraph K1[room forgetops]
+      F[app] --> D[(Postgres)] & Q[(Qdrant)] & T[Temporal] & O[Ollama]
+    end
+    subgraph K2[room forgetops-vault]
+      B[(OpenBao)]
+    end
+    K --> K1 & K2
+    F -->|8200| B
+    S --> F & B
+```
+
+- One server, so no Kafka: outbox → inbox in the same program, with the same rules (stored first, applied once).
+- Argo CD pulls. Nobody outside needs a key to the cluster, not even GitHub.
+
 ## The server (Day 21)
 
 ```mermaid
@@ -760,6 +783,10 @@ One physical summary, two passports. Each points only at its own person's parent
 | Certificates are signed *and* logged (Day 14) | A signature stops outsiders; the log stops the signer from issuing two versions or denying one |
 | Standard Merkle hashing (RFC 9162), not our own (Day 14) | Published test values, known proofs, and any other verifier can check us |
 | The offline verifier is separate code in another language (Day 14) | A bug shared by maker and checker would stay invisible |
+| Argo CD pulls from Git; GitHub doesn't push into the cluster (Day 22) | A stolen GitHub secret would otherwise open the cluster |
+| Argo CD may not create secrets, roles or anything for the whole cluster (Day 22) | Whoever can write to Git shouldn't be able to make himself admin |
+| Direct hand-over instead of Kafka on one server (Day 22) | Kafka needs 700 MB and encrypted connections to talk to itself; the outbox already gives the guarantees |
+| No Kubernetes operator (Day 22) | It would add a program with rights in the cluster and solve nothing we have |
 | The cost guard is an allowlist on the finished plan (Day 21) | Limits on variables miss a number written straight into a file, or a new kind of resource |
 | No automatic backups of the data disk (Day 21) | They would keep the keys of forgotten people. Backups need a short life and the key audit; to be decided with the app's deployment |
 | k3s pinned by fingerprint instead of "curl, then sh" (Day 21) | Otherwise whoever controls that address controls the server |
@@ -783,6 +810,9 @@ One physical summary, two passports. Each points only at its own person's parent
 
 ## Known limitations
 
+- A new version means about a minute without the app: its disk can only be used by one at a time (Day 22).
+- Temporal runs in the mode its makers call "for development", with a file as its memory (Day 22).
+- Inside the cluster the connections aren't encrypted. They never leave the machine, and the network rules decide who may talk to whom (Day 22).
 - One server: if it's down, ForgetOps is down. Always Free gives no second one of this size (Day 21).
 - The server's administrator can reach everything on it, including the seal key's use (Day 21).
 - Anything in kube-system isn't covered by the network rules (Day 21).

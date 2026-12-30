@@ -9,6 +9,7 @@ import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.errors.WakeupException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.stereotype.Component;
@@ -22,7 +23,8 @@ import java.util.Map;
  * A crash in between means the message comes again, which the inbox notices. The other order would lose it.
  */
 @Component
-@ConditionalOnProperty("forgetops.events.enabled")
+@ConditionalOnBooleanProperty("forgetops.events.enabled")
+@ConditionalOnProperty(name = "forgetops.events.transport", havingValue = "kafka", matchIfMissing = true)
 public class LineageConsumer implements SmartLifecycle {
 
     private static final Logger log = LoggerFactory.getLogger(LineageConsumer.class);

@@ -1,0 +1,37 @@
+# Temporal as one small program with its memory in a file. Its makers call this mode "for development": enough for one
+# server, and every erasure survives a restart. A big installation uses the real Temporal with its own database.
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: temporal, namespace: forgetops }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: temporal } }
+  template:
+    metadata: { labels: { app: temporal } }
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {{- include "user" 1000 | nindent 8 }}
+      containers:
+        - name: temporal
+          image: {{ .Values.temporal.image }}
+          args: [server, start-dev, --headless, --ip, 0.0.0.0, --db-filename, /data/temporal.db]
+          securityContext: {{- include "strict" . | nindent 12 }}
+          ports: [{ containerPort: 7233 }]
+          env: [{ name: HOME, value: /tmp }]
+          startupProbe: { tcpSocket: { port: 7233 }, periodSeconds: 3, failureThreshold: 60 }
+          readinessProbe: { tcpSocket: { port: 7233 }, periodSeconds: 10 }
+          resources:
+            requests: { cpu: 100m, memory: {{ .Values.temporal.memory }} }
+            limits: { memory: {{ .Values.temporal.memory }} }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: data, persistentVolumeClaim: { claimName: temporal } }
+        - { name: tmp, emptyDir: {} }
+---
+{{ include "disk" (dict "name" "temporal" "namespace" "forgetops" "size" .Values.temporal.disk) }}
+---
+{{ include "service" (dict "name" "temporal" "namespace" "forgetops" "port" 7233) }}

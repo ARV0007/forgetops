@@ -57,8 +57,9 @@ public class ProductionSafetyCheck {
         if (!env.getProperty("forgetops.keyvault.openbao-token", "").isBlank()) {
             problems.add("OPENBAO_TOKEN must be empty: a token in the configuration never expires (and the default is public)");
         }
-        if (DEV_DB_PASSWORD.equals(env.getProperty("spring.datasource.password"))) {
-            problems.add("spring.datasource.password is the dev password");
+        String dbPassword = env.getProperty("spring.datasource.password", "");
+        if (dbPassword.isBlank() || DEV_DB_PASSWORD.equals(dbPassword)) {
+            problems.add("spring.datasource.password (DB_PASSWORD) is missing or the dev password");
         }
         String pepper = env.getProperty("forgetops.company.suppression-pepper", "");
         if (DEV_PEPPER.equals(pepper) || pepper.length() < 32) {
@@ -88,6 +89,7 @@ public class ProductionSafetyCheck {
             problems.add("the chaos switch FORGETOPS_CHAOS_CHATTY_TRACES must be off");
         }
         if (!"false".equalsIgnoreCase(env.getProperty("forgetops.events.enabled", "false"))
+                && !"direct".equals(env.getProperty("forgetops.events.transport"))      // Day 22: no network involved
                 && !"SASL_SSL".equals(env.getProperty("forgetops.events.security-protocol"))) {
             problems.add("FORGETOPS_KAFKA_SECURITY must be SASL_SSL (events travel unencrypted and anyone can send some)");
         }

@@ -469,3 +469,19 @@ for the disk*: Oracle encrypts disks with its own key anyway. *Encryption betwee
 real server, because not every kind of server supports it.
 
 **Open:** none of this has run at Oracle yet. The state file (`infra/terraform.tfstate`) stays on the Mac.
+
+## 19. Day 22 addendum: Kubernetes and GitOps
+
+| Item | What could go wrong | What stops it | Test |
+|------|---------------------|---------------|------|
+| Integrity of the certificate | Events switched off, a copy announced but never read | The erasure stops while anything is waiting; without Kafka the hand-over is direct | LineageEventsTest `switchedOffWithAnnouncementsWaitingMeansNoErasure`, day22-verify step 9 |
+| Least privilege | A hole in one program opens the others | Not root, read-only files, no capabilities, no token for the cluster, network rules | test_chart.py, the cluster's own "restricted" rule |
+| Supply chain | Whoever can push to Git makes himself admin | Argo CD's project allows five kinds of things in two rooms | day22-verify step 8 |
+| 3 Secrets | Secrets in Git or in the image | Made in the cluster; the image holds the jar only | day22-verify steps 4 and 7 |
+| 3 Secrets | A new seal key for an old vault (everybody forgotten) | `secrets.sh` stops if the cluster doesn't answer, if one secret is missing, or if the vault's disk exists | tried with a pretend cluster |
+| Data loss | A mistake in Git deletes a disk | "Prune=false, Delete=false" on every disk | test_chart.py |
+| Availability | One program eats all memory | Memory promised = allowed, the sum fits the free server | test_chart.py |
+| 30 Prod config | Development settings in the cluster | The prod profile is on and refuses them | day22-verify step 4 |
+
+**Open:** no TLS between the programs in the cluster (one machine, network rules). The seal key is a Kubernetes secret
+until Oracle's key takes over. Images are pinned by version, not by digest.

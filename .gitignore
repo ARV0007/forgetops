@@ -12,3 +12,6 @@ infra/*.tfvars
 infra/*.tfstate*
 infra/*.out
 infra/.terraform/
+
+# Day 22
+deploy/api-keys.txt
