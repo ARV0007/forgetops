@@ -485,3 +485,18 @@ real server, because not every kind of server supports it.
 
 **Open:** no TLS between the programs in the cluster (one machine, network rules). The seal key is a Kubernetes secret
 until Oracle's key takes over. Images are pinned by version, not by digest.
+
+## 20. Day 23 addendum: the canary person and GitHub Actions
+
+| Item | What could go wrong | What stops it | Test |
+|------|---------------------|---------------|------|
+| Residual data | Deleted rows stay in Postgres' files (34 traces measured) | `DiskSweep`; promises only what was erased before the oldest open transaction, and only if every table was rewritten and no old journal file is left | canary/run.sh walk, "the files of Postgres" |
+| Integrity of the certificate | A store says "deleted" and deletes nothing | `SurgeonEraser` looks after every delete | SurgeonEraserTest `aDeleteThatDoesNothingIsNoticedAndNothingIsMarkedErased` |
+| Integrity of the certificate | A store lies about that, too | The canary, from outside | day23-verify step 7 |
+| New code | A new table with personal data that nobody forgets | `check_map.py` on every pull request | day23-verify step 6, test_canary.py |
+| Supply chain | An action on GitHub is replaced by other code | Pinned by full fingerprint | read in ci.yml |
+| Least privilege | A pull request changes the repository or the images | Jobs may only read; `image` may write and runs only on main, after all checks | read in ci.yml |
+
+**Known limits:** on the free plan GitHub can't forbid merging a red pull request into a private repository; it only
+shows it. The canary uses an answering machine instead of the AI model: she proves the plumbing, not the model (that is
+the Adversary's job). She does not visit invoices (the law keeps them), summaries and cached answers.

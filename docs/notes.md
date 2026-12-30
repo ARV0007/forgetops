@@ -518,3 +518,20 @@ With the real AI, looking for paraphrases alone takes 133 s (median); all the de
 **Not tested**
 - Ollama inside the cluster (the test uses the Mac's). The models need 6 GB, and two Arm cores will be slow.
 - Everything on Oracle's server.
+
+## Day 23 (30 Dec 2026): the canary person
+
+**Built**
+- `canary/canary.py`: two invented customers with random details walk through the shop; one is forgotten. Then a search in raw bytes: Postgres (dump and files), Qdrant, Kafka, Temporal's history, the vault, all logs. Also disguised: without spaces, Base64 at three offsets, hex, URL, UTF-16.
+- `canary/privacy-map.json` + `check_map.py`. The trick: if the canary's data shows up in a column the map calls harmless, the check fails. You can't lie to it.
+- `storage/DiskSweep` (`GET/POST /api/v1/storage/sweep`, by itself every 15 minutes if something was erased).
+- `.github/workflows/ci.yml`: proof, infrastructure, image. `scripts/push.command`.
+
+**Gotchas**
+- **Three hiding places in Postgres:** the table files (a normal VACUUM leaves the bytes in the gaps), the **statistics** (`pg_statistic` keeps sample values; no dump shows them), and the journal (old WAL files are kept for reuse with their contents; `wal_recycle=off`).
+- An open transaction makes Postgres keep old rows. The sweep promises only what was erased before the oldest one began.
+- A test that finds nothing proves nothing. So first: is she really everywhere? And afterwards: is the neighbour still there?
+- **Test the tester.** Four sabotages. In one the canary stayed quiet, and I first suspected her. In truth the sabotaged app had never started: the old one still held the port. `run.sh` now checks that.
+- The Day 12 chaos switch now also lies when the eraser looks. Otherwise the eraser would catch it before the Adversary could.
+- `RUN` in a Dockerfile runs on the image's processor. Without any, an Arm image can be built on Intel without emulation.
+- GitHub's own commit ("Deploy ...") doesn't start the workflow again, so there is no loop. But fetch before you push: `scripts/push.command`.

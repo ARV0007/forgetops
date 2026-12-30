@@ -123,7 +123,6 @@ class SurgeonEraserTest {
         return new SurgeonEraser("ERASE_CHAT", 50, "test", surgery, connector, lineage, needles);
     }
 
-    /** A store that is just a map: locator -> text. */
     @Test
     void theLyingEraserChaosSwitchOnlyWrapsTheStoreItNamesAndLiesOnce() {
         MapConnector memory = new MapConnector("agent.memory");
@@ -138,11 +137,28 @@ class SurgeonEraserTest {
 
         assertThat(lying.delete(List.of("fact:1"))).isEqualTo(1);             // it says it deleted...
         assertThat(memory.copies).containsKey("fact:1");                      // ...and didn't
-        assertThat(lying.read(List.of("fact:1"))).containsKey("fact:1");
+        assertThat(lying.read(List.of("fact:1"))).isEmpty();                  // ...and hides it, too
         lying.delete(List.of("fact:1"));                                      // the repair's delete is real
         assertThat(memory.copies).doesNotContainKey("fact:1");
     }
 
+    /** Day 23: found by the canary. "I deleted 1" is a claim, not a fact. */
+    @Test
+    void aDeleteThatDoesNothingIsNoticedAndNothingIsMarkedErased() {
+        MapConnector claims = new MapConnector(CHAT) {
+            @Override
+            public int delete(Collection<String> locators) {
+                return locators.size();
+            }
+        };
+        claims.copies.putAll(chat.copies);
+        for (Surgery surgery : List.of(Surgery.DELETE_ALL, Surgery.DELETE_OR_REDACT)) {
+            assertThatThrownBy(() -> eraser(surgery, claims).erase(priya)).hasMessageContaining("still in " + CHAT);
+            assertThat(lineage.liveCopies(priya, CHAT)).extracting(Passport::locator).contains("msg:p1");
+        }
+    }
+
+    /** A store that is just a map: locator -> text. */
     static class MapConnector implements CopyConnector {
         final String store;
         final Map<String, String> copies = new LinkedHashMap<>();

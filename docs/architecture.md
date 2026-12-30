@@ -475,6 +475,25 @@ sequenceDiagram
 - An erasure starts with CATCH_UP_EVENTS: the company flushes its outbox, ForgetOps reads up to the current end of
   the log, and no unexplained message may be about her. Otherwise it stops before anything is erased.
 
+## The canary person (Day 23)
+
+```mermaid
+flowchart LR
+    P[push] --> T[tests] --> E[empty company<br/>real databases]
+    E --> M{every column<br/>declared?}
+    M -->|no| R[red]
+    M -->|yes| W[canary + neighbour<br/>walk through the shop]
+    W --> B{is she really<br/>everywhere?}
+    B -->|no: the search proves nothing| R
+    B -->|yes| F[she is forgotten]
+    F --> S{raw files: Postgres, Qdrant,<br/>Kafka, Temporal, vault, logs}
+    S -->|a trace, or the neighbour is gone| R
+    S -->|nothing| I[image, version into Git] --> A[Argo CD]
+```
+
+`canary/privacy-map.json` lists every table and column: personal, linked or harmless. Two programs check it.
+`check_map.py` asks whether it is complete, `canary.py` whether it is true.
+
 ## Deployment (Day 22)
 
 ```mermaid
@@ -783,6 +802,10 @@ One physical summary, two passports. Each points only at its own person's parent
 | Certificates are signed *and* logged (Day 14) | A signature stops outsiders; the log stops the signer from issuing two versions or denying one |
 | Standard Merkle hashing (RFC 9162), not our own (Day 14) | Published test values, known proofs, and any other verifier can check us |
 | The offline verifier is separate code in another language (Day 14) | A bug shared by maker and checker would stay invisible |
+| The canary looks past ForgetOps, into raw files (Day 23) | Every check inside ForgetOps can share its mistakes |
+| Disk sweep: VACUUM FULL, new statistics, journal files thrown away (Day 23) | Measured: a normal VACUUM leaves bytes in the gaps, and Postgres keeps samples in pg_statistic |
+| Look after every delete (Day 23) | "Deleted 1" is a claim. The returns database could have lied, and we would have signed |
+| GitHub's jobs only read; one job may write, and only after everything passed (Day 23) | Least privilege; actions are pinned by fingerprint |
 | Argo CD pulls from Git; GitHub doesn't push into the cluster (Day 22) | A stolen GitHub secret would otherwise open the cluster |
 | Argo CD may not create secrets, roles or anything for the whole cluster (Day 22) | Whoever can write to Git shouldn't be able to make himself admin |
 | Direct hand-over instead of Kafka on one server (Day 22) | Kafka needs 700 MB and encrypted connections to talk to itself; the outbox already gives the guarantees |
@@ -826,7 +849,8 @@ One physical summary, two passports. Each points only at its own person's parent
 - The Tracer makes at most 12 first looks and 12 follow-ups per person; vaguer mentions are left for the Adversary (Day 12).
 - A summary line an LLM rewrites about Rahul may carry a new rephrasing of her; the follow-up catches it only if the judge does.
 - A confirmed phrase may be longer than needed (up to 60% of someone's words): Rahul lost "said you were quick" along with the description of her.
-- Editing a Postgres row (redaction, summary edit) leaves the old row version on disk until VACUUM. Same class of problem as Qdrant's ghosts; to be handled with VACUUM after erasure plus encryption at rest.
+- Postgres leaves deleted rows in its files. Until the disk sweep has run (at most 15 minutes after an erasure), somebody with the disk could read them. The sweep locks each table for a moment, which is too long for tables of many gigabytes (Day 23).
+- What the disk itself still holds of deleted files is up to disk encryption.
 - Golden answers can only be compared byte for byte on the machine that produced the baseline.
 - Copies in discovered tables/files are found and tracked but not erased: there is no connector for them.
 - Needle redaction can over-redact: a shared copy that mentions a different "Priya" would lose that word too. Conservative on purpose.

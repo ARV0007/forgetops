@@ -204,3 +204,13 @@
 - First run on the Mac failed at step 4: an old production setting would have kept the app from starting. Fixed, with a test on the real settings files.
 - Tests: 344 → 347, plus 7 checks of the chart. Verify script: scripts/day22-verify.command.
 - Next: Day 23, GitHub Actions (needs the repository on GitHub).
+
+## 2026-12-30 (Day 23)
+- Verified Day 22 on the Mac (12366ac, 15:35).
+- The canary person: an invented customer is spread everywhere, forgotten, and searched for in the raw files of every database.
+- She found 34 traces in Postgres' files. New: the disk sweep. Now 0.
+- Sabotage showed a gap: a database that only pretends to delete would have got a "forgotten" certificate. Now every delete is checked.
+- Privacy map: 32 tables, 227 columns, all declared; a change without a declaration is refused. It found a table missing in the Cartographer's list.
+- GitHub Actions written, not run yet (no repository).
+- Tests: 347 → 349, plus 10 for the canary. Verify script: scripts/day23-verify.command.
+- Next: the first push; Day 24, demo UI.

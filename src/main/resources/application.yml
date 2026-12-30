@@ -69,6 +69,11 @@ forgetops:
     # Compare the vault with our own records: at startup and this often. Finds keys that an old backup brought back.
     audit-every: ${FORGETOPS_KEY_AUDIT_EVERY:5m}
 
+  # Day 23: Postgres leaves deleted rows in its files. If something was erased, clean up after at most this long.
+  # Needs Postgres to run with wal_recycle=off (docker-compose.yml, deploy/chart). 0 = only when an admin asks.
+  storage:
+    sweep-every: ${FORGETOPS_SWEEP_EVERY:15m}
+
   # Day 3: the "realistic company" that ForgetOps protects.
   ai:
     ollama-url: ${OLLAMA_URL:http://localhost:11434}

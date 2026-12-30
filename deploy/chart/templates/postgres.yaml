@@ -14,6 +14,7 @@ spec:
       containers:
         - name: postgres
           image: {{ .Values.postgres.image }}
+          args: [postgres, -c, wal_recycle=off]   # old journal files are thrown away, not kept for reuse (Day 23)
           securityContext: {{- include "strict" . | nindent 12 }}
           ports: [{ containerPort: 5432 }]
           env:

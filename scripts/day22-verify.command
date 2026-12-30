@@ -80,13 +80,7 @@ for i in $OTHERS; do into_cluster "$i" || echo "    (the cluster downloads $i it
 # The "GitHub" of this test: a repository with only deploy/ in it, served from this Mac.
 WORK=$(mktemp -d "$PWD/data/day22.XXXXXX")
 gitw() { git -C "$WORK/shop" -c user.name=day22 -c user.email=day22@localhost "$@"; }
-set_tag() { python3 - "$WORK/shop/deploy/chart/values.yaml" "$1" <<'P'
-import re, sys
-s = open(sys.argv[1]).read()
-new = re.sub(r'(?m)^  tag: .*$', f'  tag: "{sys.argv[2]}"', s, count=1)
-open(sys.argv[1], "w").write(new)
-P
-}
+set_tag() { python3 -B "$WORK/shop/deploy/set_tag.py" "$1"; }
 push() { gitw add -A && gitw commit -qm "$1" && gitw push -q "$WORK/shop.git" main && REV=$(gitw rev-parse HEAD) || bad "Could not commit"; }
 git init -q -b main "$WORK/shop" && git init -q --bare -b main "$WORK/shop.git" && cp -R deploy "$WORK/shop/" && set_tag one && push "version one"
 python3 -B deploy/tests/git_server.py "$WORK/shop.git" 8099 & GIT_PID=$!

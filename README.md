@@ -98,7 +98,8 @@ npx @modelcontextprotocol/inspector   # Transport: Streamable HTTP, URL http://l
 | 20 | Key vault that survives restarts, with its own login and narrow rights; a key audit that catches keys an old backup brought back | done |
 | 21 | The cloud server as code ([infra](infra/README.md)): OpenTofu, hardened k3s, refused if it isn't free | code tested, server not created yet |
 | 22 | Everything in Kubernetes, deployed from Git by Argo CD ([deploy](deploy/README.md)) | works in a test cluster |
-| 23+ | See [docs/PLAN.md](docs/PLAN.md) | planned |
+| 23 | The canary person ([canary](canary/README.md)): on every push an invented customer is forgotten and searched for in all raw data; a privacy check for every new table; GitHub Actions | works on the Mac, not on GitHub yet |
+| 24+ | See [docs/PLAN.md](docs/PLAN.md) | planned |
 
 ## Docs
 

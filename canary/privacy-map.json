@@ -1,0 +1,243 @@
+{
+  "about": "Every table and column of the database. 'personal' = contents about a person; 'linked' = points to a person, says nothing about them; 'harmless' = neither. 'forgotten' says which store's erasure removes it, or why it is kept. canary/check_map.py compares this with the real database; canary/canary.py checks that it is true.",
+  "tables": {
+    "company_chat_message": {
+      "about": "Support chats, word for word",
+      "forgotten": "store:chat.transcripts",
+      "personal": ["content"],
+      "linked": ["customer_ref", "conversation_id", "passport_ids"],
+      "harmless": ["id", "role", "created_at"]
+    },
+    "company_agent_memory": {
+      "about": "What the support agent remembers about a customer",
+      "forgotten": "store:agent.memory",
+      "personal": ["fact"],
+      "linked": ["customer_ref", "passport_ids"],
+      "harmless": ["id", "created_at"]
+    },
+    "company_summary": {
+      "about": "Daily summaries, one line per customer",
+      "forgotten": "store:agent.summaries",
+      "personal": ["content"],
+      "linked": ["line_owners", "passport_ids"],
+      "harmless": ["id", "period", "created_at"]
+    },
+    "company_answer_cache": {
+      "about": "Answers of the AI model, kept to save time",
+      "forgotten": "store:cache.answers",
+      "personal": ["question", "answer"],
+      "linked": ["passport_ids"],
+      "harmless": ["question_key", "created_at"],
+      "remarks": {"question_key": "a hash of the question"}
+    },
+    "company_invoice": {
+      "about": "Invoices",
+      "forgotten": "store:billing.invoices",
+      "personal": ["billing_name"],
+      "linked": ["customer_ref", "order_ref", "passport_ids"],
+      "harmless": ["id", "amount_paise", "issued_on", "created_at"]
+    },
+    "company_marketing_contact": {
+      "about": "Who gets advertising",
+      "forgotten": "store:marketing.audience",
+      "personal": ["contact"],
+      "linked": ["customer_ref", "passport_ids"],
+      "harmless": ["id", "channel", "segment", "created_at"]
+    },
+    "company_marketing_suppression": {
+      "about": "Who must never get advertising again",
+      "forgotten": "kept: only a keyed hash; without it a forgotten person could be written to again",
+      "personal": [],
+      "linked": ["fingerprint"],
+      "harmless": ["channel", "created_at"]
+    },
+    "company_return_request": {
+      "about": "Return requests with pick-up addresses",
+      "forgotten": "store:returns.requests",
+      "personal": ["reason", "pickup_address"],
+      "linked": ["customer_ref", "order_ref"],
+      "harmless": ["id", "created_at"]
+    },
+    "company_training_example": {
+      "about": "Messages the intent model learned from",
+      "forgotten": "store:ml.training_set",
+      "personal": ["text"],
+      "linked": ["customer_ref", "source_message", "passport_ids"],
+      "harmless": ["id", "label", "shard", "slice", "created_at"]
+    },
+    "company_training_optout": {
+      "about": "Who must never be learned from again",
+      "forgotten": "kept: only a keyed hash; without it the next training could take a forgotten person's messages",
+      "personal": [],
+      "linked": ["fingerprint"],
+      "harmless": ["created_at"]
+    },
+    "company_model_checkpoint": {
+      "about": "The trained model",
+      "forgotten": "store:ml.intent_model",
+      "personal": ["weights"],
+      "linked": [],
+      "harmless": ["shard", "slice", "weights_sha256", "data_sha256", "examples", "trained_at"]
+    },
+    "company_outbox": {
+      "about": "Announcements that a copy was made",
+      "forgotten": "kept: numbers only; the inbox needs them to notice a late copy",
+      "personal": [],
+      "linked": ["message_key", "payload"],
+      "harmless": ["id", "event_id", "created_at", "sent_at"],
+      "remarks": {"payload": "ids and store names, never contents (Day 17)"}
+    },
+    "data_subject": {
+      "about": "One line per person: a number and a state",
+      "forgotten": "kept: proof that the person was forgotten; no name, no contact",
+      "personal": [],
+      "linked": ["external_ref", "key_name"],
+      "harmless": ["id", "status", "created_at", "shredded_at"],
+      "remarks": {"key_name": "the name of the key in the vault, not the key"}
+    },
+    "personal_record": {
+      "about": "Personal data, encrypted with the person's own key",
+      "forgotten": "store:postgres.personal_record",
+      "personal": ["wrapped_dek", "ciphertext"],
+      "linked": ["subject_id"],
+      "harmless": ["id", "field", "purpose", "created_at"]
+    },
+    "tracer_evidence": {
+      "about": "Phrases that gave a copy away, encrypted with the person's own key",
+      "forgotten": "store:forgetops.evidence",
+      "personal": ["wrapped_dek", "ciphertext"],
+      "linked": ["subject_id"],
+      "harmless": ["id", "found_in", "created_at"]
+    },
+    "data_passport": {
+      "about": "Which copy of whose data lies where",
+      "forgotten": "kept: the proof of what was erased; places, never contents",
+      "personal": [],
+      "linked": ["subject_id", "locator"],
+      "harmless": ["id", "store", "purpose", "derived_from", "kind", "status", "created_at", "status_changed_at"]
+    },
+    "data_store": {
+      "about": "The places we know",
+      "forgotten": "nobody in it",
+      "personal": [],
+      "linked": [],
+      "harmless": ["name", "kind", "erasure_method", "description"],
+      "remarks": {"name": "names of stores"}
+    },
+    "discovered_location": {
+      "about": "Tables and files the Cartographer found",
+      "forgotten": "nobody in it",
+      "personal": [],
+      "linked": [],
+      "harmless": ["name", "kind", "personal", "personal_columns", "decided_by", "reason", "model", "discovered_at"],
+      "remarks": {"name": "names of tables and files", "reason": "why the model judged it so; it saw masked samples"}
+    },
+    "legal_hold": {
+      "about": "Data a court wants to see",
+      "forgotten": "kept: the reason why something was not erased",
+      "personal": [],
+      "linked": ["subject_id", "case_ref"],
+      "harmless": ["id", "stores", "reason", "placed_by", "placed_at", "released_by", "released_at"],
+      "remarks": {"reason": "typed by the legal team; rule: no names"}
+    },
+    "erasure_certificate": {
+      "about": "The signed receipts",
+      "forgotten": "kept: the proof for the person and the regulator; contains numbers, hashes and scores",
+      "personal": [],
+      "linked": ["subject_id", "body"],
+      "harmless": ["id", "workflow_id", "run_id", "score", "grade", "body_sha256", "signature", "issued_at", "key_id"],
+      "remarks": {"body_sha256": "a hash"}
+    },
+    "notary_log": {
+      "about": "The public list of receipts",
+      "forgotten": "kept: nothing may ever disappear from it; hashes only",
+      "personal": [],
+      "linked": ["certificate_id"],
+      "harmless": ["leaf_index", "leaf_input", "leaf_hash"]
+    },
+    "notary_head": {
+      "about": "Signed states of that list",
+      "forgotten": "nobody in it",
+      "personal": [],
+      "linked": [],
+      "harmless": ["tree_size", "root_hash", "signed_at", "note", "signature", "key_id"],
+      "remarks": {"note": "the signed text: size and hash"}
+    },
+    "notary_key": {
+      "about": "Public keys of the notary",
+      "forgotten": "nobody in it",
+      "personal": [],
+      "linked": [],
+      "harmless": ["key_id", "algorithm", "public_key", "first_used_at"]
+    },
+    "attack_report": {
+      "about": "Results of the attacks",
+      "forgotten": "kept: part of the proof; numbers only",
+      "personal": [],
+      "linked": ["subject_id", "workflow_id"],
+      "harmless": ["id", "round", "kind", "verdict", "probes", "leaks", "exposures", "untraced", "expected", "weak", "needles", "model", "started_at", "finished_at", "messages_untested"],
+      "remarks": {"messages_untested": "a number"}
+    },
+    "attack_finding": {
+      "about": "Every single attack",
+      "forgotten": "kept: part of the proof; questions are masked, answers only as a hash",
+      "personal": [],
+      "linked": ["report_id"],
+      "harmless": ["probe_no", "strategy", "surface", "turn", "as_her", "verdict", "stores", "needle_kinds", "probe_masked", "answer_sha256"],
+      "remarks": {"answer_sha256": "a hash"}
+    },
+    "attack_membership": {
+      "about": "Was her message in the training data?",
+      "forgotten": "kept: part of the proof; scores only",
+      "personal": [],
+      "linked": ["report_id"],
+      "harmless": ["message_no", "store", "score", "best_twin", "mean_twin", "twins", "p_value", "verdict"],
+      "remarks": {"message_no": "a counter"}
+    },
+    "golden_result": {
+      "about": "Did erasing damage the model for others?",
+      "forgotten": "nobody in it",
+      "personal": [],
+      "linked": [],
+      "harmless": ["suite", "label", "question_id", "evidence_sha256", "answer_sha256", "repeatable", "missing", "created_at"],
+      "remarks": {"question_id": "number of a fixed test question", "answer_sha256": "a hash"}
+    },
+    "key_incident": {
+      "about": "Keys that were there or gone when they shouldn't be",
+      "forgotten": "kept: evidence of the incident; a number and a date",
+      "personal": [],
+      "linked": ["subject_id"],
+      "harmless": ["id", "kind", "found_at", "resolved_at", "note"],
+      "remarks": {"note": "written by the program"}
+    },
+    "lineage_inbox": {
+      "about": "Announcements already applied",
+      "forgotten": "kept: so that none counts twice; numbers only",
+      "personal": [],
+      "linked": ["subject_id"],
+      "harmless": ["event_id", "type", "late", "kafka_partition", "kafka_offset", "applied_at"]
+    },
+    "lineage_dead_letter": {
+      "about": "Announcements nobody understood",
+      "forgotten": "kept: until a person has looked; the message itself is not stored",
+      "personal": [],
+      "linked": ["subject_id"],
+      "harmless": ["id", "topic", "kafka_partition", "kafka_offset", "reason", "received_at", "resolved_by", "resolved_at"],
+      "remarks": {"reason": "written by the program"}
+    },
+    "disk_sweep": {
+      "about": "When the files of Postgres were cleaned",
+      "forgotten": "nobody in it",
+      "personal": [],
+      "linked": [],
+      "harmless": ["id", "covers_until", "started_at", "finished_at"]
+    },
+    "flyway_schema_history": {
+      "about": "Which database changes were made",
+      "forgotten": "nobody in it",
+      "personal": [],
+      "linked": [],
+      "harmless": ["installed_rank", "version", "description", "type", "script", "checksum", "installed_by", "installed_on", "execution_time", "success"]
+    }
+  }
+}

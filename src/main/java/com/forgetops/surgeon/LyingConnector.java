@@ -12,6 +12,9 @@ import java.util.Map;
  * are (later deletes are real: a one-off silent failure, like a swallowed error or a replica that lagged).
  * The eraser above it believes it, marks her passports ERASED, and the recount is happy. That's the
  * failure the Adversary must catch from the outside, by asking the company's AI; the repair then works.
+ * Day 23: the eraser now looks after each delete, so this store lies about that too (it shows the copies as gone
+ * until the next delete). A store that lies this well can only be caught from outside: the Adversary finds it if the
+ * company's AI uses the store, the canary person in the raw data finds it always.
  * Armed with FORGETOPS_CHAOS_LYING_ERASER=<store>; the production guard refuses to start with it.
  */
 public class LyingConnector implements CopyConnector {
@@ -20,6 +23,7 @@ public class LyingConnector implements CopyConnector {
 
     private final CopyConnector real;
     private final java.util.concurrent.atomic.AtomicBoolean lied = new java.util.concurrent.atomic.AtomicBoolean();
+    private volatile java.util.Set<String> pretended = java.util.Set.of();
 
     public LyingConnector(CopyConnector real) {
         this.real = real;
@@ -32,15 +36,19 @@ public class LyingConnector implements CopyConnector {
 
     @Override
     public Map<String, String> read(Collection<String> locators) {
-        return real.read(locators);
+        Map<String, String> shown = new java.util.LinkedHashMap<>(real.read(locators));
+        shown.keySet().removeAll(pretended);
+        return shown;
     }
 
     @Override
     public int delete(Collection<String> locators) {
         if (lied.compareAndSet(false, true)) {
             log.error("CHAOS: pretending to delete {} copy(ies) in {}; nothing was deleted", locators.size(), store());
+            pretended = java.util.Set.copyOf(locators);
             return locators.size();
         }
+        pretended = java.util.Set.of();
         return real.delete(locators);
     }
 

@@ -17,6 +17,8 @@ name: forgetops
 services:
   postgres:
     image: postgres:17-alpine
+    # Day 23: throw old journal files away instead of keeping them, contents included, for reuse
+    command: ["postgres", "-c", "wal_recycle=off"]
     environment:
       POSTGRES_DB: forgetops
       POSTGRES_USER: forgetops

@@ -104,7 +104,7 @@ public class SurgeonEraser implements StoreEraser {
         }
         if (surgery == Surgery.DELETE_ALL) {
             long shared = countShared(subjectId, mine);   // count before the passports change
-            int deleted = connector.delete(all);
+            int deleted = deleteAndLook(all);
             lineage.markErasedCopies(store, all);
             return new EraseOutcome(mine.size(), false,
                     "Deleted %d copy(ies), %d of them shared with others (they rebuild on demand)".formatted(
@@ -137,12 +137,26 @@ public class SurgeonEraser implements StoreEraser {
         int deleted = 0;
         if (!exclusive.isEmpty()) {
             List<String> exclusiveLocators = exclusive.stream().map(Passport::locator).distinct().toList();
-            deleted = connector.delete(exclusiveLocators);
+            deleted = deleteAndLook(exclusiveLocators);
             lineage.markErasedCopies(store, exclusiveLocators);
         }
         return new EraseOutcome(mine.size(), false,
                 "Deleted %d copy(ies) only she was in; cut her out of %d shared copy(ies) (%d changed)".formatted(
                         deleted, shared.size(), redacted));
+    }
+
+    /**
+     * Day 23: a delete that reports success is not yet a deleted copy (the canary person found that out). Look, and
+     * only then may the caller mark anything as erased. Temporal retries this step; if it keeps happening: BLOCKED.
+     */
+    private int deleteAndLook(List<String> locators) {
+        int deleted = connector.delete(locators);
+        int left = connector.read(locators).size();
+        if (left > 0) {
+            throw new IllegalStateException(left + " of " + locators.size() + " copies are still in "
+                    + connector.store() + " although it says they were deleted");
+        }
+        return deleted;
     }
 
     /** Someone else (still LIVE) is in this copy too. */

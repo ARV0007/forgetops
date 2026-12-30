@@ -4080,3 +4080,117 @@ Every web page needs a login, and every login can be attacked. We need the part 
 In a real Kubernetes on the Mac: deployment, undoing changes, refusing rights, surviving a crash of all programs, and a
 complete erasure with the real AI. Not proven: the AI model inside the cluster, and Oracle's server.
 </details>
+
+## Chapter 23: The canary (Day 23)
+
+### 23.1 The bird in the mine
+
+Miners used to take a canary underground. If there was gas, the bird felt it first. We send an invented customer
+through the shop on every push. If anybody ever builds something that remembers her, she notices before a real customer
+is affected.
+
+Her story: she chats, sends something back, gets advertising, lands in the AI's memory, in the vector database and in
+the training data. Then she says "forget me". And then we look for her. **Not by asking ForgetOps**, but in the raw
+files of the databases. If ForgetOps has a blind spot, its own checks have the same one.
+
+### 23.2 A search that finds nothing proves nothing
+
+Imagine a guard who reports: "I found no burglar." Did he look? Two questions make the search honest:
+
+1. **Before:** do we find her everywhere she should be? If not, the search is broken.
+2. **After:** do we still find her **neighbour**, who wanted to stay? If not, we didn't forget her, we burned down the
+   house.
+
+And she comes in disguise: her phone number without the space, as Base64, as hex. Data doesn't always lie around in
+plain text.
+
+### 23.3 What she found
+
+**First: in Postgres' files, 34 times.** If you delete a row, Postgres only marks it as deleted, like a crossed-out
+line in a notebook. You can still read it.
+
+- Tidying up (`VACUUM`) says "this space may be reused", but the old letters stay until somebody writes over them.
+- For planning its queries, Postgres writes down **samples** from every column. Her message was one of them.
+- Its **journal** keeps old pages for reuse, with everything on them.
+
+The disk sweep now writes the notebook new, takes new samples and throws the old journal pages away.
+
+**Second: we believed too easily.** To test the canary, I let the returns database lie: "deleted!", and nothing was
+deleted. ForgetOps signed "completed". The Adversary can't notice, because it only talks to the AI, and the AI doesn't
+use the returns. Now we look after every delete.
+
+### 23.4 The privacy map
+
+One file says about each of the 227 columns: about a person, pointing to a person, or harmless. If somebody adds a
+column and doesn't declare it, the push turns red.
+
+"And if he writes *harmless* although it isn't?" Then the canary's name turns up in a "harmless" column, and the push
+turns red as well. The map isn't trusted, it's tested.
+
+### 23.5 GitHub Actions
+
+GitHub lends you a fresh computer for a few minutes on every push. It runs what is written in `ci.yml`: tests, privacy
+check, canary. All green? Then it builds the image and writes the new version into Git, where Argo CD finds it (Day 22).
+
+Two rules of ours:
+
+- **Short steps.** The work is done by scripts that you can run on your Mac, too. Otherwise you'd debug by pushing.
+- **Few rights.** The jobs may read. Only the last one may write, and only on main, after everything has passed.
+
+### Counter-questions
+
+<details><summary>1. Why not simply ask ForgetOps whether she's gone?</summary>
+
+It would answer with the same knowledge that it used for deleting. A copy it doesn't know about is missing in both.
+</details>
+
+<details><summary>2. Why random details for each run?</summary>
+
+So a hit can only be her, and not a leftover from yesterday or an example from a test file.
+</details>
+
+<details><summary>3. What is the neighbour for?</summary>
+
+He shows that the search works and that we didn't delete too much. Deleting everything would be easy, and useless.
+</details>
+
+<details><summary>4. DELETE and still readable? Is Postgres broken?</summary>
+
+No. Others may still be reading the old version of the row, so it can't disappear at once. That's called MVCC. The
+price is that somebody has to tidy up.
+</details>
+
+<details><summary>5. Why don't you run VACUUM FULL right after each erasure?</summary>
+
+It locks the table while it writes it new. One sweep every 15 minutes covers many erasures at once.
+</details>
+
+<details><summary>6. What if a long backup is running during the sweep?</summary>
+
+Then Postgres must keep old rows for it. The sweep notices the open transaction and promises only what was erased
+before it began.
+</details>
+
+<details><summary>7. Is the data really gone from the disk after that?</summary>
+
+From Postgres' files, yes. The disk itself may still hold old blocks of deleted files. Only encrypting the disk helps
+there, and I say so.
+</details>
+
+<details><summary>8. What does the canary not prove?</summary>
+
+She doesn't visit everything: invoices must be kept, and in this fast version an answering machine plays the AI. The
+program prints what she didn't visit.
+</details>
+
+<details><summary>9. Why pin actions by a long fingerprint?</summary>
+
+"v7" is a label that its owner, or a thief with his password, can stick on other code. A fingerprint belongs to exactly
+one version of the code.
+</details>
+
+<details><summary>10. Your best bug story?</summary>
+
+"I tested my test. I let a database lie about deleting, and my own system signed the certificate. Then I changed it so
+that it looks instead of believing."
+</details>

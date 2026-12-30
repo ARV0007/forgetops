@@ -1,0 +1,95 @@
+# Every push and every pull request has to prove itself. Only a push to main that passes everything becomes a new image,
+# and its version is written into deploy/chart/values.yaml. Argo CD in the cluster does the rest (GitHub has no key to it).
+#
+# The steps are short on purpose: the work is done by scripts that run on your own computer, too.
+# Actions are pinned by their full fingerprint: a tag like "v7" can be moved to other code, a fingerprint can't.
+name: ci
+on:
+  push: { branches: [main] }
+  pull_request:
+
+permissions: { contents: read }          # nobody may write anything, unless a job says so
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  proof:
+    name: Tests, privacy check and the canary person
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Java 21 (already on the machine)
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          python3 -B canary/test_canary.py
+      - name: Unit tests, then the jar
+        run: ./mvnw -B -ntp package
+      - name: An empty company
+        run: canary/run.sh up
+      - name: "Privacy check: is every table and column declared?"
+        run: canary/run.sh map
+      - name: The canary person is spread everywhere, forgotten, and searched for
+        run: canary/run.sh walk
+      - name: Summary
+        if: always()
+        run: |
+          { echo '### The canary person'; echo '```json'; cat logs/canary/report.json 2>/dev/null || echo 'no report'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          tail -50 logs/canary/app.log || true
+      - name: Keep the tested jar for the image
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: jar, path: target/forgetops-0.0.1-SNAPSHOT.jar, retention-days: 1, if-no-files-found: error }
+
+  infrastructure:
+    name: Server, chart and cost guard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: The server's plan, the cost guard and the first start
+        run: |
+          docker build -q -t forgetops-tools infra
+          docker run --rm --network none forgetops-tools sh -c 'tofu validate && tofu test && python3 -B tests/test_free_check.py && bash tests/setup_test.sh && bash tests/bootstrap_test.sh'
+      - name: The chart
+        run: |
+          docker run --rm --network none -v "$PWD/deploy:/deploy:ro" alpine/helm:4.3.3 template forgetops /deploy/chart > rendered.yaml
+          docker run --rm --network none -v "$PWD:/repo:ro" -w /repo forgetops-tools python3 -B deploy/tests/test_chart.py rendered.yaml
+
+  image:
+    name: Image, and its version into Git
+    needs: [proof, infrastructure]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions: { contents: write, packages: write }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: jar, path: target }
+      - name: Build for Arm (the server) and Intel, and upload
+        env:
+          TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          IMAGE="ghcr.io/$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')/forgetops:${GITHUB_SHA::12}"
+          printf %s "$TOKEN" | docker login ghcr.io -u "$OWNER" --password-stdin
+          docker buildx create --use >/dev/null
+          docker buildx build --platform linux/arm64,linux/amd64 --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" -t "$IMAGE" --push .
+      - name: Write the version into Git (Argo CD reads it there)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3; do
+            git pull -q --rebase origin main
+            python3 deploy/set_tag.py "${GITHUB_SHA::12}"
+            git diff --quiet && exit 0
+            git commit -qam "Deploy ${GITHUB_SHA::12}"
+            git push -q origin HEAD:main && exit 0
+            git reset -q --hard origin/main
+          done
+          exit 1
