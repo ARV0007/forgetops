@@ -144,7 +144,7 @@ services:
 
   # Vector database for the AI layer (used from Day 3).
   qdrant:
-    image: qdrant/qdrant:v1.20.4
+    image: qdrant/qdrant:v1.21.0
     ports:
       - "127.0.0.1:6343:6333"
       - "127.0.0.1:6344:6334"
