@@ -550,3 +550,10 @@ With the real AI, looking for paraphrases alone takes 133 s (median); all the de
 - ForgetBench, a public data set, would not have shown a visitor more. Left out on purpose.
 - A strict Content-Security-Policy also stops test tools that use eval.
 - **A default can lie.** `{"LEAKED": "said", ...}.get(verdict, "unclear")`: the whole report says LEAKED, a single finding says LEAK. So every sentence the AI gave away became "unclear", and the page drew "unclear" like "nothing". All checks were green. Now an unknown verdict is an error, and a test reads the names from the Java code.
+
+## Day 25 (1 Jan 2027): ready for others
+
+- **Deleted isn't gone in Git, either.** A key that was committed once stays in the history for ever. So the last check reads every version of every file. If it ever finds a key: change the key first, then clean up.
+- A robot's pull request can be green alone and still wrong for us: Dependabot changes docker-compose.yml but not the chart. The test "same versions as on the laptop" caught three of them.
+- A new major version of Postgres can't read the old one's files. That's a move, not an update.
+- A README for strangers starts with what the thing does and what was measured. The day-by-day list comes last.

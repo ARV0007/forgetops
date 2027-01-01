@@ -26,7 +26,7 @@ class DemoTest(unittest.TestCase):
             self.page = f.read()
 
     def test_the_page_loads_nothing_from_anywhere(self):
-        text = self.page.replace("http://www.w3.org/2000/svg", "")
+        text = re.sub(r'<a href="https://[^"]*">', "", self.page.replace("http://www.w3.org/2000/svg", ""))  # a link loads nothing
         self.assertIsNone(re.search(r"https?://|<link(?! rel=\"icon\" href=\"data:,\")|@import|<img|<iframe", text))
         self.assertIn("default-src 'none'", text)
 

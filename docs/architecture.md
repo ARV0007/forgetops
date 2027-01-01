@@ -1,6 +1,6 @@
 # ForgetOps architecture
 
-_Last updated: Day 9 (23 Dec 2026). Codename: Vismriti._
+_Last updated: Day 25 (1 Jan 2027). Codename: Vismriti._
 
 ## Big picture (target)
 

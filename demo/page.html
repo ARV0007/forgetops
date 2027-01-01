@@ -71,6 +71,8 @@ button:disabled { background: var(--soft); cursor: progress; }
 .over .dot.said { border-color: var(--soft); background: var(--soft); }
 .over .swatch { background: none; box-shadow: inset 0 0 0 1.5px #a9b9b1; }
 details { margin: 0 0 1rem; max-width: 46rem; }
+a { color: inherit; text-underline-offset: .15em; }
+a:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 summary { cursor: pointer; }
 details ol { padding-left: 1.4rem; margin: .6rem 0; }
 details li { margin: .35rem 0; }
@@ -139,6 +141,7 @@ svg.seal .a { stroke: var(--teal); } svg.seal .b { stroke: #6a74b0; } svg.seal .
     <p>ForgetOps erases a person from a company's databases and from its AI: chats, search index, logs, memory, training
       data, the trained model and backups. Then it attacks its own work and signs a receipt that anyone can check.</p>
     <p class="quiet" id="honest"></p>
+    <p><a href="https://github.com/ARV0007/forgetops">Read the code</a>, or see <a href="https://arv0007.github.io/">other projects by Aman Raj Verma</a>.</p>
   </section>
 </main>
 <script type="application/json" id="recording">null</script>

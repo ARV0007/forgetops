@@ -4314,3 +4314,82 @@ The receipt checker: take the saved receipt, change one letter, and watch the se
 "I built the demo to show my system, and it tested my system. Two bugs appeared only because I ran the same story
 again and again."
 </details>
+
+## Chapter 25: Opening the door (Day 25)
+
+### 25.1 What changes when others can look
+
+Until today only you could see this code. From now on, everybody can, including people who search GitHub for keys all
+day long, with programs. So before the door opens: one last look.
+
+### 25.2 Git remembers everything
+
+You write a password into a file, notice it, and delete it. Is it gone? No. Git keeps every version of every file.
+Anyone can read yesterday's.
+
+You know this problem. It's Priya's, all over again: you deleted the row, but a copy lives on. So our last check doesn't
+look at the files. It looks at the whole history.
+
+If you ever find a key there: **first make the key worthless** (create a new one, switch the old one off). Cleaning up
+comes second. We did the same with Priya: destroying her key makes every forgotten copy unreadable.
+
+### 25.3 What we don't claim
+
+The README has a list "What it doesn't do". It looks like a weakness. In an interview it's the strongest part: whoever
+knows the limits of his own system has understood it.
+
+### Counter-questions
+
+<details><summary>1. You deleted a password from a file. Why isn't that enough?</summary>
+
+Git keeps the old version. Change the password, then clean the history.
+</details>
+
+<details><summary>2. Explain the project in one sentence.</summary>
+
+"It makes a company's AI forget a person in every place her data went, attacks the AI to check it, and signs a receipt."
+</details>
+
+<details><summary>3. What is the hardest part?</summary>
+
+Finding the copies. An AI rewrites what it reads, so her data turns up in places and words nobody planned.
+</details>
+
+<details><summary>4. Why not just delete her from the database?</summary>
+
+In the demo, her data was in 12 places. The database was one of them.
+</details>
+
+<details><summary>5. How do you know that nothing is left?</summary>
+
+"I can't prove that nothing exists anywhere. I count the copies, attack the AI, test the index and the model, and search
+the raw files. Each of these has found a mistake that the others missed."
+</details>
+
+<details><summary>6. What happens if the server dies in the middle?</summary>
+
+Temporal remembers each finished step. The erasure goes on from there. Every step may run twice without harm.
+</details>
+
+<details><summary>7. Why may the AI not delete anything?</summary>
+
+It can be wrong, and it can be talked into things. It suggests, checked code decides, a person approves.
+</details>
+
+<details><summary>8. What would you need for a real company?</summary>
+
+Connectors for its systems, its own retention rules checked by a lawyer, a server that's watched day and night, and
+three copies of the key vault.
+</details>
+
+<details><summary>9. Which bug taught you the most?</summary>
+
+Choose one and tell it as a story: the false "forgotten" after a crash (Day 19), the traces in Postgres' files (Day 23),
+or the demo that called a leak "unclear" (Day 24).
+</details>
+
+<details><summary>10. Did you write all of this yourself?</summary>
+
+Tell the truth: the code was written with an AI assistant. Then show that you understand it: pick any part and explain
+why it is the way it is. Chapters 1 to 24 are your preparation for that.
+</details>

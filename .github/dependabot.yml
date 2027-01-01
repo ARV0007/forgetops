@@ -12,11 +12,19 @@ updates:
         patterns: ["org.springframework*"]
       temporal:
         patterns: ["io.temporal*"]
+    ignore:
+      - dependency-name: "org.apache.kafka:kafka-clients"   # 4.x changes the API: a step to take by hand
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: docker-compose   # docker-compose.yml: the pinned Postgres, OpenBao, Qdrant, Temporal images
+    # A new version here also has to go into deploy/chart/values.yaml. Until then the chart's test keeps the pull request red.
     directory: "/"
     schedule:
       interval: weekly
+    ignore:
+      - dependency-name: "postgres"          # a new major version can't read the old one's files: needs a migration
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "jaegertracing/jaeger"   # GitHub's robot can't reach Jaeger's registry
 
   - package-ecosystem: github-actions   # the CI workflows (Day 23)
     directory: "/"

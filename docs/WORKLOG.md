@@ -227,3 +227,13 @@
 - First check on the Mac passed (fa5080d, 31 Dec 00:21), but the recording was wrong: the demo looked for the verdict `LEAKED`, a finding says `LEAK`. Seven tries before the erasure and one after it were shown as harmless. The erasure and its receipt were right; only the page was.
 - Fixed: unknown verdicts stop the demo, its count is compared with the app's report, unclear tries are visible, old recordings are refused.
 - GitHub Actions ran for the first time (30 Dec 19:39 UTC, 49eeaff): all three jobs green in under four minutes, image built, version written back to Git.
+- Verified on the Mac (37a71d6, pushed as a1f9080), second recording: before the erasure the AI said her data out loud in 7 of 19 tries and had it at hand in 9 more; afterwards in none, one try unclear. Score 100.
+- Green on GitHub, too: tests, canary, chart, image.
+
+## 2027-01-01 (Day 25)
+- README rewritten for somebody who sees the project for the first time: picture, numbers, limits.
+- `scripts/check_public.py` looks through every version of every file for keys, secret files, private paths and addresses, and checks the links in the documents.
+- Qdrant 1.21.0 and Temporal 1.11.0, in docker-compose.yml and in the chart. Dependabot no longer suggests steps that need work by hand (Postgres 19, Kafka client 4).
+- MIT licence.
+- Left for later: the real server at Oracle, a Kubernetes operator, ForgetBench.
+- Verify script: scripts/day25-verify.command.

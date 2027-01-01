@@ -20,7 +20,7 @@ ai:
 
 # Versions like in docker-compose.yml (a test compares them)
 postgres: { image: "postgres:17-alpine", memory: 512Mi, disk: 10Gi }
-qdrant: { image: "qdrant/qdrant:v1.20.4", memory: 512Mi, disk: 5Gi }
-temporal: { image: "temporalio/temporal:1.10.0", memory: 512Mi, disk: 5Gi }
+qdrant: { image: "qdrant/qdrant:v1.21.0", memory: 512Mi, disk: 5Gi }
+temporal: { image: "temporalio/temporal:1.11.0", memory: 512Mi, disk: 5Gi }
 openbao: { image: "openbao/openbao:2.7.4", memory: 256Mi, disk: 2Gi }
 ollama: { image: "ollama/ollama:0.40.26", disk: 15Gi }

@@ -1,43 +1,64 @@
-# ForgetOps: provable erasure for AI systems
+# ForgetOps: make an AI forget a person, and prove it
 
-_Codename: Vismriti (विस्मृति, "forgetting")._ Your AI forgot. Here's the receipt.
+[![ci](https://github.com/ARV0007/forgetops/actions/workflows/ci.yml/badge.svg)](https://github.com/ARV0007/forgetops/actions/workflows/ci.yml)
 
-When a customer says "delete my data", most companies delete one database row.
-Their AI still remembers: in vector databases, agent memory, summaries, caches,
-logs and backups. ForgetOps makes an AI system **provably forget one person**
-everywhere, without hurting anyone else's data, and issues a receipt that
-nobody can fake.
+When a customer says "delete my data", most companies delete a row in a database. Their AI still knows her: from the
+search index, its memory, saved answers, logs, backups and the model it was trained on.
 
-India's DPDP Act becomes fully enforceable in May 2027. This is the problem it creates.
+ForgetOps finds every copy, erases it without hurting anybody else's data, attacks its own work, and signs a receipt
+that anyone can check.
 
-## How it works (target design)
+**[Watch the demo](https://arv0007.github.io/demos/forgetops/)** (two minutes, nothing to install)
 
-1. **Data passports**: every copy of personal data is tagged at entry, even after an LLM summarises it.
-2. **Cartographer agent**: maps every store and copy.
-3. **Tracer agent**: finds the person, even in paraphrased copies.
-4. **Counsel agent**: decides erase vs. must-retain; a human approves the plan.
-5. **Surgeon**: deterministic code removes the person, re-embeds shared chunks, and destroys their key (crypto-shredding).
-6. **Adversary agent**: attacks the system to find anything left over, producing a Forget Score.
-7. **Notary**: a Merkle transparency log and a signed erasure certificate the person can verify.
+![One message of a customer spreads into 12 places. After the erasure all of them are empty.](docs/demo.png)
 
-Rule: **agents propose, code executes.** No LLM ever deletes anything directly.
+## What it measures
 
-## Run it (Mac)
+| | Before | After the erasure |
+|---|---|---|
+| Attacks in which the AI said her data out loud | 7 of 19 | 0 of 19 |
+| Attacks in which it had her data at hand | 9 more | 0 |
+| Copies of her data | 31 in 12 places | 0 |
 
-Double-click the latest `scripts/dayNN-verify.command` in Finder. It starts Postgres, OpenBao, Qdrant and Temporal
-in Docker, runs the tests, starts the app on http://localhost:8085 and proves crypto-shredding end to end.
+One recorded run with a local model (qwen2.5:7b) and an invented customer, 1 January 2027. One of the 19 later attacks
+was "unclear": a word of her name or a phrase, none of her details.
 
-| Service  | Port      |
-|----------|-----------|
-| App      | 8085      |
-| Postgres | 5435      |
-| OpenBao  | 8210      |
-| Qdrant   | 6343/6344 |
-| Temporal | 7235 (web UI: http://localhost:8235) |
-| Redpanda (Kafka) | 19292 |
-| Jaeger | 4328 (web UI: http://localhost:8236) |
+- **1,000 people at once** (with a stand-in for the AI): all 1,000 erased, half of them within 6 minutes, 95% within 7, nothing left in the raw data.
+- **On every push**, an invented customer goes through the whole shop, is forgotten, and is then searched for in the
+  raw files of Postgres, Qdrant, Kafka, Temporal and the key vault.
+- 351 tests.
 
-Everything listens on 127.0.0.1 only (this Mac), never on your Wi-Fi.
+## How it works
+
+```mermaid
+flowchart LR
+    R[She asks to<br/>be forgotten] --> P[Plan<br/>every copy, every place]
+    P --> H{A second person<br/>approves}
+    H --> E[Erase<br/>each place its own way]
+    E --> A[Attack<br/>the company's AI]
+    A -->|found something| P
+    A -->|found nothing| K[Destroy<br/>her key]
+    K --> N[Signed receipt<br/>in a public log]
+```
+
+- **Every copy has a passport.** It says whose data it is and what it was made from, even after an AI rewrote it.
+- **Agents propose, code executes.** No language model ever deletes anything. Models find rephrased mentions and explain the law; checked code decides and erases.
+- **Erasing isn't one thing.** The search index is rebuilt without her, shared texts are cut, the trained model goes back to a point before her and learns again, and what sits in backups becomes unreadable when her key is destroyed.
+- **A crash in the middle is normal.** The erasure is a Temporal workflow: it goes on at the step where it stopped.
+- **The law is code, too.** Invoices that must be kept are kept, a legal hold makes the erasure wait, and the certificate counts what was kept on purpose.
+
+More: [docs/architecture.md](docs/architecture.md).
+
+## Run it
+
+You need a Mac, Docker and [Ollama](https://ollama.com) with `qwen2.5:7b-instruct` and `nomic-embed-text`.
+
+```bash
+scripts/demo.command          # the demo, live, with the real model (some minutes of waiting)
+scripts/demo.command --fast   # about a minute, with a stand-in for the model
+```
+
+Everything listens on 127.0.0.1 only.
 
 ### Calling the API yourself
 
@@ -71,7 +92,15 @@ npx @modelcontextprotocol/inspector   # Transport: Streamable HTTP, URL http://l
                                       # header Authorization: Bearer $AGENT_KEY
 ```
 
-## Status
+## What it doesn't do
+
+- **The shop is invented**, and so are its customers. The databases, the erasure and the attacks are real.
+- **It isn't in production.** It runs on a Mac, in GitHub Actions and in a test cluster. The cloud server is written as code, but not created yet.
+- **It can't change another company's model.** If you send data to one, ForgetOps erases what you stored, not what they did.
+- **Attacks prove leaks, not their absence.** That's why the score also counts copies, tests the index and the model, and searches the raw files.
+- **It isn't legal advice.** The retention rules are an example of India's DPDP Act as code.
+
+## How it was built, day by day
 
 | Day | What | State |
 |-----|------|-------|
@@ -98,19 +127,21 @@ npx @modelcontextprotocol/inspector   # Transport: Streamable HTTP, URL http://l
 | 20 | Key vault that survives restarts, with its own login and narrow rights; a key audit that catches keys an old backup brought back | done |
 | 21 | The cloud server as code ([infra](infra/README.md)): OpenTofu, hardened k3s, refused if it isn't free | code tested, server not created yet |
 | 22 | Everything in Kubernetes, deployed from Git by Argo CD ([deploy](deploy/README.md)) | works in a test cluster |
-| 23 | The canary person ([canary](canary/README.md)): on every push an invented customer is forgotten and searched for in all raw data; a privacy check for every new table; GitHub Actions | works on the Mac, not on GitHub yet |
+| 23 | The canary person ([canary](canary/README.md)): on every push an invented customer is forgotten and searched for in all raw data; a privacy check for every new table; GitHub Actions | runs on every push |
 | 24 | The demo: one page that shows the whole story, live or as a recording ([how to show it](docs/DEMO.md)) | recorded with the real AI model |
-| 25 | See [docs/PLAN.md](docs/PLAN.md) | planned |
+| 25 | Ready for others: this README, a last look for secrets in the whole history, licence, newer Qdrant and Temporal | done |
 
-## Docs
+## Read on
 
-- [docs/PLAN.md](docs/PLAN.md): the 25-day plan
+- [docs/UNDERSTANDING.md](docs/UNDERSTANDING.md): the whole project from scratch, in plain language
 - [docs/architecture.md](docs/architecture.md): how the pieces fit
-- [docs/UNDERSTANDING.md](docs/UNDERSTANDING.md): learn the project from scratch, chapter by chapter
-- [docs/notes.md](docs/notes.md) and [docs/WORKLOG.md](docs/WORKLOG.md): daily notes
-- [docs/security-audit.md](docs/security-audit.md): the 30-item security audit, with evidence and test results
+- [docs/security-audit.md](docs/security-audit.md): what could go wrong, and the test for each
+- [docs/notes.md](docs/notes.md) and [docs/WORKLOG.md](docs/WORKLOG.md): what broke, and why
+- [canary/](canary/README.md), [deploy/](deploy/README.md), [infra/](infra/README.md), [docs/DEMO.md](docs/DEMO.md)
 
-## Stack (all free)
+## Made with
 
-Java 21, Spring Boot 4.1, PostgreSQL 17, OpenBao (Transit), Qdrant, Temporal, Ollama/Gemini,
-Kafka/Redpanda, k3s, Terraform/OpenTofu, Argo CD, GitHub Actions, Grafana. Cloud: Oracle Always Free.
+Java 21, Spring Boot 4.1, PostgreSQL 17, Temporal, Qdrant, OpenBao, Kafka (Redpanda), Ollama, OpenTelemetry, Kubernetes (k3s),
+Helm, Argo CD, OpenTofu, GitHub Actions. Everything free.
+
+[MIT licence](LICENSE)

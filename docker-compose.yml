@@ -144,7 +144,7 @@ services:
 
   # Vector database for the AI layer (used from Day 3).
   qdrant:
-    image: qdrant/qdrant:v1.20.4
+    image: qdrant/qdrant:v1.21.0
     ports:
       - "127.0.0.1:6343:6333"
       - "127.0.0.1:6344:6334"
@@ -155,7 +155,7 @@ services:
   # in the app never loses progress. Web UI: http://localhost:8235
   # Dev mode keeps history in memory: fine for learning; the cloud setup uses a real database.
   temporal:
-    image: temporalio/temporal:1.10.0
+    image: temporalio/temporal:1.11.0
     command: ["server", "start-dev", "--ip", "0.0.0.0"]
     ports:
       - "127.0.0.1:7235:7233"

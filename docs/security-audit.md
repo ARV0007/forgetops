@@ -511,3 +511,11 @@ the Adversary's job). She does not visit invoices (the law keeps them), summarie
 | XSS | What the AI model says becomes part of the page | textContent only; the recording can't leave its place; the page may load nothing | test_demo.py |
 | Availability | The same question after an erasure made the chat fail for a living customer | V15: one living passport per place | LineageServiceTest, canary.py ("the shop still works") |
 | Availability | An identical return by another customer blocked an erasure for ever | It is the other one's own request | NeedleFinderTest `anIdenticalReturnOfAnotherCustomerIsTheirsUnlessItNamesHer` |
+
+## 22. Day 25 addendum: a public repository
+
+| Item | What could go wrong | What stops it | Test |
+|------|---------------------|---------------|------|
+| 3 Secrets | A key was committed once and deleted later: still readable | `scripts/check_public.py` reads the whole history | tried with a planted key that was deleted again: found |
+| Supply chain | A pull request by a stranger runs code with our rights | Workflows of forks get a read-only token; the image job runs for `main` only | read in .github/workflows/ci.yml |
+| 28 Updates | An update is merged because it's green, and the cluster runs something else | One test compares the versions in docker-compose.yml and in the chart | three of Dependabot's pull requests were red |

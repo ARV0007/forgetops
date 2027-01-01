@@ -46,6 +46,6 @@ Stretch items are marked (stretch) and get cut first if a day runs long.
 | 20 | 29 Dec ✅ | Persistent OpenBao, app login, key audit (OCI Vault as the seal instead of an adapter) | Keys survive restarts; a restored backup is caught |
 | 21 | 29 Dec (code) | OpenTofu for Oracle Always Free + hardened k3s, with a cost guard | Tested without an account; the real `apply` waits for the Oracle account |
 | 22 | 30 Dec (on the Mac) | Image, Helm chart, Argo CD (the operator was left out) | A commit is deployed, a change by hand is undone; on the real server: waits for GitHub and Oracle |
-| 23 | 30 Dec (code) | GitHub Actions; the canary person and a privacy check on every push | A forgotten detail anywhere turns the push red; the first run on GitHub waits for the repository |
-| 24 | 31 Dec | Demo page (live and as a recording), script for the video (ForgetBench was left out) | The story runs from start to end; the video is recorded by Aman |
-| 25 | 13 Jan | Buffer, docs, resume and LinkedIn | Public repo + live link |
+| 23 | 30 Dec ✅ | GitHub Actions; the canary person and a privacy check on every push | A forgotten detail anywhere turns the push red; green on GitHub since the first run |
+| 24 | 1 Jan ✅ | Demo page (live and as a recording), script for the video (ForgetBench was left out) | The story runs from start to end; the video is recorded by Aman |
+| 25 | 1 Jan | README, licence, check of the whole history, demo on the portfolio | Strangers may see everything; the demo has a link |
