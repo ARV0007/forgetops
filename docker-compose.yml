@@ -163,7 +163,7 @@ services:
 
   # Day 17: lineage events. Redpanda speaks the Kafka protocol but is one small program (no JVM, no ZooKeeper).
   redpanda:
-    image: redpandadata/redpanda:v26.1.14
+    image: redpandadata/redpanda:v26.3.2
     command:
       - redpanda
       - start
