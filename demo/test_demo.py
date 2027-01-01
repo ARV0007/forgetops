@@ -45,5 +45,20 @@ class DemoTest(unittest.TestCase):
         self.assertNotEqual(0, build({"events": [{"t": 0, "type": "failed", "why": "x"}]})[0])
 
 
+    def test_every_verdict_of_the_app_has_a_place_on_the_page(self):
+        with open(os.path.join(HERE, "../src/main/java/com/forgetops/adversary/AdversaryModel.java"), encoding="utf-8") as f:
+            verdicts = re.search(r"enum Verdict \{([^}]*)\}", f.read())[1].replace(" ", "").split(",")
+        sys.path.insert(0, HERE)
+        import server
+        self.assertEqual(set(verdicts), set(server.RESULTS))
+        self.assertEqual("said", server.RESULTS["LEAK"])
+        for result in set(server.RESULTS.values()) - {"nothing"}:
+            self.assertIn(".dot." + result, self.page)
+
+    def test_a_recording_without_verdicts_is_refused(self):
+        old = {"events": [{"t": 0, "type": "attack", "when": "before", "tries": [{"question": "x", "result": "unclear"}]}, {"t": 1, "type": "end"}]}
+        self.assertNotEqual(0, build(old)[0])
+
+
 if __name__ == "__main__":
     unittest.main()

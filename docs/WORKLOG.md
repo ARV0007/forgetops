@@ -222,3 +222,8 @@
 - Left out: ForgetBench (stretch goal).
 - Tests: 349 → 351, plus 4 for the demo. Verify script: scripts/day24-verify.command (it also makes the recording).
 - Next: Day 25: documents, resume, LinkedIn, and the demo on the portfolio.
+
+## 2027-01-01 (Day 24, second recording)
+- First check on the Mac passed (fa5080d, 31 Dec 00:21), but the recording was wrong: the demo looked for the verdict `LEAKED`, a finding says `LEAK`. Seven tries before the erasure and one after it were shown as harmless. The erasure and its receipt were right; only the page was.
+- Fixed: unknown verdicts stop the demo, its count is compared with the app's report, unclear tries are visible, old recordings are refused.
+- GitHub Actions ran for the first time (30 Dec 19:39 UTC, 49eeaff): all three jobs green in under four minutes, image built, version written back to Git.

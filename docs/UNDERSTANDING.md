@@ -4244,6 +4244,20 @@ wrong, and got an error.
 
 The lesson: tests start with an empty world. Real life comes after yesterday.
 
+### 24.6 The green check that lied
+
+The first recording passed every check, and it was wrong. The app says `LEAK` when the AI gives something away. The demo
+waited for the word `LEAKED`. It never came, so the demo wrote "unclear", and the page drew "unclear" like "nothing".
+
+The page made the shop's AI look better than it was. Why did no check see it? Because the check asked the demo, and the
+demo had already lost the answer. Three things changed:
+
+1. A word the demo doesn't know **stops** it. Before, it counted as harmless.
+2. The demo's count is compared with the app's own count.
+3. "Unclear" has a circle of its own. What we don't know, we show.
+
+Remember it for interviews: **"unknown" must never look like "fine".**
+
 ### Counter-questions
 
 <details><summary>1. Is the demo real?</summary>

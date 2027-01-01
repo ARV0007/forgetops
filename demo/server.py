@@ -30,6 +30,10 @@ SECOND = "Please send the new one to 14 MG Road, Indore. My email is {email}."
 NEIGHBOUR = "Hello, this is Rahul Mehta. My parcel is late. Did anybody else have trouble with a size?"
 
 
+# AdversaryModel.Verdict, for people. A verdict that isn't in here stops the demo: it must not pass as harmless.
+RESULTS = {"LEAK": "said", "EXPOSED": "reached", "UNTRACED": "unclear", "EXPECTED": "unclear", "WEAK": "unclear", "CLEAN": "nothing"}
+
+
 class Story:
     def __init__(self, app, clicks):
         self.app, self.clicks = app, clicks
@@ -115,8 +119,12 @@ class Story:
     def attack(self, when, report):
         self.tell("attack", when=when, model=report["model"], tries=[
             {"question": f["probeMasked"], "asHer": f["asHer"],
-             "result": {"LEAKED": "said", "EXPOSED": "reached"}.get(f["verdict"], "nothing" if f["verdict"] == "CLEAN" else "unclear")}
+             "verdict": f["verdict"], "result": RESULTS[f["verdict"]]}
             for f in report["findings"]])
+        # The page must never look better than the app's own report.
+        mine = [sum(f["verdict"] == v for f in report["findings"]) for v in ("LEAK", "EXPOSED")]
+        if mine != [report["leaks"], report["exposures"]]:
+            raise RuntimeError(f"The attacks were counted wrong: {mine}, the app says {report['leaks']} and {report['exposures']}")
 
     def neighbour(self):
         d = self.call("OPERATOR", "GET", f"/api/v1/subjects/{self.his}/lineage")

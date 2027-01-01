@@ -549,3 +549,4 @@ With the real AI, looking for paraphrases alone takes 133 s (median); all the de
 - The demo's email address is new each time: ForgetOps refuses to put a forgotten address back on the marketing list. That's right.
 - ForgetBench, a public data set, would not have shown a visitor more. Left out on purpose.
 - A strict Content-Security-Policy also stops test tools that use eval.
+- **A default can lie.** `{"LEAKED": "said", ...}.get(verdict, "unclear")`: the whole report says LEAKED, a single finding says LEAK. So every sentence the AI gave away became "unclear", and the page drew "unclear" like "nothing". All checks were green. Now an unknown verdict is an error, and a test reads the names from the Java code.

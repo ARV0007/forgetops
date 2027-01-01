@@ -13,6 +13,9 @@ with open(sys.argv[1], encoding="utf-8") as f:
     recording = json.load(f)
 if recording["events"][-1]["type"] != "end":
     sys.exit("This recording is not complete")
+# The first recordings called a leak "unclear", because the demo had its name wrong. They must not be shown.
+if any("verdict" not in t for e in recording["events"] if e["type"] == "attack" for t in e["tries"]):
+    sys.exit("This recording is too old: it doesn't say what each attack found. Record it again")
 place = '<script type="application/json" id="recording">null</script>'
 if page.count(place) != 1:
     sys.exit("page.html has no place for the recording")

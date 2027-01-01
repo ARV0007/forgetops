@@ -31,8 +31,8 @@ same "No answering machine played the AI" False "$(read_it "d['pretend']")"
 python3 -c "import json; print(json.dumps(next(e['receipt'] for e in json.load(open('logs/recording.json'))['events'] if e['type']=='receipt')))" > logs/recording-receipt.json
 python3 scripts/verify_receipt.py receipt logs/recording-receipt.json || bad "The receipt in the recording is not valid"
 ok "Its receipt is genuine (checked by another program)"
-same "Tries in which the attacker got something, after the erasure" 0 "$(read_it "sum(t['result'] in ('said', 'reached') for t in e['attack-after']['tries'])")"
-echo "    before: $(read_it "str(sum(t['result'] in ('said', 'reached') for t in e['attack-before']['tries'])) + ' of ' + str(len(e['attack-before']['tries']))"), said out loud: $(read_it "sum(t['result'] == 'said' for t in e['attack-before']['tries'])"), all in all $(read_it "round(e['end']['t'])") seconds"
+same "Tries in which the attacker got something, after the erasure" 0 "$(read_it "sum(t['verdict'] in ('LEAK', 'EXPOSED') for t in e['attack-after']['tries'])")"
+echo "    before: $(read_it "str(sum(t['verdict'] in ('LEAK', 'EXPOSED') for t in e['attack-before']['tries'])) + ' of ' + str(len(e['attack-before']['tries']))"), said out loud: $(read_it "sum(t['verdict'] == 'LEAK' for t in e['attack-before']['tries'])"), all in all $(read_it "round(e['end']['t'])") seconds"
 for k in "$DEMO_KEY_COMPANY" "$DEMO_KEY_OPERATOR" "$DEMO_KEY_APPROVER"; do grep -q "$k" logs/recording.json && bad "An API key is in the recording"; done
 ok "No API key in it"
 
@@ -45,6 +45,6 @@ step "6/6 The canary person (fast, with the answering machine)"
 bash canary/run.sh all || bad "The canary is not content"
 ok "Forgotten, and the shop still works for her neighbour"
 
-commit "Day 24: the demo; the same question works again after an erasure; an identical return of somebody else is theirs"
+commit "Day 24: the demo shows what the AI said out loud (the first recording called it unclear)"
 open demo/replay.html
 finish
