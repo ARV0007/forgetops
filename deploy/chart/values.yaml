@@ -1,7 +1,7 @@
 # What runs in the cluster. A change here, pushed to Git, is a deployment. No secrets: those are made by deploy/secrets.sh.
 app:
   image: ghcr.io/arv0007/forgetops
-  tag: "587c6ff75e58"
+  tag: "112b9d2c0b0e"
   memory: 1200Mi
   # Settings that aren't secret (see application.yml)
   settings:
