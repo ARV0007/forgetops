@@ -56,14 +56,14 @@ services:
     image: ollama/ollama:0.40.26
     entrypoint: ["sh", "-c", "ollama serve >/dev/null 2>&1 & until ollama list >/dev/null 2>&1; do sleep 1; done; for m in $$MODELS; do ollama list | grep -q \"^$$m\" || ollama pull \"$$m\" || exit 1; done"]
     environment: { MODELS: "${LIVE_MODEL} nomic-embed-text" }
-    volumes: ["models:/root/.ollama"]
+    volumes: ["models:/root/.ollama/models"]
     networks: [download]
 
   ollama:
     <<: *safe
     image: ollama/ollama:0.40.26
     environment: { OLLAMA_NUM_PARALLEL: "1", OLLAMA_KEEP_ALIVE: "-1", OLLAMA_MAX_LOADED_MODELS: "2", OLLAMA_NOPRUNE: "1" }
-    volumes: ["models:/root/.ollama:ro"]
+    volumes: ["models:/root/.ollama/models:ro"]
     networks: [inside]
     cap_drop: [ALL]
     cpus: "${LIVE_AI_CPUS:-0}"

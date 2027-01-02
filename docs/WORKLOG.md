@@ -251,3 +251,4 @@
 - Tested here with a stand-in for the AI: whole visits on a wide and a narrow screen, the queue, the reset. Tests: +19 for the gate, +1 for the page. Not tested yet: the containers themselves (GitHub does it on the first push), Codespaces, the server at Oracle.
 - The benchmark ran through (12:12 to 15:00): attempts that reached her data: 86% before, 70% after a normal delete, 28% after a careful one, 0 of 171 after ForgetOps. Places: 9.9, 5, 4, 0. In the README now.
 - The app's image on GitHub is public, so a server can download it.
+- First visit of the robot on GitHub: failed at once, because the variable for Java 21 is called differently on Arm machines. Fixed; the start script now also says which container broke and what it said.

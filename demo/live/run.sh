@@ -32,6 +32,16 @@ secrets() { # new ones for every visitor; they exist only in this program, in th
 
 healthy() { dc exec -T gate python3 -c 'import urllib.request as u; exit(b"\"UP\"" not in u.urlopen("http://app:8085/actuator/health", timeout=20).read())' >/dev/null 2>&1; }
 
+# Start some containers and wait until they are healthy. If not: say which one, and what it said itself.
+start() {
+  dc up -d --no-deps --wait --wait-timeout 180 "$@" >state/up.log 2>&1 && return 0
+  say "Did not start: $*"
+  tail -8 state/up.log
+  dc ps -a --format '{{.Service}}: {{.Status}}' "$@"
+  dc logs --tail 12 "$@"
+  return 1
+}
+
 fresh_shop() {
   local began=$SECONDS
   rm -f state/gate/round.json
@@ -39,8 +49,8 @@ fresh_shop() {
   # shellcheck disable=SC2086
   dc rm -sfv $SHOP >/dev/null 2>&1
   # shellcheck disable=SC2086
-  dc up -d --no-deps --wait --wait-timeout 120 postgres openbao qdrant temporal >/dev/null 2>state/up.log || { say "The databases did not start:"; tail -5 state/up.log; return 1; }
-  dc up -d --no-deps app >/dev/null 2>state/up.log || { say "The app did not start:"; tail -5 state/up.log; return 1; }
+  start postgres openbao qdrant temporal || return 1
+  start app || return 1
   until healthy; do
     [ $((SECONDS - began)) -lt 400 ] || { say "The app did not become ready:"; dc logs --no-log-prefix --tail 15 app; return 1; }
     sleep 2
@@ -63,8 +73,9 @@ up() {
   dc pull -q --ignore-pull-failures $SHOP gate ollama ${LIVE_SITE:+web} >/dev/null 2>&1
   docker image inspect "$LIVE_IMAGE" >/dev/null 2>&1 || { say "No image $LIVE_IMAGE"; return 1; }
   dc run --rm --no-deps -T models || { say "Could not download the AI model"; return 1; }
-  dc up -d --no-deps --wait ollama >/dev/null 2>&1 || { say "The AI did not start"; return 1; }
-  dc up -d --no-deps gate ${LIVE_SITE:+web} >/dev/null 2>state/up.log || { tail -5 state/up.log; return 1; }
+  start ollama || return 1
+  # shellcheck disable=SC2086
+  start gate ${LIVE_SITE:+web} || return 1
   if [ -n "$LIVE_SITE" ]; then say "The address: https://$LIVE_SITE"; else say "The address: http://localhost:8090"; fi
 }
 
