@@ -5,6 +5,7 @@ import com.forgetops.ai.ChatModel.Message;
 import com.forgetops.ai.TraceLog;
 import com.forgetops.company.CompanyModel.ChatMessage;
 import com.forgetops.company.CompanyModel.Summary;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -58,7 +59,7 @@ public class SummaryService {
     private final TraceLog traces;
     private final ForgetOpsClient forgetOps;
 
-    public SummaryService(ChatModel chat, CompanyRepository repo, TraceLog traces, ForgetOpsClient forgetOps) {
+    public SummaryService(@Qualifier("shopChatModel") ChatModel chat, CompanyRepository repo, TraceLog traces, ForgetOpsClient forgetOps) {
         this.chat = chat;
         this.repo = repo;
         this.traces = traces;

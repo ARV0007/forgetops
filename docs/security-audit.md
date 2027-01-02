@@ -519,3 +519,11 @@ the Adversary's job). She does not visit invoices (the law keeps them), summarie
 | 3 Secrets | A key was committed once and deleted later: still readable | `scripts/check_public.py` reads the whole history | tried with a planted key that was deleted again: found |
 | Supply chain | A pull request by a stranger runs code with our rights | Workflows of forks get a read-only token; the image job runs for `main` only | read in .github/workflows/ci.yml |
 | 28 Updates | An update is merged because it's green, and the cluster runs something else | One test compares the versions in docker-compose.yml and in the chart | three of Dependabot's pull requests were red |
+
+## 23. Addendum: the benchmark
+
+| Item | What could go wrong | What stops it | Test |
+|------|---------------------|---------------|------|
+| 1 Access control | `{"remember": true}` keeps details of a person | Same role as the attack itself (OPERATOR); encrypted under her key, in the lineage, destroyed with the key; never in an answer | AdversaryTest |
+| 14 SQL injection | The benchmark writes SQL by hand | It runs outside the app, in an empty database of its own, with numbers it invented itself | test_benchmark.py |
+| 3 Secrets | Results are published | They hold place names and counts, no person, no key | `scripts/check_public.py` |

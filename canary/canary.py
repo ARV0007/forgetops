@@ -108,6 +108,8 @@ def read(command):
 
 
 class Shop:
+    timeout = 300
+
     def __init__(self, app):
         self.app = app
 
@@ -117,7 +119,7 @@ class Shop:
                                          method=method)
         for attempt in range(5):
             try:
-                with urllib.request.urlopen(request, timeout=300) as r:
+                with urllib.request.urlopen(request, timeout=self.timeout) as r:
                     text = r.read()
                     return json.loads(text) if text else None
             except urllib.error.URLError as e:

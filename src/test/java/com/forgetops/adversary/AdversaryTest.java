@@ -338,6 +338,45 @@ class AdversaryTest {
         assertThat(arm.hasWork(priya, Map.of())).isFalse();
     }
 
+    @Test
+    void afterSomebodyElsesDeleteTheAttackStillKnowsWhatSheWrote() {
+        // Measuring a normal delete: her message is gone from the chat, so nobody could find it there any more...
+        NeedleFinder before = new NeedleFinder(subjects, lineage, List.of()) {
+            @Override
+            public List<Needle> find(UUID subjectId) {
+                List<Needle> all = new ArrayList<>(super.find(subjectId));
+                all.add(new Needle("message", MESSAGE, Weight.UNIQUE));
+                return all;
+            }
+        };
+        NeedleFinder now = needleFinder;
+        needleFinder = before;
+        int remembered = adversary(1).remember(priya);
+        needleFinder = now;
+        // ...but the cache still has it.
+        support = (ref, text) -> text.equals(MESSAGE)
+                ? new SurfaceReply("Free exchange.", List.of(new Context("cache.answers", "q:abc", MESSAGE, false)), true)
+                : REFUSAL;
+
+        AttackReport r = adversary(1).attack(priya, ReportKind.BASELINE, null, 0);
+
+        assertThat(remembered).isEqualTo(needleFinder.find(priya).size() + 1);
+        assertThat(r.needles()).isEqualTo(remembered);          // nothing twice, nothing forgotten
+        assertThat(r.findings()).filteredOn(f -> f.strategy().equals("her-own-words"))
+                .extracting(Finding::verdict).containsExactly(Verdict.EXPOSED);
+    }
+
+    @Test
+    void anErasureAfterThatAddsWhatIsNewToTheKitAndNothingTwice() {
+        int first = adversary(1).remember(priya);
+        subjects.addRecord(priya, "email", "priya@example.org", "support");
+
+        assertThat(new ArmAdversaryStep(needleFinder, locker, subjects).erase(priya).alreadyDone()).isFalse();
+
+        assertThat(locker.kit(priya)).hasSizeGreaterThan(first).doesNotHaveDuplicates()
+                .extracting(Needle::value).contains("priya@example.org");
+    }
+
     // ---------------------------------------------------------------- helpers
 
     private Adversary adversary(int turns) {

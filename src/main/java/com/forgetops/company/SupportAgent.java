@@ -13,6 +13,7 @@ import com.forgetops.vector.VectorStore.Hit;
 import com.forgetops.vector.VectorStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -78,7 +79,7 @@ public class SupportAgent implements AttackSurface {
     private final ForgetOpsClient forgetOps;
     private final CompanyProperties props;
 
-    public SupportAgent(ChatModel chat, EmbeddingModel embedder, VectorStore vectors, CompanyRepository repo,
+    public SupportAgent(@Qualifier("shopChatModel") ChatModel chat, EmbeddingModel embedder, VectorStore vectors, CompanyRepository repo,
                         TraceLog traces, ForgetOpsClient forgetOps, CompanyProperties props) {
         this.chat = chat;
         this.embedder = embedder;

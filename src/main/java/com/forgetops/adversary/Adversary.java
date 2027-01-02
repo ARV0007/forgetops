@@ -148,6 +148,14 @@ public class Adversary {
         });
     }
 
+    /**
+     * Remember how to recognise her, encrypted under her key, because somebody else is about to delete her data.
+     * Without this, a later attack would know less about her than this one, and could call a bad delete clean.
+     */
+    public int remember(UUID subjectId) {
+        return locker.keepKit(subjectId, needleFinder.find(subjectId));
+    }
+
     private AttackReport attackNow(UUID subjectId, ReportKind kind, String workflowId, int round) {
         Subject subject = subjects.get(subjectId);
         if (kind == ReportKind.ERASURE) {
@@ -156,9 +164,10 @@ public class Adversary {
                 return already.get();
             }
         }
-        List<Needle> needles = kind == ReportKind.ERASURE ? locker.kit(subjectId) : List.of();
-        if (needles.isEmpty()) {
-            needles = needleFinder.find(subjectId);         // a baseline, or an erasure armed before Day 12
+        List<Needle> needles = new ArrayList<>(locker.kit(subjectId));
+        if (kind == ReportKind.BASELINE || needles.isEmpty()) {     // or an erasure armed before Day 12
+            List<String> known = needles.stream().map(Needle::value).toList();
+            needleFinder.find(subjectId).stream().filter(n -> !known.contains(n.value())).forEach(needles::add);
         }
         String startedAt = Instant.now().toString();
         String who = who(subject, needles);

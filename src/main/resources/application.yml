@@ -78,6 +78,7 @@ forgetops:
   ai:
     ollama-url: ${OLLAMA_URL:http://localhost:11434}
     chat-model: ${FORGETOPS_CHAT_MODEL:qwen2.5:7b-instruct}
+    shop-chat-model: ${FORGETOPS_SHOP_MODEL:}              # the company's own AI; empty = the same as chat-model
     embed-model: ${FORGETOPS_EMBED_MODEL:nomic-embed-text}
     timeout-seconds: 240
   qdrant:

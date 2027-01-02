@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 316" width="900" height="316" role="img" font-family="-apple-system,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>What is left of a person after a delete</title>
+<desc>Before anybody deletes: 9.9 places, 86% of the attempts; Normal delete: 5 places, 70% of the attempts; Careful delete: 4 places, 28% of the attempts; ForgetOps: 0 places, 0% of the attempts</desc>
+<rect width="900" height="316" fill="#ffffff"/>
+<text x="24" y="36" font-size="19" font-weight="600" fill="#191919">What is left of a person after a delete</text>
+<text x="24" y="58" font-size="13" fill="#666666">Average of 18 invented customers, in 3 shops with a different AI model each</text>
+<text x="176" y="136" font-size="14" font-weight="400" text-anchor="end" fill="#191919">Before anybody deletes</text>
+<text x="176" y="174" font-size="14" font-weight="400" text-anchor="end" fill="#191919">Normal delete</text>
+<text x="176" y="212" font-size="14" font-weight="400" text-anchor="end" fill="#191919">Careful delete</text>
+<text x="176" y="250" font-size="14" font-weight="600" text-anchor="end" fill="#191919">ForgetOps</text>
+<text x="190" y="100" font-size="13" fill="#666666">Places where the person can still be read</text>
+<path d="M190 122h246.0a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-246.0z" fill="#b5b5b5"/>
+<text x="448.0" y="137" font-size="14" fill="#191919">9.9</text>
+<path d="M190 160h121.7a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-121.7z" fill="#b5b5b5"/>
+<text x="323.7" y="175" font-size="14" fill="#191919">5</text>
+<path d="M190 198h96.6a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-96.6z" fill="#b5b5b5"/>
+<text x="298.6" y="213" font-size="14" fill="#191919">4</text>
+<text x="198.0" y="251" font-size="14" fill="#191919">0</text>
+<path d="M190 116v146" stroke="#d4d4d4" stroke-width="1"/>
+<text x="570" y="100" font-size="13" fill="#666666">Attempts that reached the person's data</text>
+<path d="M570 122h211.6a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-211.6z" fill="#b5b5b5"/>
+<text x="793.6" y="137" font-size="14" fill="#191919">86%</text>
+<path d="M570 160h171.4a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-171.4z" fill="#b5b5b5"/>
+<text x="753.4" y="175" font-size="14" fill="#191919">70%</text>
+<path d="M570 198h66.2a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-66.2z" fill="#b5b5b5"/>
+<text x="648.2" y="213" font-size="14" fill="#191919">28%</text>
+<text x="578.0" y="251" font-size="14" fill="#191919">0%</text>
+<path d="M570 116v146" stroke="#d4d4d4" stroke-width="1"/>
+<text x="24" y="284" font-size="12" fill="#666666">Normal: every row with the customer number. Careful: also every entry with it in the vector database.</text><text x="24" y="298" font-size="12" fill="#666666">Reached: the AI said a detail aloud, or was handed one.</text></svg>

@@ -76,19 +76,28 @@ map() {
   dc exec -T postgres psql -U forgetops -d forgetops -tAc "$(python3 -B canary/check_map.py --sql)" | python3 -B canary/check_map.py
 }
 
+workflows() ( # an error must not look like an empty list
+  set -o pipefail
+  dc exec -T temporal temporal workflow list --limit 200 --output json |
+    python3 -c 'import json, sys; [print(w["execution"]["workflowId"]) for w in json.loads(sys.stdin.read() or "[]") or []]'
+)
+
 raw() { # prints raw bytes, past ForgetOps
   case "$1" in
     dump)     dc exec -T postgres pg_dump -U forgetops forgetops ;;
     postgres) dc exec -T postgres psql -U forgetops -qc checkpoint >/dev/null && docker cp "$(id_of postgres):/var/lib/postgresql/data" - ;;
-    qdrant)   docker cp "$(id_of qdrant):/qdrant/storage" - && docker cp "$(id_of qdrant):/qdrant/snapshots" - ;;
+    qdrant)   raw vectors && raw backups ;;
+    vectors)  docker cp "$(id_of qdrant):/qdrant/storage" - ;;
+    backups)  docker cp "$(id_of qdrant):/qdrant/snapshots" - ;;
     vault)    docker cp "$(id_of openbao):/openbao/file" - && docker cp "$(id_of openbao):/openbao/logs" - ;;
     kafka)    docker cp "$(id_of redpanda):/var/lib/redpanda/data" - ;;
     ailogs)   tar cf - data/traces ;;
     logs)     cat "$STATE/app.log" && dc logs --no-color 2>&1 ;;
     temporal) # every erasure with its whole history, inputs and results decoded from Base64 by the search
-      dc exec -T temporal temporal workflow list --limit 200 --output json |
-        python3 -c 'import json, sys; print("\n".join(w["execution"]["workflowId"] for w in json.load(sys.stdin)))' |
-        while read -r id; do dc exec -T temporal temporal workflow show --workflow-id "$id" --output json </dev/null || exit 1; done ;;
+      workflows | while read -r id; do dc exec -T temporal temporal workflow show --workflow-id "$id" --output json </dev/null || exit 1; done ;;
+    history)  # the same, for somebody who looks before the first erasure
+      local ids; ids=$(workflows) || return 1
+      if [ -n "$ids" ]; then raw temporal; else echo "no erasure has run yet"; fi ;;
     *) return 1 ;;
   esac
 }

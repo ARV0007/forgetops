@@ -237,3 +237,10 @@
 - MIT licence.
 - Left for later: the real server at Oracle, a Kubernetes operator, ForgetBench.
 - Verify script: scripts/day25-verify.command.
+
+## 2027-01-01 (after Day 25: the benchmark)
+- The repository is public, the demo page is online.
+- Built the benchmark: three ways of deleting, three AI models for the shop, two measurements (raw data and attack).
+- The app got two small things for it: a separate model for the shop (`FORGETOPS_SHOP_MODEL`), and an attack that remembers what she looks like before another system deletes her.
+- Tests: +5 in Java (356), 15 for the benchmark. Tried from start to end with a stand-in for the AI; its numbers are not published, because a stand-in proves nothing about an AI.
+- Next: run `scripts/benchmark.command` on the Mac and put the numbers into the README.

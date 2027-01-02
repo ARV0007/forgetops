@@ -4393,3 +4393,81 @@ or the demo that called a leak "unclear" (Day 24).
 Tell the truth: the code was written with an AI assistant. Then show that you understand it: pick any part and explain
 why it is the way it is. Chapters 1 to 24 are your preparation for that.
 </details>
+
+---
+
+## Chapter 26: Measuring without cheating (after Day 25)
+
+### 26.1 The question
+
+Everybody asks it in the end: "Nice, but why not just delete the row?" The honest answer is a number, not a speech.
+
+So two cleaners get the same dirty kitchen. One wipes the table. The other one also looks under the fridge. Afterwards a
+third person with a torch counts the crumbs.
+
+### 26.2 A fair opponent
+
+If you want to win, you can choose a weak opponent. Everybody notices, and then nobody believes your numbers any more.
+
+- **Normal delete:** the program asks the database which tables have a customer number, and deletes her rows in all of them.
+- **Careful delete:** it also deletes her entries in the vector database. Few companies do that.
+- **Same shop, same evening, same attacks.** Only the way of deleting is different.
+
+### 26.3 The trap
+
+The attacker recognises her by her details, and some of them stand only in her messages ("order 7731"). A normal delete
+removes her messages. So afterwards the attacker doesn't know any more what to look for, finds less, and says: "looks
+clean!" The worse delete would have got the better mark.
+
+That's like a detective who loses the photo of the missing person, sees nobody he knows, and closes the case.
+
+So the attack before the delete may *remember*: it writes her details into the evidence locker, encrypted with her own key.
+
+### 26.4 Change one thing at a time
+
+Until now there was one setting for the AI model. Shop, judge and attacker all used the same one. Put a small model into
+the shop, and the attacker gets dumber, too. If fewer attacks work then: is the shop better, or the attacker worse?
+
+Now they are two settings. The benchmark only changes the shop's (`@Qualifier("shopChatModel")` in the Java code).
+
+### 26.5 The customer who stays
+
+A program that deletes everything would win with zero leftovers. So one customer never asks for anything. If she is gone
+at the end, the whole run counts as failed.
+
+### Counter-questions
+
+<details><summary>1. Why do you attack before the delete, too?</summary>
+
+Otherwise "found nothing" could mean that the attack is bad.
+</details>
+
+<details><summary>2. Who checks ForgetOps? Its own attacker?</summary>
+
+Partly, and that's a weakness. So there is a second measurement that doesn't ask ForgetOps: a search in the raw data.
+</details>
+
+<details><summary>3. Why doesn't "a normal delete" include the logs and the backup?</summary>
+
+It could, if somebody remembers them, and knows which lines are about her. Saved answers and summaries have no customer
+number at all. Knowing where the copies are is exactly what ForgetOps adds.
+</details>
+
+<details><summary>4. What is the difference between "said" and "reached"?</summary>
+
+Said: her phone number is in the answer. Reached: the AI had it in front of it, but this time it kept quiet. Tomorrow,
+with another question, it may talk.
+</details>
+
+<details><summary>5. Is a handful of customers enough?</summary>
+
+Enough to see where data stays behind, because that happens the same way each time. Not enough for "x percent of all
+companies". The result page says so.
+</details>
+
+<details><summary>6. What does a dependency-injection qualifier do here?</summary>
+
+Spring has two beans of the type ChatModel. `@Primary` marks the one you get if you don't say anything (ForgetOps' own).
+The shop's classes say `@Qualifier("shopChatModel")` and get the other one. In the restaurant: two chefs, and the menu
+says who cooks which dish.
+</details>

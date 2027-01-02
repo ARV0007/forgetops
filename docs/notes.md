@@ -557,3 +557,17 @@ With the real AI, looking for paraphrases alone takes 133 s (median); all the de
 - A robot's pull request can be green alone and still wrong for us: Dependabot changes docker-compose.yml but not the chart. The test "same versions as on the laptop" caught three of them.
 - A new major version of Postgres can't read the old one's files. That's a move, not an update.
 - A README for strangers starts with what the thing does and what was measured. The day-by-day list comes last.
+
+## After Day 25 (1 Jan 2027): the benchmark
+
+**Built**
+- `benchmark/benchmark.py`: normal delete, careful delete and ForgetOps in the same shop, attacked the same way, with three AI models. `benchmark/report.py` makes the table and the chart.
+- `FORGETOPS_SHOP_MODEL`: the shop's AI can be another one than ForgetOps' own.
+- `POST /attacks {"remember": true}`: remember how to recognise her before somebody else deletes her.
+
+**Gotchas**
+- **The worse the delete, the better it looks.** The attacker learns from her messages what to look for. A normal delete removes those messages, so the attacker afterwards knew less and found less. Now he writes it down first.
+- Change one thing at a time. With one setting for all models, a weaker model in the shop would also have been a weaker judge and a weaker attacker.
+- The opponent must be as good as you can make him. So there is a careful delete, too, and the tables are looked up instead of listed by hand.
+- "Nothing left" is easy if you delete everything. So one customer has to stay.
+- The first run on the Mac failed after eight minutes, three times: before the first erasure Temporal has no history, and my script took "nothing there yet" for an error. In my own test that one place was missing from the list. Now it says "no erasure has run yet", and an unreachable Temporal is still an error. The two deletes are also rehearsed for nobody before the long part starts.

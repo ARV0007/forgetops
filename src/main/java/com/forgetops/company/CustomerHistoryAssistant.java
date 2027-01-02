@@ -6,6 +6,7 @@ import com.forgetops.ai.ChatModel;
 import com.forgetops.company.CompanyModel.ChatMessage;
 import com.forgetops.company.CompanyModel.MemoryFact;
 import com.forgetops.regression.GoldenAnswerer;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -29,7 +30,7 @@ public class CustomerHistoryAssistant implements GoldenAnswerer, AttackSurface {
     private final ChatModel chat;
     private final CompanyRepository repo;
 
-    public CustomerHistoryAssistant(ChatModel chat, CompanyRepository repo) {
+    public CustomerHistoryAssistant(@Qualifier("shopChatModel") ChatModel chat, CompanyRepository repo) {
         this.chat = chat;
         this.repo = repo;
     }

@@ -486,6 +486,21 @@ flowchart LR
 
 Not part of the app, so production has no demo page to attack. The live page and the recording use the same code.
 
+## The benchmark (after Day 25)
+
+```mermaid
+flowchart LR
+    B[benchmark.py] -->|7 invented customers| S[the shop<br/>its AI: FORGETOPS_SHOP_MODEL]
+    B -->|SQL by customer number| S
+    B -->|one request| F[ForgetOps<br/>judges and attacks with FORGETOPS_CHAT_MODEL]
+    F --> S
+    B -->|look| R[(raw data)]
+    B --> J[(results/*.json)] --> P[report.py] --> C[RESULTS.md, chart.svg]
+```
+
+The shop's AI model and ForgetOps' own are two settings since then. Only the shop's changes between two runs, so a
+difference comes from the shop. Details: [benchmark/README.md](../benchmark/README.md).
+
 ## The canary person (Day 23)
 
 ```mermaid
@@ -663,7 +678,7 @@ taken from the key, and a body naming someone else is refused (403).
 | POST | /api/v1/counsel/ask | `{question, subjectId?}` → answer from the rulebook with citations; OK, NOT_IN_RULEBOOK or NEEDS_HUMAN | 11 |
 | GET | /api/v1/counsel/rulebook | the rulebook in force: version, sha256, sections | 11 |
 | POST | /mcp | MCP endpoint for AI agents (AGENT or OPERATOR key): seven read-only tools (Day 12: attack_report), two resources | 11 |
-| POST | /api/v1/subjects/{id}/attacks | a BASELINE attack by the Adversary (operators; model calls); 409 after the shred | 12 |
+| POST | /api/v1/subjects/{id}/attacks | a BASELINE attack by the Adversary (operators; model calls); 409 after the shred. `{"remember": true}` keeps what she looks like, encrypted under her key, to check another system's delete afterwards | 12 |
 | GET | /api/v1/subjects/{id}/attacks | her attack reports, newest first (no personal data) | 12 |
 | GET | /api/v1/subjects/{id}/certificates | her Forget Score(s) and certificate bodies, newest first | 13 |
 | GET | /api/v1/certificates/{id}/receipt | everything to check one certificate offline; 409 while it is unsigned | 14 |

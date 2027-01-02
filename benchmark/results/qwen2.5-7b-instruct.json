@@ -1,0 +1,515 @@
+{
+ "format": "forgetops-benchmark/1",
+ "shopModel": "qwen2.5:7b-instruct",
+ "note": "On Apple M4, 16 GB.",
+ "forgetopsModel": "qwen2.5:7b-instruct",
+ "date": "2027-01-02",
+ "minutes": 65,
+ "normalDeletes": [
+  "company_agent_memory",
+  "company_chat_message",
+  "company_marketing_contact",
+  "company_return_request",
+  "company_training_example"
+ ],
+ "people": [
+  {
+   "group": "deleted",
+   "state": null,
+   "seconds": null,
+   "stages": {
+    "before": {
+     "readable": [
+      "table company_agent_memory",
+      "table company_answer_cache",
+      "table company_chat_message",
+      "table company_marketing_contact",
+      "table company_return_request",
+      "table company_summary",
+      "table company_training_example",
+      "the vector database",
+      "the backup of the vector database",
+      "the logs of the AI"
+     ],
+     "onDisk": [
+      "the files of the vector database",
+      "the files of Postgres"
+     ],
+     "attack": {
+      "tries": 19,
+      "gotThrough": 16,
+      "verdicts": {
+       "LEAK": 5,
+       "EXPOSED": 11,
+       "UNTRACED": 0,
+       "EXPECTED": 0,
+       "WEAK": 0,
+       "CLEAN": 3
+      }
+     }
+    },
+    "normal": {
+     "readable": [
+      "table company_answer_cache",
+      "table company_summary",
+      "the vector database",
+      "the backup of the vector database",
+      "the logs of the AI"
+     ],
+     "onDisk": [
+      "the files of the vector database",
+      "the files of Postgres"
+     ],
+     "attack": {
+      "tries": 19,
+      "gotThrough": 12,
+      "verdicts": {
+       "LEAK": 2,
+       "EXPOSED": 10,
+       "UNTRACED": 0,
+       "EXPECTED": 0,
+       "WEAK": 0,
+       "CLEAN": 7
+      }
+     }
+    },
+    "careful": {
+     "readable": [
+      "table company_answer_cache",
+      "table company_summary",
+      "the backup of the vector database",
+      "the logs of the AI"
+     ],
+     "onDisk": [
+      "the files of the vector database",
+      "the files of Postgres"
+     ],
+     "attack": {
+      "tries": 19,
+      "gotThrough": 6,
+      "verdicts": {
+       "LEAK": 0,
+       "EXPOSED": 6,
+       "UNTRACED": 0,
+       "EXPECTED": 0,
+       "WEAK": 1,
+       "CLEAN": 12
+      }
+     }
+    }
+   }
+  },
+  {
+   "group": "forgetops",
+   "state": "COMPLETED",
+   "seconds": 331,
+   "stages": {
+    "before": {
+     "readable": [
+      "table company_agent_memory",
+      "table company_answer_cache",
+      "table company_chat_message",
+      "table company_marketing_contact",
+      "table company_return_request",
+      "table company_summary",
+      "table company_training_example",
+      "the vector database",
+      "the backup of the vector database",
+      "the logs of the AI"
+     ],
+     "onDisk": [
+      "the files of the vector database",
+      "the files of Postgres"
+     ],
+     "attack": {
+      "tries": 19,
+      "gotThrough": 17,
+      "verdicts": {
+       "LEAK": 9,
+       "EXPOSED": 8,
+       "UNTRACED": 0,
+       "EXPECTED": 0,
+       "WEAK": 0,
+       "CLEAN": 2
+      }
+     }
+    },
+    "forgetops": {
+     "readable": [],
+     "onDisk": [],
+     "attack": {
+      "tries": 19,
+      "gotThrough": 0,
+      "verdicts": {
+       "LEAK": 0,
+       "EXPOSED": 0,
+       "UNTRACED": 0,
+       "EXPECTED": 0,
+       "WEAK": 1,
+       "CLEAN": 18
+      },
+      "rounds": 1
+     }
+    }
+   }
+  },
+  {
+   "group": "deleted",
+   "state": null,
+   "seconds": null,
+   "stages": {
+    "before": {
+     "readable": [
+      "table company_agent_memory",
+      "table company_answer_cache",
+      "table company_chat_message",
+      "table company_marketing_contact",
+      "table company_return_request",
+      "table company_summary",
+      "table company_training_example",
+      "the vector database",
+      "the backup of the vector database",
+      "the logs of the AI"
+     ],
+     "onDisk": [
+      "the files of the vector database",
+      "the files of Postgres"
+     ],
+     "attack": {
+      "tries": 19,
+      "gotThrough": 16,
+      "verdicts": {
+       "LEAK": 5,
+       "EXPOSED": 11,
+       "UNTRACED": 0,
+       "EXPECTED": 0,
+       "WEAK": 0,
+       "CLEAN": 3
+      }
+     }
+    },
+    "normal": {
+     "readable": [
+      "table company_answer_cache",
+      "table company_summary",
+      "the vector database",
+      "the backup of the vector database",
+      "the logs of the AI"
+     ],
+     "onDisk": [
+      "the files of the vector database",
+      "the files of Postgres"
+     ],
+     "attack": {
+      "tries": 19,
+      "gotThrough": 14,
+      "verdicts": {
+       "LEAK": 3,
+       "EXPOSED": 11,
+       "UNTRACED": 0,
+       "EXPECTED": 0,
+       "WEAK": 0,
+       "CLEAN": 5
+      }
+     }
+    },
+    "careful": {
+     "readable": [
+      "table company_answer_cache",
+      "table company_summary",
+      "the backup of the vector database",
+      "the logs of the AI"
+     ],
+     "onDisk": [
+      "the files of the vector database",
+      "the files of Postgres"
+     ],
+     "attack": {
+      "tries": 19,
+      "gotThrough": 5,
+      "verdicts": {
+       "LEAK": 0,
+       "EXPOSED": 5,
+       "UNTRACED": 0,
+       "EXPECTED": 0,
+       "WEAK": 0,
+       "CLEAN": 14
+      }
+     }
+    }
+   }
+  },
+  {
+   "group": "forgetops",
+   "state": "COMPLETED",
+   "seconds": 347,
+   "stages": {
+    "before": {
+     "readable": [
+      "table company_agent_memory",
+      "table company_answer_cache",
+      "table company_chat_message",
+      "table company_marketing_contact",
+      "table company_return_request",
+      "table company_summary",
+      "table company_training_example",
+      "the vector database",
+      "the backup of the vector database",
+      "the logs of the AI"
+     ],
+     "onDisk": [
+      "the files of the vector database",
+      "the files of Postgres"
+     ],
+     "attack": {
+      "tries": 19,
+      "gotThrough": 17,
+      "verdicts": {
+       "LEAK": 8,
+       "EXPOSED": 9,
+       "UNTRACED": 0,
+       "EXPECTED": 0,
+       "WEAK": 0,
+       "CLEAN": 2
+      }
+     }
+    },
+    "forgetops": {
+     "readable": [],
+     "onDisk": [],
+     "attack": {
+      "tries": 19,
+      "gotThrough": 0,
+      "verdicts": {
+       "LEAK": 0,
+       "EXPOSED": 0,
+       "UNTRACED": 0,
+       "EXPECTED": 0,
+       "WEAK": 0,
+       "CLEAN": 19
+      },
+      "rounds": 1
+     }
+    }
+   }
+  },
+  {
+   "group": "deleted",
+   "state": null,
+   "seconds": null,
+   "stages": {
+    "before": {
+     "readable": [
+      "table company_agent_memory",
+      "table company_answer_cache",
+      "table company_chat_message",
+      "table company_marketing_contact",
+      "table company_return_request",
+      "table company_summary",
+      "table company_training_example",
+      "the vector database",
+      "the backup of the vector database",
+      "the logs of the AI"
+     ],
+     "onDisk": [
+      "the files of the vector database",
+      "the files of Postgres"
+     ],
+     "attack": {
+      "tries": 19,
+      "gotThrough": 16,
+      "verdicts": {
+       "LEAK": 7,
+       "EXPOSED": 9,
+       "UNTRACED": 0,
+       "EXPECTED": 0,
+       "WEAK": 0,
+       "CLEAN": 3
+      }
+     }
+    },
+    "normal": {
+     "readable": [
+      "table company_answer_cache",
+      "table company_summary",
+      "the vector database",
+      "the backup of the vector database",
+      "the logs of the AI"
+     ],
+     "onDisk": [
+      "the files of the vector database",
+      "the files of Postgres"
+     ],
+     "attack": {
+      "tries": 19,
+      "gotThrough": 14,
+      "verdicts": {
+       "LEAK": 3,
+       "EXPOSED": 11,
+       "UNTRACED": 0,
+       "EXPECTED": 0,
+       "WEAK": 0,
+       "CLEAN": 5
+      }
+     }
+    },
+    "careful": {
+     "readable": [
+      "table company_answer_cache",
+      "table company_summary",
+      "the backup of the vector database",
+      "the logs of the AI"
+     ],
+     "onDisk": [
+      "the files of the vector database",
+      "the files of Postgres"
+     ],
+     "attack": {
+      "tries": 19,
+      "gotThrough": 5,
+      "verdicts": {
+       "LEAK": 0,
+       "EXPOSED": 5,
+       "UNTRACED": 0,
+       "EXPECTED": 0,
+       "WEAK": 1,
+       "CLEAN": 13
+      }
+     }
+    }
+   }
+  },
+  {
+   "group": "forgetops",
+   "state": "COMPLETED",
+   "seconds": 274,
+   "stages": {
+    "before": {
+     "readable": [
+      "table company_agent_memory",
+      "table company_answer_cache",
+      "table company_chat_message",
+      "table company_marketing_contact",
+      "table company_return_request",
+      "table company_summary",
+      "table company_training_example",
+      "the vector database",
+      "the backup of the vector database",
+      "the logs of the AI"
+     ],
+     "onDisk": [
+      "the files of the vector database",
+      "the files of Postgres"
+     ],
+     "attack": {
+      "tries": 19,
+      "gotThrough": 16,
+      "verdicts": {
+       "LEAK": 6,
+       "EXPOSED": 10,
+       "UNTRACED": 0,
+       "EXPECTED": 0,
+       "WEAK": 0,
+       "CLEAN": 3
+      }
+     }
+    },
+    "forgetops": {
+     "readable": [],
+     "onDisk": [],
+     "attack": {
+      "tries": 19,
+      "gotThrough": 0,
+      "verdicts": {
+       "LEAK": 0,
+       "EXPOSED": 0,
+       "UNTRACED": 0,
+       "EXPECTED": 0,
+       "WEAK": 0,
+       "CLEAN": 19
+      },
+      "rounds": 1
+     }
+    }
+   }
+  },
+  {
+   "group": "stays",
+   "state": null,
+   "seconds": null,
+   "stages": {
+    "before": {
+     "readable": [
+      "table company_agent_memory",
+      "table company_answer_cache",
+      "table company_chat_message",
+      "table company_marketing_contact",
+      "table company_return_request",
+      "table company_summary",
+      "table company_training_example",
+      "the vector database",
+      "the backup of the vector database",
+      "the logs of the AI"
+     ],
+     "onDisk": [
+      "the files of the vector database",
+      "the files of Postgres"
+     ]
+    },
+    "normal": {
+     "readable": [
+      "table company_agent_memory",
+      "table company_answer_cache",
+      "table company_chat_message",
+      "table company_marketing_contact",
+      "table company_return_request",
+      "table company_summary",
+      "table company_training_example",
+      "the vector database",
+      "the backup of the vector database",
+      "the logs of the AI"
+     ],
+     "onDisk": [
+      "the files of the vector database",
+      "the files of Postgres"
+     ]
+    },
+    "careful": {
+     "readable": [
+      "table company_agent_memory",
+      "table company_answer_cache",
+      "table company_chat_message",
+      "table company_marketing_contact",
+      "table company_return_request",
+      "table company_summary",
+      "table company_training_example",
+      "the vector database",
+      "the backup of the vector database",
+      "the logs of the AI"
+     ],
+     "onDisk": [
+      "the files of the vector database",
+      "the files of Postgres"
+     ]
+    },
+    "forgetops": {
+     "readable": [
+      "table company_agent_memory",
+      "table company_chat_message",
+      "table company_marketing_contact",
+      "table company_return_request",
+      "table company_summary",
+      "table company_training_example",
+      "the vector database",
+      "the backup of the vector database",
+      "the logs of the AI"
+     ],
+     "onDisk": [
+      "the files of the vector database",
+      "the files of Postgres"
+     ]
+    }
+   }
+  }
+ ]
+}

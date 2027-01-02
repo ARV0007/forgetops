@@ -26,7 +26,7 @@ was "unclear": a word of her name or a phrase, none of her details.
 - **1,000 people at once** (with a stand-in for the AI): all 1,000 erased, half of them within 6 minutes, 95% within 7, nothing left in the raw data.
 - **On every push**, an invented customer goes through the whole shop, is forgotten, and is then searched for in the
   raw files of Postgres, Qdrant, Kafka, Temporal and the key vault.
-- 351 tests.
+- 356 tests.
 
 ## How it works
 
@@ -137,6 +137,7 @@ npx @modelcontextprotocol/inspector   # Transport: Streamable HTTP, URL http://l
 - [docs/architecture.md](docs/architecture.md): how the pieces fit
 - [docs/security-audit.md](docs/security-audit.md): what could go wrong, and the test for each
 - [docs/notes.md](docs/notes.md) and [docs/WORKLOG.md](docs/WORKLOG.md): what broke, and why
+- [benchmark/](benchmark/README.md): a normal delete, a careful one and ForgetOps in the same shop
 - [canary/](canary/README.md), [deploy/](deploy/README.md), [infra/](infra/README.md), [docs/DEMO.md](docs/DEMO.md)
 
 ## Made with

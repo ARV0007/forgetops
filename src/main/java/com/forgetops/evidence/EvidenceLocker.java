@@ -113,11 +113,15 @@ public class EvidenceLocker implements EvidenceStore, LeadSource {
     @Transactional
     public int keepKit(UUID subjectId, List<Needle> needles) {
         Subject subject = subjects.get(subjectId);
-        if (subject.hasBeenShredded() || repository.findBySubject(subjectId).stream().anyMatch(EvidenceLocker::isKit)) {
+        if (subject.hasBeenShredded()) {
             return 0;
         }
+        List<String> known = kit(subjectId).stream().map(Needle::value).toList();
         int added = 0;
         for (Needle needle : needles) {
+            if (known.contains(needle.value())) {
+                continue;
+            }
             UUID id = UUID.randomUUID();
             DataKey dataKey = keyVault.generateDataKey(subject.keyName());
             try {
