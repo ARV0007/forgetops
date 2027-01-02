@@ -1,0 +1,10 @@
+// "Try it yourself": a private copy of the public demo in GitHub Codespaces, for whoever opens it.
+{
+  "name": "ForgetOps live demo",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
+  "features": { "ghcr.io/devcontainers/features/docker-in-docker:2": {} },
+  "hostRequirements": { "cpus": 4, "memory": "16gb" },
+  "forwardPorts": [8090],
+  "portsAttributes": { "8090": { "label": "ForgetOps", "onAutoForward": "openBrowser" } },
+  "postAttachCommand": "demo/live/run.sh"
+}

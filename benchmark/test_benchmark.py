@@ -118,6 +118,10 @@ class Reporting(unittest.TestCase):
         self.assertIn("**ForgetOps:** the logs of the AI (1)", report.page(r))
         self.assertIn(">25%<", report.chart(r))
 
+    def test_unclear_tries_are_mentioned(self):
+        self.assertIn("ForgetOps 1 of 4", report.page([result(after=stage(WEAK=1, CLEAN=3))]))
+        self.assertNotIn("Unclear", report.page([result()]))
+
     def test_a_small_number_never_becomes_zero(self):
         self.assertEqual([report.short(v) for v in (0, 0.02, 0.33, 9, 12.4, None)], ["0", "<0.1", "0.3", "9", "12", "not measured"])
 

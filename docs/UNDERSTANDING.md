@@ -4471,3 +4471,61 @@ Spring has two beans of the type ChatModel. `@Primary` marks the one you get if 
 The shop's classes say `@Qualifier("shopChatModel")` and get the other one. In the restaurant: two chefs, and the menu
 says who cooks which dish.
 </details>
+
+---
+
+## Chapter 27: Letting strangers in (after Day 25)
+
+### 27.1 The problem
+
+A recording is safe and a little boring. A live demo is exciting, and everybody on the internet can poke at it. And
+visitors write things. If the next one could read them, a project about forgetting would have forgotten the point.
+
+### 27.2 The escape room
+
+Think of an escape room. One group at a time. A person at the door looks at the clock. And after each group somebody
+resets the room, so the next one starts from zero.
+
+- **The person at the door** is `gate.py`: queue, limits, "please wait".
+- **The room** is the whole system, with databases that exist in memory only.
+- **The cleaner** is `run.sh`. He doesn't wipe the table. He throws the room away and builds a new one. That's possible
+  because containers are cheap: an empty shop is ready in about a minute.
+
+### 27.3 The door and the cleaner don't trust each other
+
+Whoever may start and delete containers practically owns the computer. So the door, which talks to strangers, must not
+be able to. It only hangs out a sign: "round 7f3a is used". The cleaner looks at the sign and compares it with his own
+number. Whatever else stands on it, he ignores.
+
+### 27.4 A robot as the first visitor
+
+On every change GitHub starts the whole demo on a small Arm machine, and a robot walks through it: clicks, asks, waits
+for the receipt, comes again and checks that the room is empty. It also measures how long that takes.
+
+### Counter-questions
+
+<details><summary>1. Why not simply delete the visitor's rows after each visit?</summary>
+
+Because of everything in this book: cache, logs, index, memory, backup. Throwing it all away is the only simple way.
+</details>
+
+<details><summary>2. Why is only one visitor allowed at a time?</summary>
+
+The server has two cores and answers one question to the AI at a time. And so nobody can see another's words.
+</details>
+
+<details><summary>3. What can an attacker do who takes over gate.py completely?</summary>
+
+Play with the current invented shop, and annoy the visitors. He isn't root, can't reach Docker, and his keys die with
+the round. He could still use the gate's internet connection: that is the price of standing at the door.
+</details>
+
+<details><summary>4. Why does the visitor ask as a new stranger every time?</summary>
+
+Otherwise the AI would remember his first question and answer from that. We want to see what it knows about Priya.
+</details>
+
+<details><summary>5. What is tmpfs?</summary>
+
+A folder that exists only in memory. Switch the container off, and it was never there.
+</details>

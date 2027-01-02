@@ -6,7 +6,7 @@ it costs nothing. Only `scripts/server.sh apply` creates it, and only after you 
 | Part | What | Free up to |
 |---|---|---|
 | server.tf | 2 Arm cores, 12 GB memory, 50 GB system disk, 100 GB data disk | 2 cores, 12 GB, 200 GB |
-| network.tf | one network; SSH from your address only; web closed until Day 22 | 2 networks |
+| network.tf | one network; SSH from your address only; web closed, except for the demo | 2 networks |
 | seal.tf | one key in Oracle's vault that unlocks our own vault | software keys: no limit |
 | budget.tf | a mail as soon as anything costs money | |
 | server/ | what the empty server does at its first start: disk, firewall, k3s | |
@@ -31,6 +31,12 @@ it costs nothing. Only `scripts/server.sh apply` creates it, and only after you 
 6. `scripts/server.sh plan`. Read it. The last line must say **FREE**.
 7. `scripts/server.sh apply`, type `yes`, wait. Then `scripts/server.sh output` shows the address.
 8. After about 5 to 10 minutes: `ssh ubuntu@ADDRESS "sudo tail -3 /var/log/cloud-init-output.log; sudo kubectl get nodes"`
+
+## Only the public demo
+
+`demo = true` in terraform.tfvars makes a simpler server: Docker instead of Kubernetes, and `demo/live`. Steps 1 to 7
+are the same. After about 15 minutes, open `https://` + the address with dashes + `.sslip.io`, for example
+`https://203-0-113-7.sslip.io`. To look at it: `ssh ubuntu@ADDRESS "sudo journalctl -u forgetops-demo -n 30"`.
 
 ## When something is wrong
 

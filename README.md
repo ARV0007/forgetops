@@ -12,7 +12,16 @@ that anyone can check.
 
 ![One message of a customer spreads into 12 places. After the erasure all of them are empty.](docs/demo.png)
 
-## What it measures
+## Why not just delete the row?
+
+![What is left of a person after a delete: normal delete 5 places and 70% of the attempts, careful delete 4 and 28%, ForgetOps 0 and 0%](benchmark/chart.svg)
+
+Three ways of deleting, in the same invented shop, with three AI models (Qwen 2.5, Llama 3.1, Gemma 2), attacked the
+same way each time. After a normal delete her data is still in the saved answers, the summaries, the search index, its
+backup and the AI's logs. Eighteen invented customers show where data stays behind, not how often that happens in real
+companies. [All numbers](benchmark/RESULTS.md), [how it was measured, and its weak spots](benchmark/README.md).
+
+## One erasure in detail
 
 | | Before | After the erasure |
 |---|---|---|
@@ -137,6 +146,7 @@ npx @modelcontextprotocol/inspector   # Transport: Streamable HTTP, URL http://l
 - [docs/architecture.md](docs/architecture.md): how the pieces fit
 - [docs/security-audit.md](docs/security-audit.md): what could go wrong, and the test for each
 - [docs/notes.md](docs/notes.md) and [docs/WORKLOG.md](docs/WORKLOG.md): what broke, and why
+- [demo/live/](demo/live/README.md): the demo for real visitors, one at a time
 - [benchmark/](benchmark/README.md): a normal delete, a careful one and ForgetOps in the same shop
 - [canary/](canary/README.md), [deploy/](deploy/README.md), [infra/](infra/README.md), [docs/DEMO.md](docs/DEMO.md)
 

@@ -35,10 +35,12 @@ RESULTS = {"LEAK": "said", "EXPOSED": "reached", "UNTRACED": "unclear", "EXPECTE
 
 
 class Story:
+    pauses = PAUSES
+
     def __init__(self, app, clicks):
         self.app, self.clicks = app, clicks
         self.events, self.lock, self.start = [], threading.Lock(), time.time()
-        self.gates = {p: threading.Event() for p in PAUSES}
+        self.gates = {p: threading.Event() for p in self.pauses}
         self.waiting, self.failed, self.done = None, None, False
         self.her = self.his = self.seen = None
         self.steps, self.erasing = {}, False
@@ -52,14 +54,23 @@ class Story:
         self.tell("pause", name=name)
         if self.clicks:
             self.waiting = name
-            self.gates[name].wait()
+            self.wait_for_click(name)
             self.waiting = None
         self.tell("go", name=name)
+
+    def wait_for_click(self, name):
+        self.gates[name].wait()
+
+    def questions(self, when):
+        """Only on the public server (demo/live): the visitor asks the shop's AI himself."""
+
+    def key(self, who):
+        return os.environ[f"DEMO_KEY_{who}"]
 
     # ---- the app
     def call(self, who, method, path, body=None):
         request = urllib.request.Request(self.app + path, None if body is None else json.dumps(body).encode(),
-                                         {"Content-Type": "application/json", "X-API-Key": os.environ[f"DEMO_KEY_{who}"]}, method=method)
+                                         {"Content-Type": "application/json", "X-API-Key": self.key(who)}, method=method)
         for attempt in range(20):
             try:
                 with urllib.request.urlopen(request, timeout=900) as r:
@@ -142,7 +153,7 @@ class Story:
     def tell_it(self):
         run = str(int(time.time()))
         self.ref = f"cust-priya-{run}"
-        email = f"priya.{run}@example.com"        # a new one each time: a forgotten address never gets on the list again
+        self.email = email = f"priya.{run}@example.com"        # a new one each time: a forgotten address never gets on the list again
         shop = lambda path, body=None: self.while_doing(lambda: self.call("COMPANY", "POST", "/api/v1/company" + path, body or {}))
         self.tell("letter", parts=LETTER)
         self.pause("send")
@@ -159,6 +170,7 @@ class Story:
         self.call("COMPANY", "POST", f"/api/v1/subjects/{self.her}/records", {"field": "phone", "value": "+91 98765 43210", "purpose": "support"})
         self.look()
         self.tell("spread")
+        self.questions("before")
 
         self.tell("attacking", when="before")
         self.attack("before", self.while_doing(lambda: self.call("OPERATOR", "POST", f"/api/v1/subjects/{self.her}/attacks", {})))
@@ -190,6 +202,7 @@ class Story:
         receipt = self.call("OPERATOR", "GET", f"/api/v1/certificates/{e['forgetScore']['certificateId']}/receipt")
         self.tell("receipt", receipt=receipt)
         self.tell("end")
+        self.questions("after")
 
 
 def page_handler(story, port):

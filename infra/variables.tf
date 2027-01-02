@@ -100,3 +100,19 @@ variable "open_web" {
   type        = bool
   default     = false
 }
+
+variable "demo" {
+  description = "true: this server only runs the public demo (demo/live), and the web ports are open."
+  type        = bool
+  default     = false
+}
+
+variable "demo_site" {
+  description = "A name of your own for the demo, pointing to the server. Empty: a free name made from the address (sslip.io)."
+  type        = string
+  default     = ""
+  validation {
+    condition     = can(regex("^([a-z0-9-]+\\.)*[a-z0-9-]*$", var.demo_site))
+    error_message = "Only a name like demo.example.org, without https://."
+  }
+}

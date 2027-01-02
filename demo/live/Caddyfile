@@ -1,0 +1,21 @@
+# HTTPS for the public demo. No access log: who visits is nobody's business.
+{
+	admin off
+	servers {
+		timeouts {
+			read_header 10s
+			read_body 10s
+		}
+	}
+}
+{$SITE} {
+	encode gzip
+	request_body {
+		max_size 4KB
+	}
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy gate:8090 {
+		# Overwrites whatever the visitor claims to be.
+		header_up X-Real-IP {remote_host}
+	}
+}

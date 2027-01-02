@@ -1,0 +1,60 @@
+# Does the public demo work, with a real small AI, on a machine like the free server (Arm, two cores for the AI)?
+# A robot goes through it like a visitor. Runs when the demo changes, or by hand with another model.
+name: live demo
+on:
+  push:
+    branches: [main]
+    paths: [demo/**, .github/workflows/live.yml]
+  workflow_dispatch:
+    inputs:
+      models: { description: "AI models, as a JSON list", default: '["qwen2.5:1.5b"]' }
+permissions: { contents: read }
+concurrency: { group: live-demo, cancel-in-progress: true }
+
+jobs:
+  visit:
+    name: A visit with ${{ matrix.model }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ${{ fromJSON(inputs.models || '["qwen2.5:1.5b", "qwen2.5:3b", "gemma2:2b"]') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: The app as an image
+        run: |
+          export JAVA_HOME=$JAVA_HOME_21_arm64
+          ./mvnw -B -ntp -q -DskipTests package
+          docker build -q -t forgetops:local .
+      - name: Start the demo
+        env: { LIVE_IMAGE: "forgetops:local", LIVE_MODEL: "${{ matrix.model }}", LIVE_AI_CPUS: "2" }
+        run: |
+          nohup demo/live/run.sh > live.log 2>&1 &
+          for i in $(seq 1 200); do
+            curl -sf http://localhost:8090/health | grep -q '"ready": true' && break
+            sleep 5
+          done
+          cat live.log
+          curl -sf http://localhost:8090/health | grep '"ready": true'
+      - name: The robot visits
+        env: { MODEL: "${{ matrix.model }}" }
+        run: python3 -B demo/live/robot.py http://localhost:8090 "$MODEL" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: The shop can't reach the internet, and the door has no way to Docker
+        run: |
+          cd demo/live
+          # Without these values compose refuses to read the file. They are not used: nothing is started here.
+          export DB_PASSWORD=x OPENBAO_SEAL_KEY=x OPENBAO_SECRET_ID=x PEPPER=x API_KEYS=x LIVE_IMAGE=x LIVE_MODEL=x LIVE_USER=x
+          reach() { docker compose exec -T ollama timeout 5 bash -c "</dev/tcp/$1/$2" 2>/dev/null; }
+          reach postgres 5432 || { echo "the check itself doesn't work"; exit 1; }
+          if reach 1.1.1.1 443; then echo "the shop can reach the internet"; exit 1; fi
+          if docker compose exec -T gate ls /var/run/docker.sock 2>/dev/null; then echo "the door can reach Docker"; exit 1; fi
+          echo "as it should be"
+      - name: What happened
+        if: always()
+        run: |
+          cat live.log
+          docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.CPUPerc}}' || true
+          docker logs forgetops-live-gate-1 2>&1 | tail -20 || true
+          docker logs forgetops-live-app-1 2>&1 | grep -E ' (WARN|ERROR) ' | tail -20 || true

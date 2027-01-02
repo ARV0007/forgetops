@@ -244,3 +244,10 @@
 - The app got two small things for it: a separate model for the shop (`FORGETOPS_SHOP_MODEL`), and an attack that remembers what she looks like before another system deletes her.
 - Tests: +5 in Java (356), 15 for the benchmark. Tried from start to end with a stand-in for the AI; its numbers are not published, because a stand-in proves nothing about an AI.
 - Next: run `scripts/benchmark.command` on the Mac and put the numbers into the README.
+
+## 2027-01-02 (the live demo)
+- The benchmark's first run stopped early (empty history of Temporal); fixed, second run started 12:10.
+- Built the public demo: gate, reset after every visit, limits, questions by the visitor, HTTPS, a server setup for it, Codespaces, and a robot that tests all of it on GitHub with a small real AI.
+- Tested here with a stand-in for the AI: whole visits on a wide and a narrow screen, the queue, the reset. Tests: +19 for the gate, +1 for the page. Not tested yet: the containers themselves (GitHub does it on the first push), Codespaces, the server at Oracle.
+- The benchmark ran through (12:12 to 15:00): attempts that reached her data: 86% before, 70% after a normal delete, 28% after a careful one, 0 of 171 after ForgetOps. Places: 9.9, 5, 4, 0. In the README now.
+- The app's image on GitHub is public, so a server can download it.

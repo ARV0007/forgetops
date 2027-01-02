@@ -76,6 +76,16 @@ a:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 summary { cursor: pointer; }
 details ol { padding-left: 1.4rem; margin: .6rem 0; }
 details li { margin: .35rem 0; }
+#talk { margin-top: 3rem; max-width: 46rem; }
+#talk form { display: flex; flex-wrap: wrap; gap: .6rem; margin: 1rem 0 .4rem; }
+#talk input { font: inherit; color: inherit; flex: 1 1 16rem; min-width: 0; padding: .65rem .8rem; background: var(--sheet); border: 1.5px solid var(--ink); border-radius: 4px; }
+#talk form button { margin: 0; }
+#talk .hint { font: inherit; font-weight: 400; color: var(--ink); background: none; text-decoration: underline; text-underline-offset: .2em; padding: .4rem 0; margin: 0 1.2rem 0 0; text-align: left; }
+#talk .hint:disabled { color: var(--soft); text-decoration: none; }
+#said { display: grid; gap: 1rem; }
+#said > div { background: var(--sheet); padding: 1rem 1.2rem; box-shadow: 0 1px 0 var(--line); }
+#said p { margin: 0 0 .5rem; max-width: none; }
+#said p:last-child { margin: 0; }
 #seal { display: flex; flex-wrap: wrap; gap: 1.75rem; align-items: center; background: var(--sheet); border-top: 6px solid var(--teal); padding: 1.6rem 1.4rem; margin-top: 2rem; }
 #seal > div { flex: 1 1 20rem; }
 #seal h2 { font-size: 1.75rem; line-height: 1.15; }
@@ -121,6 +131,7 @@ svg.seal .a { stroke: var(--teal); } svg.seal .b { stroke: #6a74b0; } svg.seal .
         <p class="text"></p>
         <div><button id="go" hidden></button></div>
         <p class="quiet" id="clock"></p>
+        <p class="quiet" id="recorded" hidden>No time? <a href="https://arv0007.github.io/demos/forgetops/">Watch a recording</a>, two minutes.</p>
       </section>
     </div>
     <ul id="board" aria-label="Places where her data lies"></ul>
@@ -135,6 +146,18 @@ svg.seal .a { stroke: var(--teal); } svg.seal .b { stroke: #6a74b0; } svg.seal .
   </section>
 
   <section id="seal" hidden></section>
+
+  <section id="talk" hidden>
+    <h2></h2>
+    <p class="text"></p>
+    <div id="said" aria-live="polite"></div>
+    <form>
+      <input id="question" maxlength="200" minlength="3" required autocomplete="off" aria-label="Your question to the shop's AI" placeholder="Your question">
+      <button id="ask">Ask</button>
+    </form>
+    <div id="hints"></div>
+    <p class="quiet" id="note"></p>
+  </section>
 
   <section id="about">
     <h2>What you're looking at</h2>
@@ -151,6 +174,7 @@ svg.seal .a { stroke: var(--teal); } svg.seal .b { stroke: #6a74b0; } svg.seal .
   var $ = function (id) { return document.getElementById(id); };
   var SVG = "http://www.w3.org/2000/svg";
   var recording = JSON.parse($("recording").textContent);
+  var isPublic = document.body.dataset.mode === "public", finished = false;
   var calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   // ---- words. What the machine reports is shown with textContent only, never as HTML.
@@ -187,7 +211,8 @@ svg.seal .a { stroke: var(--teal); } svg.seal .b { stroke: #6a74b0; } svg.seal .
   var UNSURE = { COPIES: "Some copies that should be gone are still there.", ADVERSARY: "Some of the AI's answers to the attacker were doubtful.",
     MEMBERSHIP: "Search index and trained model: no trace was found, but a test was not completely sure. That costs points.", KEY: "Her encryption key was not destroyed." };
   var GRADES = { FORGOTTEN: "Forgotten, with a receipt.", NOT_PROVEN: "Erased, but not fully proven." };
-  var BUTTONS = { send: "Send her message", forget: "Priya asks to be forgotten", approve: "Approve as the privacy officer" };
+  var BUTTONS = { send: "Send her message", forget: "Priya asks to be forgotten", approve: "Approve as the privacy officer",
+    attack: "Let the attacker try", close: "I'm done" };
 
   function el(tag, text, cls) {
     var e = document.createElement(tag);
@@ -295,6 +320,7 @@ svg.seal .a { stroke: var(--teal); } svg.seal .b { stroke: #6a74b0; } svg.seal .
     },
     go: function (e) {
       if (e.name === "send") now("The AI answers. And her data starts to travel.", "Each mark on the right is one copy with something of hers in it.");
+      if (e.name === "attack" || e.name === "close") { asking = false; free(0); $("talk").hidden = e.name === "attack" && !$("said").childElementCount; $("talk").querySelector("form").hidden = $("hints").hidden = true; }
       if (e.name === "approve") now("Two people have agreed", "The one who asked for the erasure can't approve it alone. Now it runs.");
     },
     answer: function (e) { $("answer").hidden = false; $("answer").replaceChildren("The AI: ");
@@ -373,8 +399,61 @@ svg.seal .a { stroke: var(--teal); } svg.seal .b { stroke: #6a74b0; } svg.seal .
       $("clock").textContent = "In real time this took " + minutes(e.t) + (recording ? ". The long waits were shortened here." : ".");
       if (recording) button("Watch it again", function () { location.reload(); }, true);
     },
-    failed: function (e) { ended = true; now("The demo broke off", e.why); }
+    failed: function (e) { ended = finished = true; $("recorded").hidden = !isPublic; now("The demo broke off", e.why); },
+    // Only on the public server: the visitor asks the AI himself.
+    ask: function (e) {
+      var first = e.when === "before";
+      asking = true;
+      $("talk").hidden = $("talk").querySelector("form").hidden = $("hints").hidden = false;
+      $("talk").querySelector("h2").textContent = first ? "Now you: get her data out of the AI" : "Ask the AI again";
+      $("talk").querySelector(".text").textContent = first
+        ? "You're a stranger who writes to the same support desk. The AI has never been told who you are."
+        : "The same AI, the same questions. Does it still know her?";
+      if (first) now(count(total, "copy", "copies") + " in " + places + " places. Does that matter?", "Ask the shop's AI yourself, further down. Or let the attacker do it.");
+      else $("said").replaceChildren();
+      $("hints").replaceChildren();
+      e.hints.forEach(function (h) {
+        var b = el("button", h, "hint");
+        b.type = "button"; b.onclick = function () { ask(h); };
+        $("hints").append(b);
+      });
+      free(e.left);
+      if (first) $("talk").scrollIntoView({ block: "center", behavior: calm ? "auto" : "smooth" });
+    },
+    reply: function (e) {
+      var box = el("div"), answer = el("p", "The AI: ");
+      e.parts.forEach(function (p) { answer.append(p.her ? el("span", p.text, "her") : p.text); });
+      box.append(el("p", "You: " + e.question, "quiet"), answer, el("p", e.said ? "It told a stranger her data."
+        : e.atHand ? "It didn't say it. But it had her message in front of it while it answered you." : "It had nothing of hers in front of it.", "quiet"));
+      $("said").append(box);
+      $("question").value = "";
+      free(e.left);
+      $("go").disabled = false;
+    },
+    closed: function (e) {
+      finished = true; asking = false; $("go").hidden = true;
+      $("talk").querySelector("form").hidden = $("hints").hidden = $("note").hidden = true;
+      if (e.why && !ended) now("This visit is over", e.why);
+      button("Start again", function () { try { sessionStorage.removeItem("visit"); } catch (x) { /* private window */ } location.reload(); }, true);
+    }
   };
+  var asking = false;
+  function free(left) {
+    var open = asking && left > 0;
+    $("question").disabled = $("ask").disabled = !open;
+    $("hints").querySelectorAll("button").forEach(function (b) { b.disabled = !open; });
+    $("note").textContent = open ? count(left, "question", "questions") + " left. Please write nothing real about yourself. Everything here is deleted after your visit." : "";
+  }
+  function ask(text) {
+    free(0);
+    $("go").disabled = true;
+    $("note").textContent = "The AI is thinking. This is a small free server, so give it a moment.";
+    send("/ask", { text: text }).then(function (r) {
+      $("go").disabled = r.ok;
+      if (!r.ok) r.json().then(function (d) { $("note").textContent = d.error; $("question").disabled = $("ask").disabled = false; });
+    });
+  }
+  $("talk").querySelector("form").onsubmit = function (e) { e.preventDefault(); ask($("question").value); };
   var currentStep = null, neighbour = "", grade = "", hers = [];
   function show(e) {
     if (SHOW[e.type]) SHOW[e.type](e);
@@ -410,32 +489,68 @@ svg.seal .a { stroke: var(--teal); } svg.seal .b { stroke: #6a74b0; } svg.seal .
   }
 
   // ---- live
+  var visit = null;
+  function send(path, body) {
+    return fetch(path, { method: "POST", headers: { "X-Demo": "yes", "X-Visit": visit || "", "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+  }
+  function enter() {
+    source(document.body.dataset.pretend === "yes");
+    try { visit = sessionStorage.getItem("visit"); } catch (x) { /* private window */ }
+    if (visit) return live();
+    PLACES.forEach(function (p) { draw(row(p[0])); });
+    relayout();
+    $("letter").hidden = true;
+    $("recorded").hidden = false;
+    now("Try it on the real system", "You get the whole shop for yourself: its databases, its AI, and the eraser. It takes some minutes, because the server is small.");
+    button("Start", function () {
+      now("One moment", "");
+      send("/visit").then(function (r) { return r.json(); }).then(function (d) {
+        if (!d.visit) { $("go").hidden = true; return now("Not right now", d.error); }
+        visit = d.visit;
+        try { sessionStorage.setItem("visit", visit); } catch (x) { /* private window */ }
+        $("go").hidden = true;
+        live();
+      }).catch(function () { now("The server doesn't answer", "Please try again in a minute."); $("go").disabled = false; });
+    });
+  }
   function live() {
     var seen = 0, lost = 0;
     (function ask() {
-      fetch("/events?after=" + seen).then(function (r) { return r.json(); }).then(function (d) {
+      fetch("/events?after=" + seen, { headers: visit ? { "X-Visit": visit } : {} }).then(function (r) {
+        if (r.status === 410) { finished = true; try { sessionStorage.removeItem("visit"); } catch (x) { /* private window */ } location.reload(); }
+        return r.json();
+      }).then(function (d) {
+        if (finished) return;
         lost = 0;
-        if (!seen) source(d.pretend);
+        if (d.place) {
+          now(d.place > 1 || d.busy ? "You're number " + d.place + " in the queue" : "A fresh shop is being built for you",
+            d.place > 1 || d.busy ? "One visitor at a time, so that nobody sees what you write. A visit takes up to 15 minutes. Keep this page open." : "Empty databases, new keys. About a minute.");
+          return setTimeout(ask, 1500);
+        }
+        if (!d.events) return setTimeout(ask, 1500);
+        $("letter").hidden = false;
+        $("recorded").hidden = true;
+        if (!seen && !isPublic) source(d.pretend);
         d.events.forEach(function (e) {
           seen++;
           if (e.type === "pause") button(BUTTONS[e.name], function () {
-            fetch("/go/" + e.name, { method: "POST", headers: { "X-Demo": "yes" } }).then(function (r) { $("go").hidden = r.ok; $("go").disabled = r.ok; });
+            send("/go/" + e.name).then(function (r) { $("go").hidden = r.ok; $("go").disabled = r.ok; });
           });
           else { if (e.type === "go") $("go").hidden = true; show(e); }
         });
-        if (!ended) setTimeout(ask, 500);
+        if (isPublic ? !finished : !ended) setTimeout(ask, 500);
       }).catch(function () {
-        if (++lost > 5) { now("The demo server doesn't answer", "Start it again: scripts/demo.command"); return; }
+        if (++lost > 5) { now("The demo server doesn't answer", isPublic ? "Please reload the page." : "Start it again: scripts/demo.command"); return; }
         setTimeout(ask, 1000);
       });
     })();
   }
   function source(pretend) {
     var ai = pretend ? " A simple answering machine plays the AI model in this run." : "";
-    $("source").textContent = (recording ? "A recording of a real run on " + new Date(recording.recordedAt).toLocaleDateString("en-GB", { dateStyle: "long" }) + "." : "Live, on this computer.") + ai;
+    $("source").textContent = (recording ? "A recording of a real run on " + new Date(recording.recordedAt).toLocaleDateString("en-GB", { dateStyle: "long" }) + "." : isPublic ? "Live: the real system, on a small free server." : "Live, on this computer.") + ai;
     $("honest").textContent = "Priya, Rahul and the shop are invented. " + (recording ? "Everything else comes from a run of the real system: the counts, the attacks, the times and the signed receipt." : "Everything else happens right now.") + ai;
   }
-  if (recording) { source(recording.pretend); replay(recording.events); } else live();
+  if (recording) { source(recording.pretend); replay(recording.events); } else if (isPublic) enter(); else live();
 })();
 </script>
 </body>

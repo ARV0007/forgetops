@@ -9,7 +9,9 @@ module "oracle" {
 }
 
 module "setup" {
-  source = "./server"
+  source    = "./server"
+  demo      = var.demo
+  demo_site = var.demo_site
 }
 
 resource "oci_core_instance" "server" {

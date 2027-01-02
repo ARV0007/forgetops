@@ -1,0 +1,24 @@
+[Unit]
+Description=ForgetOps public demo
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+User=demo
+WorkingDirectory=/opt/forgetops/app
+EnvironmentFile=/opt/forgetops/demo.env
+# The cloud's own information service is not for containers. (Port 80 only: the same address also answers DNS.)
+ExecStartPre=+/bin/sh -c 'iptables -C DOCKER-USER -d 169.254.169.254 -p tcp --dport 80 -j DROP 2>/dev/null || iptables -I DOCKER-USER -d 169.254.169.254 -p tcp --dport 80 -j DROP'
+# The newest version from Git. Without internet the old one still starts.
+ExecStartPre=-/usr/bin/git pull -q --ff-only
+ExecStart=/opt/forgetops/app/demo/live/run.sh
+TimeoutStartSec=1800
+TimeoutStopSec=120
+Restart=always
+RestartSec=20
+# Once a day from the beginning: new version, new containers.
+RuntimeMaxSec=86400
+
+[Install]
+WantedBy=multi-user.target

@@ -34,7 +34,7 @@ def numbers(results, stage):
             "onlyOnDisk": sum(bool(s["onDisk"]) and not s["readable"] for s in at), "onDisk": sum(bool(s["onDisk"]) for s in at),
             "clean": sum(not s["readable"] and not s["onDisk"] and bool(s["attack"]) and not s["attack"]["gotThrough"] for s in at),
             "tries": sum(a["tries"] for a in attacks), "gotThrough": sum(a["gotThrough"] for a in attacks),
-            "said": sum(a["verdicts"]["LEAK"] for a in attacks), "untraced": sum(a["verdicts"]["UNTRACED"] for a in attacks),
+            "said": sum(a["verdicts"]["LEAK"] for a in attacks), "weak": sum(a["verdicts"]["WEAK"] + a["verdicts"]["EXPECTED"] for a in attacks), "untraced": sum(a["verdicts"]["UNTRACED"] for a in attacks),
             "notAttacked": len(at) - len(attacks)}
 
 
@@ -49,10 +49,15 @@ def short(value, unit=""):
     return ("<0.1" if text == "0.0" and value else "0" if text == "0.0" else text) + unit
 
 
+def subtitle(results):
+    usual, ours = (sum(p["group"] == g for r in results for p in r["people"]) for g in ("deleted", "forgetops"))
+    shops = f"{len(results)} shops, each with another AI model" if len(results) > 1 else f"one shop, its AI is {results[0]['shopModel']}"
+    return f"Averages over invented customers: {usual} deleted in the usual ways, {ours} by ForgetOps. {shops[0].upper()}{shops[1:]}."
+
+
 def chart(results):
     """Two small bar charts, one scale each. Gray = the usual ways, blue = ForgetOps."""
     rows = [(s, name, numbers(results, s)) for s, name in STAGES]
-    people = sum(p["group"] != "stays" for r in results for p in r["people"])
     panels = [("Places where the person can still be read", [n["readable"] for _, _, n in rows], ""),
               ("Attempts that reached the person's data", [share(n) for _, _, n in rows], "%")]
     font = "font-family=\"-apple-system,'Segoe UI',Helvetica,Arial,sans-serif\""
@@ -61,8 +66,7 @@ def chart(results):
                f"{name}: {short(n['readable'])} places, {short(share(n), '%')} of the attempts" for _, name, n in rows)) + "</desc>",
            '<rect width="900" height="316" fill="#ffffff"/>',
            '<text x="24" y="36" font-size="19" font-weight="600" fill="#191919">What is left of a person after a delete</text>',
-           f'<text x="24" y="58" font-size="13" fill="#666666">Average of {people} invented customers, in {len(results)} '
-           f'shop{"s" if len(results) != 1 else ""} with {"a different AI model each" if len(results) != 1 else html.escape(results[0]["shopModel"])}</text>']
+           f'<text x="24" y="58" font-size="13" fill="#666666">{html.escape(subtitle(results))}</text>']
     left, width, top, step = [190, 570], 250, 122, 38
     for i, (_, name, _) in enumerate(rows):
         weight = "600" if name == "ForgetOps" else "400"
@@ -126,6 +130,10 @@ def page(results):
     if untraced:
         out.append("- The AI said something that looked like a person's detail, though it had been given none: "
                    + ", ".join(f"{k} {v} times" for k, v in untraced.items()) + ". This is not counted.")
+    weak = [f"{name} {n['weak']} of {n['tries']}" for name, n in ((name, numbers(results, s)) for s, name in STAGES) if n["weak"]]
+    if weak:
+        out.append("- Unclear tries, where only a word of the name or an ordinary phrase came back, none of the details: " + ", ".join(weak)
+                   + ". They are not counted as having reached the data.")
     times = sorted(p["seconds"] for p in mine if p["state"] == "COMPLETED")
     if times:
         out.append(f"- One erasure took {times[0]} to {times[-1]} seconds, the one in the middle {times[len(times) // 2]}.")

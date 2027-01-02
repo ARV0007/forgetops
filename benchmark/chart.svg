@@ -3,7 +3,7 @@
 <desc>Before anybody deletes: 9.9 places, 86% of the attempts; Normal delete: 5 places, 70% of the attempts; Careful delete: 4 places, 28% of the attempts; ForgetOps: 0 places, 0% of the attempts</desc>
 <rect width="900" height="316" fill="#ffffff"/>
 <text x="24" y="36" font-size="19" font-weight="600" fill="#191919">What is left of a person after a delete</text>
-<text x="24" y="58" font-size="13" fill="#666666">Average of 18 invented customers, in 3 shops with a different AI model each</text>
+<text x="24" y="58" font-size="13" fill="#666666">Averages over invented customers: 9 deleted in the usual ways, 9 by ForgetOps. 3 shops, each with another AI model.</text>
 <text x="176" y="136" font-size="14" font-weight="400" text-anchor="end" fill="#191919">Before anybody deletes</text>
 <text x="176" y="174" font-size="14" font-weight="400" text-anchor="end" fill="#191919">Normal delete</text>
 <text x="176" y="212" font-size="14" font-weight="400" text-anchor="end" fill="#191919">Careful delete</text>

@@ -571,3 +571,18 @@ With the real AI, looking for paraphrases alone takes 133 s (median); all the de
 - The opponent must be as good as you can make him. So there is a careful delete, too, and the tables are looked up instead of listed by hand.
 - "Nothing left" is easy if you delete everything. So one customer has to stay.
 - The first run on the Mac failed after eight minutes, three times: before the first erasure Temporal has no history, and my script took "nothing there yet" for an error. In my own test that one place was missing from the list. Now it says "no erasure has run yet", and an unreachable Temporal is still an error. The two deletes are also rehearsed for nobody before the long part starts.
+
+## After Day 25 (2 Jan 2027): a live demo for everybody
+
+**Built**
+- `demo/live/`: one visitor at a time gets the real system, asks the AI himself before and after, and then everything is thrown away.
+- `infra`: a second kind of server (`demo = true`) that only runs this. `.github/workflows/live.yml`: a robot visits it with a real small AI on an Arm machine.
+
+**Gotchas**
+- **Resetting by deleting rows would be the very mistake this project is about.** So the databases live in memory and the containers are replaced.
+- The door must not hold the key to the house: `gate.py` can't reach Docker. It writes a number into a file, and `run.sh` only compares it.
+- An answer from the cache has no "sources" any more, but it was made from her message. Without remembering that, the page would have said "it had nothing of hers".
+- What the visitor types himself ("is 98765 43210 hers?") must not count as a leak when the AI repeats it.
+- Two elements with the same id: writing a hint into one of them wiped the button out of the other. There is a test for that now.
+- On Oracle the address 169.254.169.254 is the information service *and* the DNS server. Blocking all of it would have cut off every container from the names of the internet. Only port 80 is blocked.
+- `! command` in a script with `set -e` never stops it. A check written like that is always green.

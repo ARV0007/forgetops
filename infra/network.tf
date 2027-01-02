@@ -36,7 +36,7 @@ resource "oci_core_default_security_list" "nothing" {
 }
 
 locals {
-  web_ports = var.open_web ? [80, 443] : []
+  web_ports = var.open_web || var.demo ? [80, 443] : []
 }
 
 resource "oci_core_security_list" "server" {

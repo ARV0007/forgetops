@@ -501,6 +501,26 @@ flowchart LR
 The shop's AI model and ForgetOps' own are two settings since then. Only the shop's changes between two runs, so a
 difference comes from the shop. Details: [benchmark/README.md](../benchmark/README.md).
 
+## The public demo (after Day 25)
+
+```mermaid
+flowchart LR
+    V[visitor] -->|HTTPS| W[Caddy]
+    subgraph front
+      W --> G[gate.py<br/>queue, limits]
+    end
+    subgraph inside, no internet
+      G --> A[ForgetOps + the shop] --> D[(databases<br/>in memory only)]
+      A --> O[small AI model]
+    end
+    G -->|this round is used| S[(state/)]
+    R[run.sh, outside] -->|reads| S
+    R -->|throws away, builds new| A
+```
+
+The part that strangers reach can't touch Docker, and the part that can touch Docker talks to nobody. Between them is
+one file with one number in it. Details: [demo/live/README.md](../demo/live/README.md).
+
 ## The canary person (Day 23)
 
 ```mermaid

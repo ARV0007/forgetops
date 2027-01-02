@@ -527,3 +527,15 @@ the Adversary's job). She does not visit invoices (the law keeps them), summarie
 | 1 Access control | `{"remember": true}` keeps details of a person | Same role as the attack itself (OPERATOR); encrypted under her key, in the lineage, destroyed with the key; never in an answer | AdversaryTest |
 | 14 SQL injection | The benchmark writes SQL by hand | It runs outside the app, in an empty database of its own, with numbers it invented itself | test_benchmark.py |
 | 3 Secrets | Results are published | They hold place names and counts, no person, no key | `scripts/check_public.py` |
+
+## 24. Addendum: the public demo
+
+| Item | What could go wrong | What stops it | Test |
+|------|---------------------|---------------|------|
+| Foreign input | A visitor's question reaches the AI, the databases and the page | 200 printable characters; sent as JSON; shown as text only, strict Content-Security-Policy | test_gate.py, a visit with HTML as a question |
+| Other people's data | The next visitor reads what the last one wrote | New databases and new keys for every visit, in memory only | test_gate.py, robot.py |
+| 2 IDOR | Somebody takes over another visit | 192 random bits per visit; without them: 410 | test_gate.py |
+| 8 Privileges | A hole in the gate becomes a hole in the server | Not root, no rights, read-only, no Docker; one file is the only way out, and it's only compared | run.sh with a command as content: nothing happens |
+| 10 Prompt injection | The AI is talked into something | It can only answer. Its network has no way out | live.yml tries to reach the internet |
+| 16 Denial of service | One person blocks everybody | Limits per address, per visit and in time. Many addresses together can still fill the queue | test_gate.py |
+| 15 Spoofing | A visitor pretends to have another address | X-Real-IP counts only behind our own proxy, which overwrites it | test_gate.py |

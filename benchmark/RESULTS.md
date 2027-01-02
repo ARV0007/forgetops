@@ -26,6 +26,7 @@ The number is how many people were found there. *Raw* means: in the files on the
 ## What you should also know
 
 - ForgetOps finished 9 of 9 erasures.
+- Unclear tries, where only a word of the name or an ordinary phrase came back, none of the details: Careful delete 2 of 171, ForgetOps 1 of 171. They are not counted as having reached the data.
 - One erasure took 178 to 347 seconds, the one in the middle 274.
 - One customer per shop never asked for anything and had to stay. Places with their data, before to after: 9 to 9, 10 to 9, 10 to 9. It can become less when a cached answer is dropped that two customers were in.
 

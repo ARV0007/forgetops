@@ -4,3 +4,6 @@ region         = "ap-mumbai-1"               # your HOME region
 admin_cidr     = "x.x.x.x/32"                # your address now: curl -4 ifconfig.me
 ssh_public_key = "ssh-ed25519 AAAA..."       # cat ~/.ssh/id_ed25519.pub   (the .pub one!)
 alert_email    = "you@example.com"
+
+# true: the server only runs the public demo (demo/live) and is open on ports 80 and 443
+demo = true

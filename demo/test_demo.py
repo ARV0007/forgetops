@@ -55,6 +55,12 @@ class DemoTest(unittest.TestCase):
         for result in set(server.RESULTS.values()) - {"nothing"}:
             self.assertIn(".dot." + result, self.page)
 
+    def test_no_name_is_used_twice(self):
+        ids = re.findall(r'\bid="([^"]+)"', self.page)
+        self.assertEqual(sorted(set(ids)), sorted(ids))
+        for used in set(re.findall(r'\$\("([^"]+)"\)', self.page)):
+            self.assertIn(used, ids)
+
     def test_a_recording_without_verdicts_is_refused(self):
         old = {"events": [{"t": 0, "type": "attack", "when": "before", "tries": [{"question": "x", "result": "unclear"}]}, {"t": 1, "type": "end"}]}
         self.assertNotEqual(0, build(old)[0])

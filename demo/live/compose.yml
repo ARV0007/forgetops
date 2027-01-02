@@ -1,0 +1,140 @@
+# The public demo: the whole system for one visitor, on one small server. Started and thrown away by run.sh.
+#
+# Nothing a visitor types touches a disk: every database lives in memory (tmpfs), and is gone with its container.
+# Three rooms. "inside": the shop, without any way out to the internet. "front": where the visitors' requests arrive.
+# "download": only for fetching the AI models, before anybody visits. Only "gate" stands in two rooms.
+name: forgetops-live
+
+x-safe: &safe
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 400
+  logging: { driver: local, options: { max-size: 5m, max-file: "2" } }
+
+services:
+  postgres:
+    <<: *safe
+    image: postgres:17-alpine
+    command: ["postgres", "-c", "wal_recycle=off", "-c", "max_wal_size=128MB", "-c", "min_wal_size=32MB"]
+    environment: { POSTGRES_DB: forgetops, POSTGRES_USER: forgetops, POSTGRES_PASSWORD: "${DB_PASSWORD}" }
+    networks: [inside]
+    tmpfs: ["/var/lib/postgresql/data:size=500m"]
+    mem_limit: 768m
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U forgetops -d forgetops -h 127.0.0.1"], interval: 2s, timeout: 3s, retries: 60 }
+
+  openbao:
+    <<: *safe
+    image: openbao/openbao:2.7.4
+    user: "1000:1000"
+    entrypoint: ["bao", "server", "-config=/config/openbao.hcl"]   # the same file as in the cluster: no root token
+    environment: { OPENBAO_SEAL_KEY: "${OPENBAO_SEAL_KEY}", OPENBAO_SECRET_ID: "${OPENBAO_SECRET_ID}", BAO_ADDR: "http://127.0.0.1:8200" }
+    volumes: ["../../deploy/chart/files/openbao.hcl:/config/openbao.hcl:ro"]
+    networks: { inside: { aliases: [openbao.forgetops-vault] } }
+    cap_drop: [ALL]
+    tmpfs: ["/openbao/file:uid=1000,gid=1000,mode=0700,size=200m", "/openbao/logs:uid=1000,gid=1000,mode=0700,size=50m", "/tmp"]
+    mem_limit: 384m
+    healthcheck: { test: ["CMD", "bao", "status"], interval: 2s, timeout: 3s, retries: 60 }
+
+  qdrant:
+    <<: *safe
+    image: qdrant/qdrant:v1.21.0
+    networks: [inside]
+    tmpfs: ["/qdrant/storage:size=400m", "/qdrant/snapshots:size=150m"]
+    environment: { QDRANT__TELEMETRY_DISABLED: "true" }
+    mem_limit: 1g
+
+  temporal:
+    <<: *safe
+    image: temporalio/temporal:1.11.0
+    command: ["server", "start-dev", "--ip", "0.0.0.0", "--headless"]      # without a file, its memory is memory
+    networks: [inside]
+    mem_limit: 512m
+    healthcheck: { test: ["CMD", "temporal", "operator", "cluster", "health"], interval: 2s, timeout: 5s, retries: 60 }
+
+  # Downloads the models once. They stay, everything else goes.
+  models:
+    image: ollama/ollama:0.40.26
+    entrypoint: ["sh", "-c", "ollama serve >/dev/null 2>&1 & until ollama list >/dev/null 2>&1; do sleep 1; done; for m in $$MODELS; do ollama list | grep -q \"^$$m\" || ollama pull \"$$m\" || exit 1; done"]
+    environment: { MODELS: "${LIVE_MODEL} nomic-embed-text" }
+    volumes: ["models:/root/.ollama"]
+    networks: [download]
+
+  ollama:
+    <<: *safe
+    image: ollama/ollama:0.40.26
+    environment: { OLLAMA_NUM_PARALLEL: "1", OLLAMA_KEEP_ALIVE: "-1", OLLAMA_MAX_LOADED_MODELS: "2", OLLAMA_NOPRUNE: "1" }
+    volumes: ["models:/root/.ollama:ro"]
+    networks: [inside]
+    cap_drop: [ALL]
+    cpus: "${LIVE_AI_CPUS:-0}"
+    mem_limit: "${LIVE_AI_MEMORY:-5g}"
+    healthcheck: { test: ["CMD", "ollama", "list"], interval: 3s, timeout: 5s, retries: 60 }
+
+  app:
+    <<: *safe
+    image: "${LIVE_IMAGE}"
+    networks: [inside]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: ["/tmp", "/app/data:uid=10001,gid=10001,mode=0700,size=200m"]
+    mem_limit: 1200m
+    environment:
+      SPRING_PROFILES_ACTIVE: prod                     # refuses to start with any development shortcut
+      SERVER_ADDRESS: 0.0.0.0
+      DB_URL: jdbc:postgresql://postgres:5432/forgetops
+      DB_PASSWORD: "${DB_PASSWORD}"
+      OPENBAO_URL: http://openbao:8200
+      OPENBAO_SECRET_ID: "${OPENBAO_SECRET_ID}"
+      QDRANT_URL: http://qdrant:6333
+      TEMPORAL_TARGET: temporal:7233
+      OLLAMA_URL: http://ollama:11434
+      FORGETOPS_CHAT_MODEL: "${LIVE_MODEL}"
+      FORGETOPS_EVENTS_TRANSPORT: direct               # no Kafka in between
+      FORGETOPS_TRACES: "false"
+      FORGETOPS_ADVERSARY_TURNS: "1"
+      FORGETOPS_PARALLEL_AI_STEPS: "1"
+      FORGETOPS_LLM_CALLS_PER_MINUTE: "600"            # only the gate can call it, and the gate counts the visitors
+      FORGETOPS_CALLS_PER_MINUTE: "6000"
+      FORGETOPS_SUPPRESSION_PEPPER: "${PEPPER}"
+      FORGETOPS_API_KEYS: "${API_KEYS}"
+    depends_on:
+      postgres: { condition: service_healthy }
+      openbao: { condition: service_healthy }
+      temporal: { condition: service_healthy }
+      qdrant: { condition: service_started }
+
+  # The only part that strangers reach. No tools, no rights, no way to Docker.
+  gate:
+    <<: *safe
+    image: python:3.13-alpine
+    user: "${LIVE_USER}"
+    command: ["python3", "-B", "/demo/live/gate.py", "--state", "/state", "${LIVE_PROXY:---port=8090}"]
+    environment: { PYTHONUNBUFFERED: "1", DEMO_PRETEND: "${DEMO_PRETEND:-}" }
+    volumes: ["..:/demo:ro", "./state/gate:/state"]
+    networks: [inside, front]
+    ports: ["127.0.0.1:8090:8090"]
+    cap_drop: [ALL]
+    read_only: true
+    mem_limit: 128m
+
+  # HTTPS with a real certificate, made and renewed by itself. Only on a server with a name: LIVE_SITE=forgetops.example.org
+  web:
+    <<: *safe
+    image: caddy:2-alpine
+    profiles: [site]
+    environment: { SITE: "${LIVE_SITE:-localhost}" }
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "certificates:/data"]
+    networks: [front]
+    ports: ["80:80", "443:443"]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    mem_limit: 128m
+
+networks:
+  inside: { internal: true }
+  front:
+  download:
+
+volumes:
+  models:
+  certificates:

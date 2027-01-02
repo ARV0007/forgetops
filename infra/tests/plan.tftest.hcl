@@ -99,3 +99,22 @@ run "a_private_key_is_refused" {
   variables { ssh_public_key = "-----BEGIN OPENSSH PRIVATE KEY-----" }
   expect_failures = [var.ssh_public_key]
 }
+
+run "the_demo_opens_the_web_and_nothing_else" {
+  command = plan
+  variables { demo = true }
+  assert {
+    condition     = toset(local.web_ports) == toset([80, 443])
+    error_message = "The demo needs 80 and 443."
+  }
+  assert {
+    condition     = length([for r in oci_core_security_list.server.ingress_security_rules : r if r.source == "0.0.0.0/0"]) == 2
+    error_message = "Exactly two ports may be open to everybody."
+  }
+}
+
+run "a_link_is_not_a_name" {
+  command = plan
+  variables { demo_site = "https://demo.example.org" }
+  expect_failures = [var.demo_site]
+}
